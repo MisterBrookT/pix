@@ -85,7 +85,8 @@ for (const vp of Object.keys(LAYOUTS)) test(`workspace tabs (${vp} ${LAYOUTS[vp]
 	await openInspector(page, vp);
 	await page.click('[data-insp-helper="run-a"]'); await settle(page, 300);
 	assert.equal(await page.isVisible("#wsTabs"), true);
-	assert.deepEqual(await page.$$eval("#wsTabs .ws-t", els => els.map(e => e.textContent)), ["Chat", "worker"], "the chat is always first");
+	// By its key, not its word: on a wide page the chat's tab has the session's name (brook 2026-12-27, phi #439).
+	assert.deepEqual(await page.$$eval("#wsTabs .ws-tab", els => els.map(e => e.dataset.wsTab === "chat" ? "chat" : e.querySelector(".ws-t").textContent)), ["chat", "worker"], "the chat is always first");
 	assert.match(await page.textContent("#wsPane"), /Split the CSS[\s\S]*Done splitting/, "the helper's conversation, by the chat renderer");
 	assert.ok(await page.locator("#wsPane .msg.user").count() >= 1);
 	assert.equal(await page.isVisible("#input"), false, "read-only: no input box");

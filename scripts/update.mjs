@@ -18,6 +18,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { timesLog, writeRow } from "../plugins/update/times.ts";
 import { pixHome } from "../plugins/shared/phi-home.ts";
+import { dropStaleRunFiles, runFiles } from "../plugins/shared/run-files.ts";
 import { writeProbe } from "./newest-models.mjs";
 import { configFiles, namesIn } from "./rename-config.mjs";
 
@@ -156,11 +157,8 @@ function run(cmd, args, opts) {
 /** The sessions running from a version folder, from their own records (~/.pix/run/<pid>.json {pid, root, name}). Throws when a
  *  live process's record cannot be read: which version it uses is then not known. */
 export function sessionsOf(home) {
-	const { run: dir } = places(home), out = [];
-	for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-		const pid = Number(/^(\d+)\.json$/.exec(f)?.[1]);
-		if (!pid || !alive(pid)) continue;
-		let row; try { row = JSON.parse(readFileSync(join(dir, f), "utf8")); } catch { /* below */ }
+	const out = [];
+	for (const { pid, record: row } of runFiles(places(home).run)) {
 		if (row?.pid !== pid || typeof row.root !== "string") throw new Error(`the record of process ${pid} cannot be read`);
 		out.push({ pid, root: row.root, name: String(row.name || pid), ...(Number.isFinite(row.loadedAt) ? { loadedAt: row.loadedAt } : {}) });
 	}
@@ -170,6 +168,7 @@ export function sessionsOf(home) {
 /** Delete old versions: never live, the one before, the newest few, or one a session uses. When that is not known, nothing goes. */
 export function prune(home) {
 	const p = places(home), keep = new Set([target(p.live), target(p.previous)]);
+	dropStaleRunFiles(p.run);
 	try { for (const s of sessionsOf(home)) keep.add(s.root); } catch (e) { say(`old versions kept: ${e.message}`); return []; }
 	const dirs = readdirSync(p.releases).map(n => join(p.releases, n)).filter(d => lstatSync(d).isDirectory()).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
 	const gone = dirs.slice(KEEP).filter(d => !keep.has(d));

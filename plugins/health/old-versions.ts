@@ -1,10 +1,11 @@
 // Sessions that run something older than what is installed (tools 2026-12-26: VS Code started its own Pi 1.10.0, which has no
 // Opus 5.6, and one session stayed on an old release for days). Named once per session: what is old and where it was started.
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import { phiHome, pixHome } from "../shared/phi-home.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
+import { runFiles, type Processes } from "../shared/run-files.ts";
 
 /** Sessions move by themselves within minutes; one that has not after this long does not. */
 const SETTLE_MS = 3_600_000;
@@ -13,10 +14,9 @@ interface Row { pid: number; name?: string; root?: string; loadedAt?: number; pi
 /** `ids`: every session and version named so far. `text`: the alert that is open now, empty when none is. */
 interface Told { ids: string[]; text: string; run: string }
 const KEEP = 300;
-export interface OldVersionsOptions { now?: number; pix?: string; phi?: string; piPackage?: string; alive?: (pid: number) => boolean; startedBy?: (pid: number) => string }
+export interface OldVersionsOptions { now?: number; pix?: string; phi?: string; piPackage?: string; processes?: Processes; startedBy?: (pid: number) => string }
 
 const json = <T>(file: string): T | undefined => { try { return JSON.parse(readFileSync(file, "utf8")) as T; } catch { return undefined; } };
-const isAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; } };
 
 /** package.json of the `pi` on PATH. */
 function installedPi(): string | undefined {
@@ -75,10 +75,7 @@ function sinceOf(found: { name: string; loadedAt: number; old: Behind[] }[]): Si
 }
 
 /** The records of the sessions alive now. A helper is left out: it ends on the version it started with. */
-function sessions(run: string, alive: (pid: number) => boolean): Row[] {
-	const files = existsSync(run) ? readdirSync(run).filter(f => /^\d+\.json$/.test(f)) : [];
-	return files.flatMap(f => json<Row>(join(run, f)) ?? []).filter(r => !r.child && alive(r.pid));
-}
+const sessions = (home: string, processes?: Processes): Row[] => runFiles<Row>(join(home, "run"), processes).flatMap(f => f.record && !f.record.child ? [f.record] : []);
 
 function tellOf(found: string[]): string {
 	const many = found.length > 1;
@@ -88,8 +85,9 @@ function tellOf(found: string[]): string {
 export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fail?: string; run?: string }> {
 	const now = o.now ?? Date.now(), pix = o.pix ?? pixHome(), phi = o.phi ?? phiHome();
 	const live = { pi: piOf(o.piPackage ?? installedPi()), pix: liveOf(pix), phi: liveOf(phi) };
-	const all = sessions(join(pix, "run"), o.alive ?? isAlive).map(r => {
-		const releases = [...behind("pix", r.root, live.pix), ...behind("phi", json<Row>(join(phi, "run", `${r.pid}.json`))?.root, live.phi)];
+	const phiRoots = new Map(sessions(phi, o.processes).map(r => [r.pid, r.root]));
+	const all = sessions(pix, o.processes).map(r => {
+		const releases = [...behind("pix", r.root, live.pix), ...behind("phi", phiRoots.get(r.pid), live.phi)];
 		const pi = r.pi && live.pi && older(r.pi, live.pi.version) ? [{ id: `Pi ${r.pi}`, text: `Pi ${r.pi}, installed ${live.pi.version}`, at: live.pi.at }] : [];
 		return { r, name: r.name || String(r.pid), loadedAt: r.loadedAt ?? 0, old: [...pi, ...releases], reloads: releases.length > 0 };
 	});

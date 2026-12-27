@@ -2,12 +2,12 @@
 // version with when it was merged (.merged) and went live (.live-at); each session records when it loaded (~/.pix/run/<pid>.json).
 // The last session to arrive writes one row to logs/merge-to-sessions.jsonl: {sha, merged, live, allOn, n}, the shape phi uses too.
 // `replaced`: when the next version went live before every session ran this one (then allOn is null). `hand`: started by a person, not follow.mjs.
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { runFiles } from "../shared/run-files.ts";
 
 export const timesLog = (home: string) => join(home, "logs", "merge-to-sessions.jsonl");
 const num = (file: string) => { try { const n = Number(readFileSync(file, "utf8")); return Number.isFinite(n) && n > 0 ? n : undefined; } catch { return undefined; } };
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; } };
 
 /** One row per version, written once: the marker is taken first, so two sessions arriving together write one row. */
 export function writeRow(home: string, dir: string, row: { merged: number; live: number; allOn: number | null; n?: number; replaced?: number }): boolean {
@@ -20,8 +20,8 @@ export function writeRow(home: string, dir: string, row: { merged: number; live:
 type Load = { root?: string; loadedAt?: number; child?: boolean };
 /** The records of the sessions alive now, without subagents: one cannot reload, it ends on the version it started with. Undefined when one cannot be read. */
 function sessionLoads(run: string): Load[] | undefined {
-	const pids = (existsSync(run) ? readdirSync(run) : []).map(f => Number(/^(\d+)\.json$/.exec(f)?.[1])).filter(pid => pid && alive(pid));
-	try { return pids.map(pid => JSON.parse(readFileSync(join(run, `${pid}.json`), "utf8")) as Load).filter(row => !row.child); } catch { return undefined; }
+	const rows = runFiles<Load>(run).map(f => f.record);
+	return rows.every(row => row !== undefined) ? rows.filter(row => !row.child) : undefined;
 }
 
 /** After a session wrote its record: when every alive session runs the live version, log merge -> last load. */

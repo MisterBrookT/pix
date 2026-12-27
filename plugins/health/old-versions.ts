@@ -11,8 +11,8 @@ import { runFiles, type Processes } from "../shared/run-files.ts";
 const SETTLE_MS = 3_600_000;
 const KEY = "health-old-versions";
 interface Row { pid: number; name?: string; root?: string; loadedAt?: number; pi?: string; child?: boolean; held?: boolean }
-/** `ids`: every session and version named so far. `text`: the alert that is open now, empty when none is. */
-interface Told { ids: string[]; text: string; run: string }
+/** `ids`: every session and version named so far. `text`: the alert that is open now, empty when none is; `open`: the ids it names (a row from before 2026-12-27 has none: all). */
+interface Told { ids: string[]; open?: string[]; text: string; run: string }
 const KEEP = 300;
 export interface OldVersionsOptions { now?: number; pix?: string; phi?: string; piPackage?: string; processes?: Processes; startedBy?: (pid: number) => string }
 
@@ -104,12 +104,12 @@ export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fa
 	// Named once: a restart, a newer release or another part falling behind is no news while it still runs a version already named.
 	const news = found.filter(x => !x.ids.some(id => told.ids.includes(id)));
 	if (!news.length) {
-		// Cleared only when each named session is current or gone: a held reload or lost hours do not end the alert.
-		const still = all.some(({ name, old }) => old.some(x => told.ids.includes(`${name} ${x.id}`)));
+		// Cleared only when each session it names is current or gone: a held reload or lost hours do not end the alert.
+		const open = told.open ?? told.ids, still = all.some(({ name, old }) => old.some(x => open.includes(`${name} ${x.id}`)));
 		if (!still && told.text) kvSet(KEY, { ...told, text: "" });
 		return still && told.text ? { fail: told.text, run: told.run } : {};
 	}
-	const next: Told = { ids: [...new Set([...told.ids, ...news.flatMap(x => x.ids)])].slice(-KEEP), run: String(now), text: tellOf(news.map(x => x.text)) };
+	const open = news.flatMap(x => x.ids), next: Told = { ids: [...new Set([...told.ids, ...open])].slice(-KEEP), open, run: String(now), text: tellOf(news.map(x => x.text)) };
 	kvSet(KEY, next);
 	return { fail: next.text, run: next.run };
 }

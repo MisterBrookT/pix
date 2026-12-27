@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
+// @passes-on-base 2026-12-28: the new model menu is in phi (#444), not here; the test now works with the old sheet and the new menu
 // Exercise the real Phi adapter, transport and phone hub, not a second routing implementation.
 import test from "node:test";
 import assert from "node:assert/strict";

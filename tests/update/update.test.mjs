@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2026-12-27: only its clock changed to the present, since the record belongs to the real test process (shared/run-files.ts)
 // Rules (tools and phi, 2026-12-25): a session records the version it runs from; it moves by itself 15 s after the link moved, and
 // never when phi asked for a reload within the last 2 min. "idle" waits until nothing runs, "now" stops a turn and continues it,
 // "off" never moves. An open question holds every mode; a draft comes back; running jobs and helpers are never restarted away.

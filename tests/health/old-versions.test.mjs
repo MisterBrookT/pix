@@ -48,7 +48,7 @@ test("a session on an old pix or phi release is named, once: the next release sa
 	w.link(w.pix, "r3"); assert.deepEqual(await w.check(w.now + HOUR), r, "same text and same run, so the alert is not sent again");
 	w.session(12, "blog", { pi: "1.10.0", x: "r3" }); const next = await w.check(w.now + 2 * HOUR);
 	assert.notEqual(next.run, r.run); assert.match(next.fail, /blog/);
-	w.end(12); assert.equal((await w.check(w.now + 3 * HOUR)).run, next.run, "one that ends is no news");
+	w.end(12); assert.deepEqual(await w.check(w.now + 3 * HOUR), {}, "the one it named ended: closed, and finbench-3 is no news");
 	w.end(11); assert.deepEqual(await w.check(w.now + 4 * HOUR), {});
 });
 
@@ -147,4 +147,16 @@ test("a pid that a later process got is no session, in pix's folder and in phi's
 	const w = world(t); w.link(w.pix, "r3"); w.session(11, "phi-personal", { at: w.now - 28 * HOUR }); w.reused.set(11, w.now - HOUR / 12);
 	assert.deepEqual(await w.check(), {});
 	w.reused.set(11, w.now - 30 * HOUR); assert.match((await w.check()).fail, /phi-personal .*pid 11.*pix r2, live r3/, "the same file with its own process is named");
+});
+
+// 2026-12-27: finbench-3 was still on its old release, so the later alert about another session, already gone, stayed open.
+test("an alert ends with the sessions it names, also while one named earlier is still old", async t => {
+	const w = world(t); w.link(w.pix, "r3"); w.session(11, "finbench-3"); const first = await w.check(); assert.match(first.fail, /finbench-3/);
+	w.session(12, "blog"); const next = await w.check(w.now + HOUR); assert.match(next.fail, /blog/); assert.doesNotMatch(next.fail, /finbench-3/);
+	assert.deepEqual(await w.check(w.now + 2 * HOUR), next, "still open while blog is old");
+	w.end(12); assert.deepEqual(await w.check(w.now + 3 * HOUR), {});
+	assert.deepEqual(await w.check(w.now + 4 * HOUR), {}, "and finbench-3 is not named again");
+	w.session(13, "a"); w.session(14, "b"); const both = await w.check(w.now + 5 * HOUR); assert.match(both.fail, /2 sessions.*a .*b /);
+	w.end(13); assert.deepEqual(await w.check(w.now + 6 * HOUR), both, "named together: open until both are done");
+	w.end(14); assert.deepEqual(await w.check(w.now + 7 * HOUR), {});
 });

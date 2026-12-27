@@ -1,5 +1,4 @@
 // @area tools @speed commit
-// @passes-on-base the docs here name only existing paths today; the test guards against rot
 // brook 2026-12-10 (text-to-checks): "Add one test that every path, script or npm command named in an AGENTS.md or doc
 // exists, so the docs can't rot." Scans docs/**/*.md and plugins/**/README.md for backticked repo paths and
 // `npm run <x>`; a path may be in this repo or in the linked base (`.base`), a script in this or the base package.json.
@@ -63,4 +62,10 @@ test("a change to the docs alone runs the tests that read them", () => {
 	for (const t of SMOKE) assert.ok(existsSync(join(root, t)), `${t} is gone: fix SMOKE in scripts/test-select.mjs`);
 	assert.deepEqual(affected(["README.md"], tests, { root, rev: new Map() }).files, SMOKE);
 	assert.doesNotMatch(readFileSync(join(root, "scripts/test.mjs"), "utf8"), /smoke: \[\]/, "scripts/test.mjs leaves them out");
+});
+
+test("a test that reads every tracked file always runs", () => {
+	const tests = readdirSync(join(root, "tests"), { recursive: true }).map(f => `tests/${f}`).filter(f => f.endsWith(".test.mjs"));
+	const scans = tests.filter(f => readFileSync(join(root, f), "utf8").includes("ls-" + "files"));
+	assert.ok(scans.length > 3); assert.deepEqual(scans.filter(f => !SMOKE.includes(f)), [], "add it to SMOKE in scripts/test-select.mjs");
 });

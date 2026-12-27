@@ -104,10 +104,11 @@ export function startLoginChecks(o: { deps?: SigninDeps; checkMs?: number; agyMs
 	return () => { clearInterval(checks); clearInterval(agy); };
 }
 
-/** The notices (account-notices.ts): 90 s after the start, when the first readings are in, then every 5 minutes. */
+/** The notices (account-notices.ts): the first look once the first readings are in, then as often as the usage is read. */
+const NOTICES_FIRST_MS = 90_000;
 export function startAccountNotices(rows: () => Promise<NoticeRow[]>, notify: (n: Notice) => void, o: { firstMs?: number; everyMs?: number } = {}): () => void {
 	const run = async () => { const n = accountNotice(await rows()); if (n) notify(n); };
-	const first = setTimeout(quietly(() => void quiet(run)), o.firstMs ?? 90_000), timer = setInterval(quietly(() => void quiet(run)), o.everyMs ?? 5 * 60_000);
+	const first = setTimeout(quietly(() => void quiet(run)), o.firstMs ?? NOTICES_FIRST_MS), timer = setInterval(quietly(() => void quiet(run)), o.everyMs ?? POLL_MS);
 	first.unref?.(); timer.unref?.();
 	return () => { clearTimeout(first); clearInterval(timer); };
 }

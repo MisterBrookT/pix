@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base 2026-12-27: its scan of the plugin files only moved to timers-named.test.mjs
 // brook 11-10 (phi arch step 2): "make this whole thing easy to manage. Simple is greatest." A /reload loads fresh
 // plugin modules; an interval the old copy did not clear keeps running beside the new one (idle CPU, double polls).
 // Load the non-remote plugins that start intervals, start a session, shut it down, reload them: no interval survives
@@ -58,19 +59,4 @@ test("no plugin interval survives a reload, and a reload does not double them", 
 	assert.equal(live.size - before, first, "a reload starts the same intervals again, not twice");
 	await b.shutdown();
 	assert.equal(live.size - before, 0);
-});
-
-test("non-remote plugins clear every setInterval and name its period", async () => {
-	const { execSync } = await import("node:child_process");
-	const { readFileSync } = await import("node:fs");
-	const root = new URL("../..", import.meta.url).pathname;
-	const files = execSync("git ls-files 'plugins/**/*.ts'", { cwd: root, encoding: "utf8" }).trim().split("\n").filter(f => !f.startsWith("plugins/remote/"));
-	const bad = [];
-	for (const f of files) {
-		const s = readFileSync(root + f, "utf8");
-		const sets = (s.match(/(?<![.\w])setInterval\(/g) ?? []).length, clears = (s.match(/clearInterval\(|stopSingle\(/g) ?? []).length;
-		for (const m of s.matchAll(/(?<![.\w])(?:setInterval|singleInterval)\(.*,\s*(?:[\w.]+ \?\? )?(\d[\d_*\s]*)\)/g)) bad.push(`${f}: setInterval every ${m[1].trim()} ms (name it: const X_MS = ...; // why)`);
-		if (sets > clears) bad.push(`${f}: ${sets} setInterval, ${clears} clears (use singleInterval or clear it on session_shutdown/dispose)`);
-	}
-	assert.deepEqual(bad, []);
 });

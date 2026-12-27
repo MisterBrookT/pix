@@ -31,8 +31,6 @@ export interface AccountHost {
 	writeAccounts: (list: AccountEntry[]) => void;
 	configProblem: () => string | undefined;
 	routing: () => unknown;
-	/** The page's Sign in line for an account id (asks the hub to start the login in its tmux, then attaches). */
-	signIn: (id: string) => string;
 	state: StateLog;
 	/** Add the accounts page to the phone hub. */
 	registerHub: () => void;

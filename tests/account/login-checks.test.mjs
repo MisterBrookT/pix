@@ -15,6 +15,7 @@ writeFileSync(agy, "#!/bin/sh\nexit 0\n"); chmodSync(agy, 0o700);
 const { startLoginChecks } = await import("../../plugins/account/hub.ts");
 const { agySaved, noteAgyLogin } = await import("../../plugins/account/accounts.ts");
 const { accountRows } = await import("../../plugins/account/account-rows.ts");
+const { checkPassedAt } = await import("../../plugins/account/signin.ts");
 const { kvSet } = await import("../../plugins/account/store.ts");
 test.after(() => rmSync(T, { recursive: true, force: true }));
 const until = async (what, f) => { const end = Date.now() + 10_000; while (!f()) { if (Date.now() > end) throw Error(`timed out: ${what}`); await new Promise(r => setTimeout(r, 20)); } };
@@ -28,7 +29,7 @@ test("a login that ended is checked by the job, once, with nobody reading the ro
 	await new Promise(r => setTimeout(r, 100));
 	assert.equal(checks, 0, "the login still runs");
 	running = false;
-	await until("the check", () => google().check?.ok);
+	await until("the check", () => checkPassedAt("google-agy"));
 	await new Promise(r => setTimeout(r, 100));
 	assert.equal(checks, 1);
 });

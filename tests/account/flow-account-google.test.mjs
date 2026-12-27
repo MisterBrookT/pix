@@ -45,7 +45,7 @@ test("/account lists Google (agy) with its state, plan and Gemini quota read fro
 	assert.ok(line, out);
 	assert.match(line, /google-agy\s+google\s+Google AI Pro\s+ok\s+98%\s+\S+ \d+ \d\d:\d\d\s+100%/);
 	const row = accountRows().find(r => r.id === "google-agy");
-	assert.equal(row.plan, "Google AI Pro"); assert.equal(row.state, "ok"); assert.equal(row.left, 98.4); assert.equal(row.signIn, undefined);
+	assert.equal(row.plan, "Google AI Pro"); assert.equal(row.state, "ok"); assert.equal(row.left, 98.4);
 });
 
 test("an old agy reading shows '-' with its age, never as current", () => {
@@ -60,6 +60,6 @@ test("signed out: the row says so and carries Sign in; no agy usage call", async
 	assert.equal(accountRows().find(r => r.id === "google-agy").state, "unknown", "no answer saved yet: reading the row does not ask agy");
 	K.agySignedIn(); // what the hub job and routing do: ask agy and save the answer
 	const row = accountRows().find(r => r.id === "google-agy");
-	assert.equal(row.state, "signedOut"); assert.ok(row.signIn);
+	assert.equal(row.state, "signedOut");
 	assert.match((await accountReport()).split("\n").find(l => l.startsWith("google-agy")), /signed out/);
 });

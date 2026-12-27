@@ -38,7 +38,7 @@ test("the job renews a login expiring within 2 days, leaves one with 5 days, and
 	assert.equal(lines.length, 2, lines.join("\n"));
 	assert.ok(!lines.join("\n").match(/eyJ|r-soon|h\./), "no token in the log");
 	const row = accountRows().find(r => r.id === "refused");
-	assert.match(row.problem, /renewal failed: 401/); assert.ok(row.signIn);
+	assert.match(row.problem, /renewal failed: 401/);
 	assert.equal(accountRows().find(r => r.id === "soon").problem, undefined);
 });
 

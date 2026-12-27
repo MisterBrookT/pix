@@ -23,7 +23,7 @@ writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [{ id: "cx", la
 const K = await import("../../plugins/account/accounts.ts");
 const H = await import("../../plugins/account/hub.ts");
 const { accountRows } = await import("../../plugins/account/account-rows.ts");
-const { checkFinished } = await import("../../plugins/account/signin.ts");
+const { checkFinished, checkPassedAt } = await import("../../plugins/account/signin.ts");
 const { registerHubPlugin } = await import("../../plugins/shared/hub-plugin.ts");
 const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 
@@ -67,25 +67,25 @@ test("GET /api/accounts/signin/<id>: codex device text gives the URL and the one
 	const f = fake({ "signin-cx": CODEX }), inst = H.accountsHub(f.deps)({});
 	const r = await get(inst, "/api/accounts/signin/cx");
 	assert.equal(r.status, 200);
-	assert.equal(r.body.running, true); assert.equal(r.body.done, false);
+	assert.equal(r.body.step, "open");
 	assert.equal(r.body.url, "https://auth.openai.com/codex/device");
 	assert.equal(r.body.code, "99XC-KFROE");
-	assert.ok(r.body.tail.length <= 15 && r.body.tail.at(-1).startsWith("Continue only"));
+	assert.deepEqual(Object.keys(r.body).sort(), ["code", "paste", "step", "url"], "never the login's own output");
 	assert.deepEqual(f.calls[0], [...tmuxServer(), "capture-pane", "-p", "-J", "-t", "=signin-cx:"]);
 });
 
-test("agy no-browser and claude: the URL, no invented code, and a pasted secret is redacted from the tail", async () => {
+test("agy no-browser and claude: the URL, no invented code, and a pasted secret stays on the Mac", async () => {
 	const f = fake({ "signin-google-agy": AGY, "signin-cl": CLAUDE }), inst = H.accountsHub(f.deps)({});
 	const g = (await get(inst, "/api/accounts/signin/google-agy")).body;
 	assert.match(g.url, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?client_id=/);
 	assert.equal(g.code, undefined);
-	assert.doesNotMatch(g.tail.join("\n"), /SECRETSECRET/);
+	assert.doesNotMatch(JSON.stringify(g), /SECRETSECRET/);
 	const c = (await get(inst, "/api/accounts/signin/cl")).body;
 	assert.match(c.url, /^https:\/\/claude\.com\/cai\/oauth\/authorize\?/);
 	assert.equal(c.code, undefined);
 	assert.equal((await get(inst, "/api/accounts/signin/nobody")).status, 404);
 	const none = (await get(H.accountsHub(fake().deps)({}), "/api/accounts/signin/cx")).body;
-	assert.deepEqual({ running: none.running, tail: none.tail }, { running: false, tail: [] });
+	assert.deepEqual([none.step, none.url], ["none", undefined]);
 });
 
 test("POST /api/accounts/signin/<id>/input types one literal line then Enter; long or multi-line text is refused", async () => {
@@ -119,15 +119,13 @@ test("after the login ends, one real call checks the account; a failure keeps Si
 	const inst = H.accountsHub(deps)({});
 	await post(inst, "/api/accounts/signin", { id: "cx" });
 	let row = (await rowsAfterCheck(deps)).find(r => r.id === "cx");
-	assert.equal(row.problem, "sign-in not finished"); assert.ok(row.signIn); assert.deepEqual(checked, []);
+	assert.equal(row.problem, "sign-in not finished"); assert.deepEqual(checked, []);
 	f.panes["signin-cx"] = CODEX + "\nDone. This tab can close.\n"; t = 2_000;
 	const st = (await get(inst, "/api/accounts/signin/cx")).body;
-	assert.equal(st.done, true);
+	assert.equal(st.step, "failed");
 	assert.deepEqual(checked, ["cx"], "the end of the login runs the check");
-	assert.deepEqual(st.check, { at: 2_000, ok: false, reason: "usage call answered HTTP 401" });
 	row = (await rowsAfterCheck(deps)).find(r => r.id === "cx");
-	assert.deepEqual(row.check, { ok: false, at: 2_000, reason: "usage call answered HTTP 401" });
-	assert.match(row.problem, /check failed: usage call answered HTTP 401/); assert.ok(row.signIn);
+	assert.match(row.problem, /check failed: usage call answered HTTP 401/);
 	assert.deepEqual(checked, ["cx"], "checked once per login");
 	// A new login; the session is gone this time (closed): the hub job checks it.
 	delete f.panes["signin-cx"]; t = 3_000; answer = { ok: true };
@@ -135,19 +133,18 @@ test("after the login ends, one real call checks the account; a failure keeps Si
 	delete f.panes["signin-cx"]; t = 4_000;
 	await rowsAfterCheck(deps); await new Promise(r => setTimeout(r, 10));
 	row = (await rowsAfterCheck(deps)).find(r => r.id === "cx");
-	assert.deepEqual(row.check, { ok: true, at: 4_000 });
-	assert.equal(row.problem, undefined); assert.equal(row.signIn, undefined);
+	assert.equal(checkPassedAt("cx"), 4_000);
+	assert.equal(row.problem, undefined);
 });
 
 test("acme-3 (12-19): a login the usage poll could not read for a login reason shows signed out, the reason, and Sign in", async () => {
 	const now = Date.now();
 	K.recordUsage("cl", { left: 55 });
 	let row = accountRows().find(r => r.id === "cl");
-	assert.equal(row.signIn, undefined);
 	const { notePoll } = await import("../../plugins/account/signin.ts");
 	notePoll([{ id: "cl", status: "failed", error: "login expired" }], now + 60_000);
 	row = accountRows(now + 120_000).find(r => r.id === "cl");
-	assert.equal(row.state, "signedOut"); assert.ok(row.signIn);
+	assert.equal(row.state, "signedOut");
 	// brook 12-19 (phone shot "login expired 2026-12-18 17:25 (login expired)"): the reason is not repeated.
 	assert.match(row.problem, /^login expired \d{4}-\d\d-\d\d \d\d:\d\d$/);
 	notePoll([{ id: "cl", status: "failed", error: "HTTP 401 invalid_grant" }], now + 90_000);
@@ -157,7 +154,7 @@ test("acme-3 (12-19): a login the usage poll could not read for a login reason s
 	assert.equal(accountRows(now + 200_000).find(r => r.id === "cx").problem, undefined);
 	notePoll([{ id: "cl", status: "updated" }]); K.recordUsage("cl", { left: 50 });
 	row = accountRows().find(r => r.id === "cl");
-	assert.notEqual(row.state, "signedOut"); assert.equal(row.signIn, undefined);
+	assert.notEqual(row.state, "signedOut");
 });
 
 test("a refused login (route event) says so with its date; an ended credential says login ended <date>", async () => {
@@ -165,7 +162,7 @@ test("a refused login (route event) says so with its date; an ended credential s
 	const at = Date.UTC(2026, 11, 18, 18, 0);
 	appendEvent(T, { model: "m", account: "cx", kind: "auth", scope: "account", at, until: at + 60_000 });
 	const row = accountRows(at + 120_000).find(r => r.id === "cx");
-	assert.equal(row.state, "signedOut"); assert.equal(row.problem, "login refused 2026-12-18 18:00"); assert.ok(row.signIn);
+	assert.equal(row.state, "signedOut"); assert.equal(row.problem, "login refused 2026-12-18 18:00");
 });
 
 // brook 12-19 (crew showed "login refused 06:32" as signed out after a sign-in at 14:57 that read 99% fine): "a
@@ -177,7 +174,7 @@ test("an old refused login is cleared by a later good usage reading", async () =
 	assert.equal(accountRows().find(r => r.id === "cx").state, "signedOut");
 	K.recordUsage("cx", { left: 99 });
 	const row = accountRows().find(r => r.id === "cx");
-	assert.notEqual(row.state, "signedOut"); assert.equal(row.problem, undefined); assert.equal(row.signIn, undefined);
+	assert.notEqual(row.state, "signedOut"); assert.equal(row.problem, undefined);
 });
 
 // brook 12-19 (signin-apple and signin-crew stayed open): "close the session when the login command exits (success or

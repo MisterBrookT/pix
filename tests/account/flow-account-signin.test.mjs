@@ -37,11 +37,9 @@ K.noteOutcome("denied", 401, "unauthorized");
 appendEvent(T, { model: "gpt-5", account: "ev", kind: "auth", scope: "account", at: Date.now(), until: Date.now() + 60_000 });
 const byId = () => Object.fromEntries(accountRows().map(r => [r.id, r]));
 
-test("signed-out codex and claude rows carry a sign-in line (phi#87: the hub creates the session, the tab attaches)", () => {
+test("signed-out codex and claude accounts, and the official login each one runs", () => {
 	const r = byId();
-	assert.equal(r.cx.signIn, K.signInCommand({ id: "cx" }));
-	assert.ok(r.cx.signIn.includes(`exec tmux ${tmuxServer().join(" ")} attach -t =signin-cx`), r.cx.signIn);
-	assert.match(r.cl.signIn, /=signin-cl/);
+	assert.deepEqual([r.cx.state, r.cl.state], ["signedOut", "signedOut"]);
 	assert.match(K.signinScript({ provider: "codex", dir: codexOut }), new RegExp(`^CODEX_HOME='${codexOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}' codex login --device-auth; rc=\\$\\?;`));
 	assert.match(K.signinScript({ configDir: claudeOut }), new RegExp(`CLAUDE_CONFIG_DIR=${claudeOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} claude auth login`));
 	assert.equal(K.loginCommand({ provider: "codex", dir: codexOut }), `CODEX_HOME='${codexOut}' codex login`);
@@ -50,24 +48,20 @@ test("signed-out codex and claude rows carry a sign-in line (phi#87: the hub cre
 	assert.equal(K.loginCommand({}), "claude auth login");
 });
 
-test("an ended claude login and an auth-failed account get signIn; an ok one has none", () => {
+test("an ended claude login and an auth-failed account are signed out; an ok one is not", () => {
 	const r = byId();
-	assert.match(r.ended.signIn, /=signin-ended/);
-	assert.match(r.denied.signIn, /=signin-denied/);
-	assert.match(r.ev.signIn, /=signin-ev/);
-	assert.equal(r.ok.signIn, undefined);
+	assert.deepEqual([r.ended.state, r.denied.state, r.ev.state, r.ok.state], ["signedOut", "signedOut", "signedOut", "unknown"]);
 });
 
 test("google row: signed out while `agy login --status` says so, ok once it says signed in; routing never sees it", () => {
 	assert.equal(K.agySignedIn(), false); // the hub job asks agy and saves the answer; the row only reads it
 	let g = byId()["google-agy"];
-	assert.deepEqual({ ...g, signIn: undefined }, { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: "signedOut", signIn: undefined });
-	assert.match(g.signIn, /=signin-google-agy/);
+	assert.deepEqual(g, { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: "signedOut" });
 	assert.match(K.signinScript({ provider: "google" }), /agy login --no-browser; rc=/);
 	assert.ok(!K.inventory().some(a => a.id === "google-agy"));
 	writeFileSync(join(T, "agy-in"), ""); K.noteAgyLogin(true); // what the sign-in check stores after `agy login --status` passes
 	g = byId()["google-agy"];
-	assert.equal(g.state, "ok"); assert.equal(g.signIn, undefined); assert.equal(g.left, undefined);
+	assert.equal(g.state, "ok"); assert.equal(g.left, undefined);
 });
 
 test("/account shows the same login command as the button", () => {

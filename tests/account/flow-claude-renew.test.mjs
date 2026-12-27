@@ -75,7 +75,7 @@ test("renews each enabled login under 30 min from its end, routable or not; refu
 	assert.match(lines.join("\n"), /claude login wrong renewal failed: login is someone@else\.io, expected wrong@x\.io; not renewed/);
 	assert.match(claudeRenewalProblem("flaky"), /renewal failed: HTTP 500/);
 	const rows = Object.fromEntries(accountRows(now).map(r => [r.id, r]));
-	assert.match(rows.flaky.problem, /renewal failed: HTTP 500/); assert.ok(rows.flaky.signIn);
+	assert.match(rows.flaky.problem, /renewal failed: HTTP 500/);
 	assert.match(rows.swap.problem, /other@x\.io, expected swap@x\.io; not renewed/);
 	assert.equal(rows.near.problem, undefined);
 });

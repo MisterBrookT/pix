@@ -35,7 +35,7 @@ test("POST /api/accounts/signin creates signin-<id> on phi-hub, detached, in hom
 	const f = fakeTmux(), inst = H.accountsHub(f.deps)({});
 	const r = await inst.route("POST", "/api/accounts/signin", async () => ({ id: "cx" }));
 	assert.equal(r.status, 200);
-	assert.deepEqual(r.body, { attach: `tmux ${tmuxServer().join(" ")} attach -t =signin-cx`, session: "signin-cx", created: true });
+	assert.deepEqual(r.body, { created: true });
 	assert.deepEqual(f.ensured, ["phi-hub"], "the hub ensures its own server first");
 	const create = f.calls.find(a => a.includes("new-session"));
 	assert.deepEqual(create.slice(0, 9), [...tmuxServer(), "-f", "/dev/null", "new-session", "-d", "-s", "signin-cx", "-c"]);
@@ -57,18 +57,6 @@ test("signin: claude and google rows; unknown id is 404, no tmux call", async ()
 	const n = f.calls.length;
 	assert.equal((await inst.route("POST", "/api/accounts/signin", async () => ({ id: "nope; rm -rf /" }))).status, 404);
 	assert.equal(f.calls.length, n);
-});
-
-test("row signIn asks the hub, then only attaches; never creates a session itself", () => {
-	const row = accountRows().find(r => r.id === "cx");
-	const s = row.signIn;
-	assert.doesNotMatch(s, /new-session/);
-	assert.match(s, /^sh -c '/, "runs under sh: the hub terminal's login shell may be fish");
-	assert.ok(s.includes("/api/accounts/signin"), s);
-	assert.ok(s.includes("${PHI_REMOTE_PORT:-8787}"), s);
-	assert.ok(s.includes(`exec tmux ${tmuxServer().join(" ")} attach -t =signin-cx`), s);
-	assert.ok(s.includes(`{"id":"cx"}`), s);
-	assert.equal(s, K.signInCommand({ id: "cx" }));
 });
 
 test("relay forwards the sign-in route", () => {

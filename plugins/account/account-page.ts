@@ -12,8 +12,8 @@ import { phiHome } from "../shared/phi-home.ts";
 
 type Status = "ok" | "low" | "used" | "signedOut" | "wrongEmail" | "unknown";
 interface Window { name: "5h" | "week"; left: number; resetsAt?: number }
-export interface PageRow extends AccountRow {
-	status: Status; text: string; act: boolean; backAt?: number; email?: string; signedInAs?: string;
+export interface PageRow extends Pick<AccountRow, "id" | "label" | "provider" | "plan"> {
+	status: Status; text: string; act: boolean; left?: number; backAt?: number; email?: string; signedInAs?: string;
 	windows: Window[]; readAt?: number; endsAt?: number; endsSoon?: boolean; signingIn?: boolean;
 }
 export interface ProviderLine { provider: AccountRow["provider"]; name: string; status: Status; text: string; left?: number; backAt?: number; act: boolean; out: number }
@@ -60,7 +60,7 @@ function quotaSaid(r: AccountRow, windows: Window[], limit: number, now: number)
 function pageRow(r: AccountRow, a: Account | undefined, limit: number, now: number): PageRow {
 	const said = loginSaid(r, a), windows = said ? [] : windowsOf(a ? usage()[a.id] : agyUsage(), now), out = said ?? quotaSaid(r, windows, limit, now);
 	const email = a?.email ?? (a ? loginEmail(a) : undefined), ends = a && !said ? loginState(a, now).loginEndsAt : undefined;
-	return { ...r, ...out, windows, ...(email ? { email } : {}), ...(r.observedAt ? { readAt: r.observedAt } : {}),
+	return { id: r.id, label: r.label, provider: r.provider, ...(r.plan ? { plan: r.plan } : {}), ...out, windows, ...(email ? { email } : {}), ...(r.observedAt ? { readAt: r.observedAt } : {}),
 		...(ends !== undefined ? { endsAt: ends, endsSoon: ends - now < ENDS_SOON_MS } : {}), ...(signinOpen(r.id, now) ? { signingIn: true } : {}) };
 }
 

@@ -29,6 +29,12 @@ test("each account says one thing in plain words, and only a login asks for broo
 	assert.deepEqual(p.row("out").windows, [], "no numbers for a login that is out");
 });
 
+test("an answer holds only what the page reads", t => {
+	const s = world(t, s => [claude(s, "good"), claude(s, "out", { refreshTokenExpiresAt: now - DAY })], { good: reading(80, 44) }), p = page(s);
+	assert.deepEqual(Object.keys(p.row("good")).sort(), ["act", "email", "endsAt", "endsSoon", "id", "label", "left", "provider", "readAt", "status", "text", "windows"]);
+	assert.deepEqual(Object.keys(p.row("out")).sort(), ["act", "email", "id", "label", "provider", "status", "text", "windows"]);
+});
+
 test("a window that was reset after the reading is not shown, and one reset before it has no time", t => {
 	const s = world(t, s => [claude(s, "a"), claude(s, "b")], { a: reading(5, 50, { fiveHourResetsAt: iso(-60_000), checkedAt: now - HOUR }), b: reading(100, 50, { fiveHourResetsAt: iso(-DAY) }) });
 	const p = page(s);

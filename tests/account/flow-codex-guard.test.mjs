@@ -80,7 +80,7 @@ test("renewal writes only its own dir; a mismatched dir and the shared ~/.codex 
 	assert.equal(raw(shared), before.shared); assert.equal(raw(apple), before.apple);
 	assert.ok(!lines.join("\n").match(/h\.ey|r-\./), "no token in the log");
 	const rows = Object.fromEntries(accountRows().map(r => [r.id, r]));
-	assert.match(rows.app.problem, /shared with the ChatGPT app; sign in again to ~\/\.codex-app/); assert.ok(rows.app.signIn);
+	assert.match(rows.app.problem, /shared with the ChatGPT app; sign in again to ~\/\.codex-app/);
 	assert.equal(rows.app.state, "signedOut", "a shared dir is not used");
 	assert.match(rows.apple.problem, /apple and crew hold the same login/);
 	assert.match(rows.crew.problem, /apple and crew hold the same login/);
@@ -118,8 +118,7 @@ test("sign-in: the first passed check pins the login's email; a later login as a
 	await new Promise(r => setTimeout(r, 5));
 	await S.startSignin("pinme", deps);
 	const st = await S.signinStatus("pinme", { ...deps, check: undefined });
-	assert.equal(st.check.ok, false); assert.equal(st.check.state, "wrongLogin");
-	assert.match(st.check.reason, /signed in as work@team\.example, expected apple@x\.io/);
+	assert.deepEqual([st.step, st.email, st.signedInAs], ["wrongEmail", "apple@x.io", "work@team.example"]);
 	assert.equal(pinned("pinme"), "apple@x.io", "the pin never moves to the new login");
 });
 

@@ -1,5 +1,4 @@
 // @area health @speed commit
-// @passes-on-base brook 12-06 nightly item text test: the runner passes the text through; the failing-first check is tests/scripts/culprit.test.mjs
 // brook 2026-12-05 (4u alerts B v2, approved): "ONE health runner (source "health"): plugins/health becomes it. Merge phi
 // health, phi nightly (scripts/nightly.mjs writes its result; the runner reads it) and 4u's self-reports (model step
 // streak, account-alert.ts) into a small list of checks: account logins, source reads (incl. Feishu chat-list timeouts),
@@ -58,6 +57,10 @@ test("sources: a source with no good read for over an hour fails (Feishu chat-li
 	assert.match(r.fail, /Feishu: no good read for 3 h \(lark-cli im \+chat-list: timed out/);
 	assert.doesNotMatch(r.fail, /WeChat/);
 	assert.equal(checkSources([rows[1]], now).fail, undefined);
+	// 2026-12-27: the Mac napped for half an hour and 18 sources were alerted.
+	assert.deepEqual(checkSources(rows, now, 1, now - 40 * 60_000), { skip: true }, "just woken: not known yet, and no \"fixed\" either");
+	assert.ok(checkSources(rows, now, 1, now - 61 * 60_000).fail, "awake for an hour and still no read");
+	assert.deepEqual(checkSources([rows[1]], now, 1, now - 60_000), {}, "all read: ok at once");
 });
 
 test("4u model step: the same error 3 rounds in a row fails; fewer or none is ok", () => {
@@ -128,12 +131,13 @@ test("a red night on a reverted pi: main's own failure and the bump each say the
 	assert.match(checkPiBump(n).fail, /pi 1\.8\.0 broke tests/);
 });
 
+// memory, disk and sources carry daily: their hours and counts move all the time, and a changed text would be a new alert.
 // brook 12-10 (approved plan): "health check goes directly to corresponding agents, deterministic, by rule match".
 test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", async () => {
 	const sent = [], deliver = async r => { sent.push(r); };
 	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "sources", fail: "no good read" }], deliver, owners);
 	assert.deepEqual(sent, [{ to: "ops", from: HEALTH, key: "memory", text: "swap 4 of 5 GB", daily: true }, { to: "app", from: HEALTH, key: "nightly", text: "", fixed: true },
-		{ to: "main", from: HEALTH, key: "sources", text: "no good read" }], "a check nobody listed goes to the lead");
+		{ to: "main", from: HEALTH, key: "sources", text: "no good read", daily: true }], "a check nobody listed goes to the lead");
 	assert.deepEqual(r.sent, ["memory", "sources"]);
 });
 

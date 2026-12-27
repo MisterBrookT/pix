@@ -25,10 +25,12 @@ export type Check = { id: string; run: () => Omit<Result, "id"> | Promise<Omit<R
 const store = () => import("../foryou/db.ts");
 
 type SourceRow = { name: string; last_ok: string | null; last_error: string | null; error_at: string | null };
-/** A source (a chat, the Feishu chat list, Gmail…) that failed and has had no good read for over an hour. */
-export function checkSources(rows: SourceRow[], now = Date.now(), hours = 1) {
+/** A source (a chat, the Feishu chat list, Gmail…) that failed and has had no good read for over an hour. Nothing is read while the
+ * Mac sleeps (2026-12-27: 18 sources "failed" after half an hour of naps), so within an hour of a wake it is not known yet. */
+export function checkSources(rows: SourceRow[], now = Date.now(), hours = 1, wokeAt = 0): Omit<Result, "id"> {
 	const bad = rows.filter(s => s.error_at && (!s.last_ok || s.last_ok < s.error_at) && now - Date.parse(s.last_ok ?? s.error_at) > hours * 3_600_000)
 		.map(s => `${s.name}: no good read for ${Math.round((now - Date.parse(s.last_ok ?? s.error_at!)) / 3_600_000)} h (${String(s.last_error ?? "").slice(0, 120)})`);
+	if (bad.length && now - wokeAt <= hours * 3_600_000) return { skip: true };
 	return bad.length ? { fail: `4u cannot read ${bad.length} source${bad.length === 1 ? "" : "s"}: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? ` (+${bad.length - 4} more)` : ""}` } : {};
 }
 
@@ -102,7 +104,7 @@ const roundMs = () => { try { return 1000 * readConfig().foryou.intervalSec; } c
 export const CHECKS: Check[] = [
 	// brook 12-06: a config.json edit that breaks the schema while Phi runs: the running processes keep the last good one; say what to fix.
 	{ id: "config", run: () => { const p = configProblem(); return p ? { fail: `${p}; running sessions keep the last good config, a new one will not start` } : {}; } },
-	{ id: "sources", run: async () => checkSources((await store()).sourceRows()) },
+	{ id: "sources", run: async () => checkSources((await store()).sourceRows(), Date.now(), 1, readWakeMs()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "4u-daemon", run: async () => checkDaemon({ tick: (await store()).getMeta("tick"), everyMs: roundMs(), wokeAt: readWakeMs() }) },
 	{ id: "msgsync", run: () => checkMsgsync({ wokeAt: readWakeMs() }) },
@@ -126,7 +128,7 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 }
 
 /** Told at most once a day (brook 2026-12-24): their numbers move all the time. A release or nightly alert is news each time it changes. */
-const DAILY = new Set(["memory", "disk"]);
+const DAILY = new Set(["memory", "disk", "sources"]);
 type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }) => Promise<unknown>;
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
 

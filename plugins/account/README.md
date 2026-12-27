@@ -42,4 +42,4 @@ They say nothing about an account, so routing never reads them. To see them:
 sqlite3 -readonly ~/.phi/phi.db "select datetime(at/1000,'unixepoch','localtime'), data from log where kind='network-failure' order by at desc limit 20"
 ```
 
-For phi, `scripts/accounts.mjs` prints the account rows as JSON. Check: `node scripts/test.mjs tests/account/*.test.mjs`.
+For phi, `scripts/accounts.mjs` prints the accounts and one line per provider as JSON (`account-page.ts` holds the words and rules), and adds or removes one. Check: `node scripts/test.mjs tests/account/*.test.mjs`.

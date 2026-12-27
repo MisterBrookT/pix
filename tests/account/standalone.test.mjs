@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only account-page.ts joins the list of files made for phi's page; the rule is unchanged
 // brook 2026-12-22 (via tools): "decouple account/providers/model-roles from app for native Pi loading and use ... preserve
 // routing and signed-in selection ... do not silently disable paths." and tools: "expose the active Codex home via
 // pi.events.on('pi-extensions:codex-home:query', ...) from account registration".
@@ -119,7 +120,7 @@ test("without a host the sign-in line is the official login command", () => {
 });
 
 test("the plugin's runtime files import nothing from the Phi app", () => {
-	const dirP = join(root, "plugins/account"), phiOnly = new Set(["hub.ts", "account-rows.ts", "host.ts", "phi-host.ts", "config.ts", "signin.ts", "claude-renew.ts", "codex-renew.ts", "accounts-cli.ts"]);
+	const dirP = join(root, "plugins/account"), phiOnly = new Set(["hub.ts", "account-rows.ts", "account-page.ts", "host.ts", "phi-host.ts", "config.ts", "signin.ts", "claude-renew.ts", "codex-renew.ts", "accounts-cli.ts"]);
 	for (const f of readdirSync(dirP).filter(f => f.endsWith(".ts") && !phiOnly.has(f)))
 		assert.doesNotMatch(readFileSync(join(dirP, f), "utf8"), /from "(\.\.\/)+core\/|from "(\.\.\/)+state\/|from "\.\/(hub|host|phi-host|signin)\.ts"/, `${f} reaches into the Phi app`);
 });

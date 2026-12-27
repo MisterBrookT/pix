@@ -1,5 +1,5 @@
 // @area models @speed commit
-// @passes-on-base 2026-12-27: only account-page.ts joins the list of files made for phi's page; the rule is unchanged
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-22 (via tools): "decouple account/providers/model-roles from app for native Pi loading and use ... preserve
 // routing and signed-in selection ... do not silently disable paths." and tools: "expose the active Codex home via
 // pi.events.on('pi-extensions:codex-home:query', ...) from account registration".

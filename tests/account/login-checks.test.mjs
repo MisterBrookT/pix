@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // 2026-12-25: reading the account rows only reads. The hub job finishes pending sign-in checks (phi's page asks every 3 s during a
 // Terminal sign-in) and keeps agy's saved login answer fresh.
 import "./phi-host.mjs";

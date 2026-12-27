@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-19: "phi is the only sign-in place and the only renewer of the Codex logins (~/.codex, ~/.codex-crew); a
 // gateway reads a stripped copy, so it must never go stale. A hub job once a day (and 1 min after the hub starts) refreshes
 // every enabled codex account whose access token expires within 2 days. A refused refresh shows on the row as

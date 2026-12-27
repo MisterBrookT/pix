@@ -1,5 +1,5 @@
 // @area models @speed commit
-// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // Migration step 3: plugins/account owns the phone rows (rows) and the usage refresh (refreshAll); the old phi-anthropic
 // paths call into it (brook 11-09: the old accountkit.ts re-export shim is gone).
 import "./phi-host.mjs";

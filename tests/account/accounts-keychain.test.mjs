@@ -1,5 +1,5 @@
 // @area models @speed commit @mac
-// @passes-on-base the macOS-only test only moved into its own @mac file (phi 2026-12-26); no behaviour changed
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // 2026-12-25: scripts/accounts.mjs reads each Claude login from the macOS keychain. One that does not answer is unknown, never signed out.
 import test from "node:test";
 import assert from "node:assert/strict";

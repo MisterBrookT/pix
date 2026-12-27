@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-19: "/account (the terminal table) doesn't list the google-agy row; Settings > Accounts does. Make /account
 // show it with its state and plan, and quota from `agy usage --output-format json` (Gemini 5-hour and weekly remaining, with
 // reset times; stale shows as "—" plus its age)." A fake agy prints a real 12-19 `agy usage` answer.

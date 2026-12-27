@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base 2026-12-27: only drops what it said about the look of phi's page, so that phi can change it (phi #424)
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // Accounts on the phone (Kaji's numbers): binding-window % left and reset, the account each session runs on,
 // (a record of the account last used; no per-session pick, brook 11-09). No tokens ever reach the page.
 import "./phi-host.mjs";

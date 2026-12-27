@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-19: "Codex login guard. At 16:47 the ChatGPT desktop app signed in to ~/.codex as work@team.example,
 // which is phi's apple account dir; apple has no email pin, so wrongLogin() can't flag it, and codexToken()/codex-renew
 // happily renew whatever login sits in the dir. A phi Codex account must not use ~/.codex ... shows a problem 'shared

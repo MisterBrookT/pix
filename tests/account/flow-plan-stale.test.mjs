@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-19: "Plan column in /account and in each /api/accounts row (`plan` field, plain words). Claude: from the
 // stored credential (claudeAiOauth.subscriptionType / rateLimitTier): Pro, Max 5x, Max 20x. Codex: from the id token's
 // chatgpt_plan_type in plain words (self_serve_business_prolite -> Business, plus -> Plus)." and "Stale readings never look

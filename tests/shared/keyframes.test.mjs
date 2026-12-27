@@ -11,7 +11,8 @@ const PLUGINS = join(import.meta.dirname, "../../plugins");
 const files = d => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(join(d, e.name)) : e.isFile() && /\.(ts|js|css|html)$/.test(e.name) ? [join(d, e.name)] : []);
 /** Every motion in a text: its name and its steps. */
 const motions = text => [...text.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)].map(m => ({ name: m[1], steps: [...m[2].matchAll(/([^{}]+)\{/g)].flatMap(s => s[1].split(",").map(x => x.trim())) }));
-const PHI_OWNS = ["spin", "pulse"];
+/** The motions phi defines (phi #446). */
+const PHI_OWNS = ["pulse", "pulse-wait", "spin", "web-turn", "comet", "breathe", "phiSwap", "phiFade", "steam"];
 const wrong = text => motions(text).filter(m => PHI_OWNS.includes(m.name) || !m.steps.some(s => s === "from" || s === "0%") || !m.steps.some(s => s === "to" || s === "100%")).map(m => m.name);
 
 test("the rule itself: a motion needs a start and an end, and may not take phi's name", () => {

@@ -1,5 +1,5 @@
 // @area ui-phone @speed pr
-// @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
+// @passes-on-base 2026-12-27: must pass with phi before and after phi #420 (it no longer names phi's inner function or word); the rule is unchanged
 // brook 11-09, "one screen state": "ipad, mac, iphone side'd better share some same status, so that no one drift".
 // One screen model is built on the Mac (plugins/core/screen-state.ts) and every screen only draws it: for one core-built
 // model, the Mac 4u strip lines are the phone strip's text, the Mac todo widget's current line is the phone todo line,
@@ -47,13 +47,16 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 // Step 2 (decided 11-10, one wording from core/live-line.ts): the Working line is the screen model's `working` part.
 // The Mac's Pi Working row, the phone's #thinking row, the sidebar .row-live and the hub's `live` all show its text as given.
 const { liveSession } = await import("../../plugins/core/live-session.ts");
+const { liveActivity, liveLine } = await import("../../plugins/core/live-line.ts");
 const { statusPart } = await import("../../plugins/core/screen-state.ts");
 /** One session the way the Mac builds it: status row -> screen model -> live session (with its working part). */
 const session = (busy, status) => {
 	return liveSession({ busy, screen: screenRows({ status: statusPart(status, busy) }), footer: status ? { status } : {}, subagents: [] }); };
 const LIVE = { think: session(true, undefined), wait: session(true, "Waiting on phi") };
-// brook 12-03: the spinner keeps Pi's own text; a wait never reaches it (it rides the strip).
-const LIVE_WANT = { think: "Thinking...", wait: "Thinking..." };
+// brook 12-03: the spinner keeps Pi's own text; a wait never reaches it (it rides the strip). phi alone says the word (its liveLine),
+// so a new word there does not break this test: the rule here is that every screen shows that one.
+const WORD = liveLine({ busy: true }), LIVE_WANT = { think: WORD, wait: WORD };
+assert.match(WORD, /^\w+(\.\.\.)?$/, "one word, no wait in it");
 
 /** The text the Mac's footer plugin hands Pi's Working row while a turn runs, for these statuses. */
 async function macWorkingRow(statuses) {
@@ -82,7 +85,7 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 			const s = LIVE[id];
 			assert.equal(s.screen.find(r => r.kind === "working").working.text, want, `${id}: the working part`);
 			assert.equal(await macWorkingRow(id === "wait" ? new Map([["phi-background", "1 job running"]]) : new Map()), undefined, `${id}: Mac Working row keeps Pi's own text (never set)`);
-			assert.equal(list.find(x => x.id === id)?.live, id === "wait" ? "Waiting on phi" : want, `${id}: hub live (the lists say what it does)`);
+			assert.equal(list.find(x => x.id === id)?.live, id === "wait" ? "Waiting on phi" : liveActivity({ busy: true }), `${id}: hub live (the lists say what it does)`);
 			await page.locator(`#sessions .row[data-id="${id}"]`).waitFor({ state: "attached" });
 			assert.equal(await page.locator(`#sessions .row[data-id="${id}"] .state.working`).count(), 1, `${id}: sidebar spinner symbol (brook 11-09: not text)`);
 			await page.evaluate(k => document.querySelector(`#sessions .row[data-id="${k}"]`).click(), id);

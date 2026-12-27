@@ -1,5 +1,5 @@
 // @area ui-mac @speed pr
-// @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
+// @passes-on-base 2026-12-27: must pass with phi before and after phi #420 (it no longer names phi's inner function or word); the rule is unchanged
 // brook 11-10: "stale one can of course removed... consistency part, agreed" (Phi core audit, steps 3-4).
 // Behaviour, not source text: fake statuses in, then check what the Mac draws (status row, Working row, footer line) and
 // what the phone payload carries (currentLiveSession: screen rows, working line, footer). Same input, same words.

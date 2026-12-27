@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base 2026-12-27: must pass with phi before and after phi #420 (it no longer names phi's inner function or word); the rule is unchanged
 // brook 11-09: "on iPad, web_search shows no detail, only 'web search', but on the Mac it shows it. Fix such inconsistency,
 // and any others you find." Then: "while it is searching, I cannot see it, like the keywords", and "ensure consistency at every status".
 // Every tool call from a real session (tests/fixtures/tool-parity) shows the same key detail (queries, url, command, path, args)

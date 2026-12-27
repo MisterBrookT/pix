@@ -1,5 +1,5 @@
 // @area ui-phone @speed pr
-// @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
+// @passes-on-base 2026-12-27: must pass with phi before and after phi #420 (it no longer names phi's inner function or word); the rule is unchanged
 // brook 11-09, "one screen state": "ipad, mac, iphone side'd better share some same status, so that no one drift".
 // One screen model is built on the Mac (plugins/core/screen-state.ts) and every screen only draws it: for one core-built
 // model, the Mac 4u strip lines are the phone strip's text, the Mac todo widget's current line is the phone todo line,

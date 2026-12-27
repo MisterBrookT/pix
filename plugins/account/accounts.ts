@@ -115,6 +115,8 @@ function tighter(u: Usage): [number, string | undefined] | undefined {
 function windowIf(keep: boolean, left: number | undefined, reset: string | undefined, k: "fiveHour" | "sevenDay"): Usage {
 	return keep && left !== undefined ? { [`${k}Left`]: left, ...(reset ? { [`${k}ResetsAt`]: reset } : {}) } as Usage : {};
 }
+/** Put a new account at the end of the list (account-add.ts checks it). */
+export const addRegistration = (a: Account): void => writeAccountList([...inventory(), a]);
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
 	const list = inventory(); if (!list.some(a => a.id === id)) return false;

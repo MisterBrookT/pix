@@ -6,12 +6,20 @@
 // at 1180 and 390. Both rows take it from one core function (plugins/core/tool-summary.ts).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { createJiti } from "jiti";
 import { chromium } from "playwright";
+import registerRemote from "../../plugins/remote/index.ts";
+import { piSession, say } from "../helpers/pi-session.mjs";
+import { flat } from "../helpers/session-read.mjs";
+import { sessionHub } from "../helpers/session-hub.mjs";
 const j = createJiti(import.meta.url);
 const { startRemoteHub } = await j.import("../../plugins/remote/hub/remote-hub.ts");
-const { remoteMessages, streamingToolRow } = await j.import("../../plugins/remote/session/remote-state.ts");
+const { remoteMessages } = await j.import("../../plugins/remote/session/remote-state.ts");
 const { hostEvents } = await import("../helpers/host-events.mjs");
 const { registerWebTools } = await j.import("../../plugins/web/index.ts");
 const pi = await import("@earendil-works/pi-coding-agent");
@@ -72,7 +80,25 @@ function sameDetail(mac, detail, name) {
 
 // Every state per call. Aborted is a tool error whose text says aborted (Pi's own wording); streaming is half-written args.
 const half = (args) => { const s = JSON.stringify(args); try { return JSON.parse(s); } catch { return args; } };
-function rows() {
+/** Calls the model is still writing, as the page gets them: Pi's own event into the remote extension of a real session, read back from its hub. */
+async function halfWritten(t) {
+	const dir = await mkdtemp(join(tmpdir(), "phi-parity-")), tokenPath = join(dir, "token");
+	t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+	const { port } = await sessionHub(t, tokenPath, { transports: [], phiHome: dir });
+	const h = await piSession(t, () => say("ok"), { extensions: [pi => registerRemote(pi, { port, tokenPath, transports: [], home: dir })] });
+	await h.session.prompt("/rc");
+	const partial = { role: "assistant", timestamp: Date.now(), content: calls.map((c, i) => ({ type: "toolCall", id: `stream${i}`, name: c.name, arguments: half(c.args) })) };
+	await h.session.extensionRunner.emit({ type: "message_update", message: partial, assistantMessageEvent: { type: "toolcall_delta", contentIndex: calls.length - 1, delta: "", partial } });
+	const headers = { authorization: `Bearer ${(await readFile(tokenPath, "utf8")).trim()}` };
+	for (let n = 0; n < 200; n++) {
+		const r = await fetch(`http://127.0.0.1:${port}/api/sessions/${h.session.sessionManager.getSessionId()}?after=0&all=1`, { headers });
+		const row = r.ok && flat(await r.json()).messages?.find((m) => m.tools?.some((x) => x.id === "stream0"));
+		if (row) return row;
+		await delay(30);
+	}
+	assert.fail("the calls being written never reached the hub");
+}
+async function rows(t) {
 	const msgs = [];
 	calls.forEach((c, i) => {
 		const base = { role: "assistant", content: [{ type: "toolCall", id: `run${i}`, name: c.name, arguments: c.args }], timestamp: i };
@@ -83,13 +109,12 @@ function rows() {
 		}
 	});
 	const out = remoteMessages(msgs);
-	const live = streamingToolRow(calls.map((c, i) => ({ type: "toolCall", id: `stream${i}`, name: c.name, arguments: half(c.args) })), out);
-	return [...out, live];
+	return [...out, await halfWritten(t)];
 }
 
-test("every fixture call has a Mac row and a non-empty shared detail", () => {
+test("every fixture call has a Mac row and a non-empty shared detail", async (t) => {
 	assert.ok(calls.length >= 12, "real calls for most tools");
-	const tools = rows().flatMap((m) => m.tools ?? []);
+	const tools = (await rows(t)).flatMap((m) => m.tools ?? []);
 	for (const c of calls) for (const state of ["run", "done", "error", "aborted", "stream"]) {
 		const t = tools.find((x) => x.id === `${state}${calls.indexOf(c)}`);
 		assert.ok(t, `${c.name} ${state}`);
@@ -103,7 +128,7 @@ for (const [layout, viewport] of [["iPad 1180", { width: 1180, height: 820 }], [
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		const messages = rows();
+		const messages = await rows(t);
 		await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${tk}` }, body: JSON.stringify({ name: "parity", named: true, cwd: "/tmp", busy: true, messages }) });
 		const page = await browser.newPage({ viewport, hasTouch: true });
 		await page.addInitScript((e) => { localStorage.phiRemoteSession = "s1"; localStorage.phiExpandAll = e ? "1" : "0"; }, expanded);

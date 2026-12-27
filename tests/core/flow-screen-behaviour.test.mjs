@@ -19,6 +19,8 @@ const jiti = createJiti(import.meta.url);
 const registerFooter = await jiti.import("../../plugins/footer/index.ts", { default: true });
 const { currentLiveSession } = await jiti.import("../../plugins/core/live-session.ts");
 const { setScreenPart } = await jiti.import("../../plugins/core/screen-state.ts");
+const { liveLine } = await jiti.import("../../plugins/core/live-line.ts");
+const WORD = liveLine({ busy: true }); // phi alone says the word; the rule here is that every screen shows that one
 
 const plain = (s) => s.replace(/\x1b\]8;;[^\x07]*\x07/g, "").replace(/\x1b\[[0-9;]*m/g, "");
 const usage = { input: 100, output: 50, cacheRead: 300, cacheWrite: 0, totalTokens: 450, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
@@ -98,7 +100,7 @@ test("parity: the Mac status row, Working row and model label are what the phone
 	h.row();
 	const busy = currentLiveSession(h.pi, true);
 	assert.equal(h.working(), undefined, "brook 12-03: the Mac Working row keeps Pi's own text");
-	assert.equal(busy.screen.find((r) => r.kind === "working")?.working.text, "Thinking...", "phone Thinking row: Pi's text only");
+	assert.equal(busy.screen.find((r) => r.kind === "working")?.working.text, WORD, "phone Thinking row: Pi's text only");
 });
 
 // brook 11-10 (core step 4a): "rows.status is written by a status listener, not inside footer render()".
@@ -121,7 +123,7 @@ test("parity: Mac Working row == phone working row with subagents and a job in t
 	h.set("phi-background", "1 job running");
 	h.row();
 	assert.equal(h.working(), undefined, "brook 12-03: no wait or worker count on the Mac Working row");
-	assert.equal(currentLiveSession(h.pi, true).screen.find((r) => r.kind === "working")?.working.text, "Thinking...");
+	assert.equal(currentLiveSession(h.pi, true).screen.find((r) => r.kind === "working")?.working.text, WORD);
 });
 
 // brook 11-10 (core step 4c): subagent rows live in the one store (setScreenPart), no second global.
@@ -171,6 +173,6 @@ test("tool panel computer summary says look/act", async () => {
 test("workingPart: only Pi's working text, never waits or helper counts", async () => {
 	const { workingPart } = await jiti.import("../../plugins/core/screen-state.ts");
 	const wait = { kind: "status", status: { text: "Waiting on 4u (x), check 14:36", kind: "wait" } }, subs = { kind: "subagents", subagents: [{ running: true }] };
-	assert.equal(workingPart({ busy: true, screen: [wait, subs] }).text, "Thinking...");
+	assert.equal(workingPart({ busy: true, screen: [wait, subs] }).text, WORD);
 	assert.equal(workingPart({ busy: false, screen: [wait, subs] }).text, "");
 });

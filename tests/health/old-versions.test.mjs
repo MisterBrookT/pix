@@ -24,11 +24,11 @@ function world(t) {
 		writeFileSync(join(pix, "run", `${pid}.json`), JSON.stringify({ pid, name, root: join(pix, "releases", x), loadedAt: at, held, ...(pi ? { pi } : {}), ...(child ? { child } : {}) }));
 		writeFileSync(join(phi, "run", `${pid}.json`), JSON.stringify({ pid, root: join(phi, "releases", p), loadedAt: pid }));
 	};
-	const gone = new Set(), end = pid => gone.add(pid);
+	const gone = new Set(), end = pid => gone.add(pid), reused = new Map();
 	install("1.12.0"); link(pix, "r2"); link(phi, "r2");
-	const check = (at = now) => checkOldVersions({ now: at, pix, phi, piPackage: pkg, alive: pid => !gone.has(pid), startedBy: pid => pid === 11 ? "VS Code" : "tmux phi-hub" });
+	const check = (at = now) => checkOldVersions({ now: at, pix, phi, piPackage: pkg, processes: { alive: pid => !gone.has(pid), starts: () => reused }, startedBy: pid => pid === 11 ? "VS Code" : "tmux phi-hub" });
 	t.after(() => rmSync(base, { recursive: true, force: true }));
-	return { check, install, link, session, end, pix, phi, now };
+	return { check, install, link, session, end, reused, pix, phi, now };
 }
 
 test("two Pi versions side by side: only the older one is named, with its version and where it was started", async t => {
@@ -140,4 +140,11 @@ test("a named session stays named until it is current or gone, also when the che
 test("a named session that ends clears the alert", async t => {
 	const w = world(t); w.session(11, "a", { pi: "1.12.0", x: "r1" }); assert.ok((await w.check()).fail);
 	kvSet("health-behind-since", null); w.end(11); assert.deepEqual(await w.check(w.now + 60_000), {});
+});
+
+// 2026-12-27: phi-personal's old Pi crashed on 12-26, its file stayed, and a day later macOS gave the pid to containermanagerd.
+test("a pid that a later process got is no session, in pix's folder and in phi's", async t => {
+	const w = world(t); w.link(w.pix, "r3"); w.session(11, "phi-personal", { at: w.now - 28 * HOUR }); w.reused.set(11, w.now - HOUR / 12);
+	assert.deepEqual(await w.check(), {});
+	w.reused.set(11, w.now - 30 * HOUR); assert.match((await w.check()).fail, /phi-personal .*pid 11.*pix r2, live r3/, "the same file with its own process is named");
 });

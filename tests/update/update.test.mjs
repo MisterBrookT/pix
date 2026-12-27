@@ -19,7 +19,7 @@ function setup(t, { root = "v1", mode = "tui", reload = "idle" } = {}) {
 	writeFileSync(file, "");
 	const link = v => { symlinkSync(join(home, "releases", v), join(home, "new")); renameSync(join(home, "new"), join(home, "live")); };
 	link("v1");
-	const s = { idle: true, pending: false, draft: "", running: 0, subagents: 0, reload }, restarts = [], reloads = [], aborts = [], clock = { now: 1e9 };
+	const s = { idle: true, pending: false, draft: "", running: 0, subagents: 0, reload }, restarts = [], reloads = [], aborts = [], clock = { now: Date.now() };
 	const make = m => {
 		const on = {}, ctx = { mode: m, hasUI: true, isIdle: () => s.idle, hasPendingMessages: () => s.pending, ui: { getEditorText: () => s.draft, setEditorText: v => { s.draft = v; }, notify() {} }, abort: () => { aborts.push(1); on.agent_end?.(); s.idle = true; }, waitForIdle: async () => {}, reload: async () => { reloads.push(1); }, sessionManager: { getSessionFile: () => file, getSessionId: () => "id" } };
 		const pi = { on: (n, f) => { on[n] = f; }, getSessionName: () => "tools", registerCommand: (_n, c) => { on.command = c.handler; }, sendUserMessage: m => { void on.command(m.replace("/pix ", ""), ctx); }, events: { on() {}, emit: (_n, d) => { d.running += s.running; d.subagents = s.subagents; } } };

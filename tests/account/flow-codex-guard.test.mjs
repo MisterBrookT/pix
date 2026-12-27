@@ -35,7 +35,7 @@ let stamp = 1_000_000; // a new mtime per write: the config cache is keyed by mt
 const config = accounts => { const p = join(process.env.PHI_HOME, "config.json"); writeFileSync(p, JSON.stringify({ accounts })); utimesSync(p, ++stamp, ++stamp); };
 const pinned = id => JSON.parse(readFileSync(join(process.env.PHI_HOME, "config.json"), "utf8")).accounts.find(a => a.id === id).email;
 
-const { codexToken } = await import("../../plugins/phi-codex/codex-auth.ts");
+const { codexToken } = await import("../../plugins/pi-codex/codex-auth.ts");
 const K = await import("../../plugins/account/accounts.ts");
 const { renewCodexLogins } = await import("../../plugins/account/codex-renew.ts");
 await import("../../plugins/account/hub.ts"); // binds phi's store

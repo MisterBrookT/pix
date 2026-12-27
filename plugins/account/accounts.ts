@@ -22,7 +22,7 @@ export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number
 import { accountHost, kvGet, kvSet, kvUpdate, readAccounts, writeAccountList, type AccountEntry } from "./store.ts";
 import { agyPlan, agyUsage } from "./agy.ts";
 export type { AccountEntry };
-import { loginOf } from "../phi-codex/codex-auth.ts";
+import { loginOf } from "../pi-codex/codex-auth.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
 const update = <T>(k: string, fn: (all: T) => T): T => kvUpdate<T>(k, {} as T, fn);
 

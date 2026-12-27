@@ -75,7 +75,7 @@ export const claudeProvider = (model: string, token: () => Promise<string>): Pro
 const jwt = (t: string): any => { try { return JSON.parse(Buffer.from(t.split(".")[1]!, "base64url").toString()); } catch { return {}; } };
 
 /** The ~/.codex access token, read per call; undefined when missing or within a minute of expiry.
- * ~/.codex is the one ChatGPT login (brook 11-27): the Codex CLI, phi-codex and the hub's usage poll refresh it. */
+ * ~/.codex is the one ChatGPT login (brook 11-27): the Codex CLI, pi-codex and the hub's usage poll refresh it. */
 function codexHomeToken(home = join(homedir(), ".codex"), now = Date.now()): string | undefined {
   try {
     const token = JSON.parse(readFileSync(join(home, "auth.json"), "utf8"))?.tokens?.access_token;
@@ -188,7 +188,7 @@ export function providersFor(model: Model, deps: { claudeToken?: () => Promise<s
     const token = deps.claudeToken ?? (async () => { throw new Error("no Claude login for web search"); });
     first.push(claudeProvider(/claude/i.test(model?.id ?? "") ? model!.id! : "claude-sonnet-5-5", token));
   } else if (/openai|codex|gpt/i.test(tag)) {
-    // A model that cannot search leaves it to the `search` role (phi-codex/config.ts; config.json `models.search`).
+    // A model that cannot search leaves it to the `search` role (pi-codex/config.ts; config.json `models.search`).
     const id = /gpt/i.test(model?.id ?? "") && !/pro|ultra|astra/i.test(model!.id!) ? model!.id! : modelIdFor("search");
     first.push(codexProvider(id, deps.codexToken ?? (() => codexHomeToken())));
   }

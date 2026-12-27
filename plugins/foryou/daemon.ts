@@ -35,8 +35,8 @@ const P = paths();
 const once = process.argv.includes("--once");
 const dry = process.argv.includes("--dry-run");
 const piAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "pi-anthropic", "index.ts");
-// brook 12-02: phi-codex reads and refreshes the ~/.codex login per call; Pi's own openai-codex copy went stale and failed every round.
-const phiCodex = join(dirname(fileURLToPath(import.meta.url)), "..", "phi-codex", "index.ts");
+// brook 12-02: pi-codex reads and refreshes the ~/.codex login per call; Pi's own openai-codex copy went stale and failed every round.
+const phiCodex = join(dirname(fileURLToPath(import.meta.url)), "..", "pi-codex", "index.ts");
 /** A repeating error is logged when it starts and when it changes, not every round. */
 const lastErr = new Map<string, string>();
 /** Apps whose data was blocked last round (lost Full Disk Access); rechecked every 30 s until readable. */

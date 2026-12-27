@@ -174,7 +174,7 @@ async function checkAccount(id: string): Promise<Checked> {
 	if (wrong !== undefined) return { ok: false, state: "wrongLogin", reason: `signed in as ${wrong || "an unreadable account"}, expected ${acc.email}` };
 	const { usageFetch } = await import("./hub.ts"), get = usageFetch(), signal = AbortSignal.timeout(60_000);
 	if (acc.provider === "codex") {
-		const { codexToken, accountIdOf } = await import("../phi-codex/codex-auth.ts");
+		const { codexToken, accountIdOf } = await import("../pi-codex/codex-auth.ts");
 		const token = await codexToken(acc.dir!, { signal, fetch: get, ...(acc.email ? { expect: { email: acc.email } } : {}) });
 		const res = await get("https://chatgpt.com/backend-api/wham/usage", { headers: { authorization: `Bearer ${token}`, "chatgpt-account-id": accountIdOf(token) ?? "", "user-agent": "phi-codex" }, signal });
 		if (!res.ok) return { ok: false, reason: `usage call answered HTTP ${res.status}` };

@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), 'account-layer-'));
-const { createPhiCodexStream } = await import('../../plugins/phi-codex/index.ts');
+const { createPhiCodexStream } = await import('../../plugins/pi-codex/index.ts');
 const { host } = await import('../../plugins/fast-mode/host.ts');
 const { createAnthropicStream } = await import('../../plugins/pi-anthropic/stream.ts');
 const { readEvents } = await import('../../plugins/account/route-log.ts');

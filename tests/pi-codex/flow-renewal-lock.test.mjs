@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const HOUR = 3600_000, AUTH = resolve("plugins/phi-codex/codex-auth.ts");
+const HOUR = 3600_000, AUTH = resolve("plugins/pi-codex/codex-auth.ts");
 const jwt = c => `h.${Buffer.from(JSON.stringify(c)).toString("base64url")}.s`;
 const token = (n, ms) => jwt({ n, exp: Math.floor((Date.now() + ms) / 1000) });
 

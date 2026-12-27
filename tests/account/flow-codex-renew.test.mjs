@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "renew-")); process.env.PHI_HOME = T; process.env.PHI_AGY = ""; process.env.PHI_HELM_SESSIONS = join(T, "helm");
-const { codexToken } = await import("../../plugins/phi-codex/codex-auth.ts");
+const { codexToken } = await import("../../plugins/pi-codex/codex-auth.ts");
 const { renewCodexLogins } = await import("../../plugins/account/codex-renew.ts");
 await import("../../plugins/account/hub.ts"); // binds phi's store
 const { accountRows } = await import("../../plugins/account/account-rows.ts");

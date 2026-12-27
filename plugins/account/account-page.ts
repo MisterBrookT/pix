@@ -42,9 +42,9 @@ function windowsOf(u: Usage | undefined, now: number): Window[] {
 type Said = Pick<PageRow, "status" | "text" | "act" | "left" | "backAt" | "signedInAs">;
 /** Why it needs a sign-in, if it does. */
 function loginSaid(r: AccountRow, a: Account | undefined): Said | undefined {
-	const wrong = a && r.state !== "unknown" ? wrongLogin(a) : undefined;
+	const wrong = a ? wrongLogin(a) : undefined; // "" = the login cannot be read
 	if (wrong) return { status: "wrongEmail", text: "Signed in with another email", act: true, signedInAs: wrong };
-	if (r.state === "signedOut" || wrong !== undefined) return { status: "signedOut", text: "Signed out", act: true };
+	if (r.state === "signedOut" || (wrong !== undefined && r.state !== "unknown")) return { status: "signedOut", text: "Signed out", act: true };
 	return a && codexDirProblem(a) ? { status: "signedOut", text: "Needs its own sign-in", act: true } : undefined;
 }
 /** `limit`: a limit on the whole account is on record until then. */

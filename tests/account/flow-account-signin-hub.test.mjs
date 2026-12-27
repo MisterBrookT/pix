@@ -52,7 +52,7 @@ test("signin: claude and google rows; unknown id is 404, no tmux call", async ()
 	await inst.route("POST", "/api/accounts/signin", async () => ({ id: "cl" }));
 	await inst.route("POST", "/api/accounts/signin", async () => ({ id: "google-agy" }));
 	const made = f.calls.filter(a => a.includes("new-session")).map(a => a.at(-1));
-	assert.match(made[0], /^CLAUDE_CONFIG_DIR=\S+claude-cl claude auth login; rc=/);
+	assert.match(made[0], /^BROWSER=\/usr\/bin\/true CLAUDE_CONFIG_DIR=\S+claude-cl claude auth login; rc=/);
 	assert.match(made[1], /agy login --no-browser; rc=/);
 	const n = f.calls.length;
 	assert.equal((await inst.route("POST", "/api/accounts/signin", async () => ({ id: "nope; rm -rf /" }))).status, 404);

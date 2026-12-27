@@ -28,7 +28,7 @@ It never prints a token and never logs in or out by itself. A `config.json` that
 | renewal failed | It tries again by itself. If it stays, sign in |
 | `-` with an age | The last reading is older than its window. `usage --force` reads again |
 
-After a sign-in one real call checks the account; until it passes the row keeps the reason.
+After a sign-in one real call checks the account; until it passes the row keeps the reason. phi's page asks `GET /api/accounts/signin/<id>` for one `step` (starting, open, checking, done, wrongEmail, failed); the login runs in tmux, so a reload loses nothing, and one that nobody finishes ends after an hour.
 
 **Every Codex account needs its own home (`~/.codex-<id>`).** The ChatGPT app and the plain `codex` command share `~/.codex`. The app once signed in there as another account, and phi renewed the wrong login.
 

@@ -2,7 +2,7 @@
 // phi draws the page and runs scripts/model-roles.mjs, which prints and saves through this file. A save goes through the
 // one writer (shared/role-models.ts setRole/clearRole, which stamps models-apply.json like the TUI's Ctrl+S).
 // Signed-in state: what Pi itself sees. Each Pi session writes its registry (Pi's built-ins plus the extension providers,
-// pi-anthropic, phi-codex, antigravity-acp...) to <phi home>/models-seen.json (index.ts); this reads that. Before any
+// pi-anthropic, pi-codex, antigravity-acp...) to <phi home>/models-seen.json (index.ts); this reads that. Before any
 // session has written it, it asks Pi's ModelRuntime over ~/.pi/agent auth.json + models.json (built-ins only).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

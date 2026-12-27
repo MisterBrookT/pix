@@ -36,8 +36,8 @@ test("only the hub service takes usage readings (account/hub.ts job): no session
 	// brook 11-27: /account (account-table.ts) refreshes stale readings on demand, as `accounts-cli usage` does.
 	// brook 12-06: usage-recheck.ts reads once a limit's time passed with no newer reading (the hub poll had failed for days).
 	// brook 12-19: signin.ts (hub only) reads one account once after a sign-in, to check the new login end to end.
-	assert.deepEqual(callers, ["plugins/account/account-table.ts", "plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/account/hub.ts", "plugins/account/signin.ts", "plugins/account/usage-recheck.ts", "plugins/phi-codex/usage.ts", "plugins/pi-anthropic/account-usage.ts"]);
-	for (const f of ["plugins/pi-anthropic/index.ts", "plugins/phi-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
+	assert.deepEqual(callers, ["plugins/account/account-table.ts", "plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/account/hub.ts", "plugins/account/signin.ts", "plugins/account/usage-recheck.ts", "plugins/pi-anthropic/account-usage.ts", "plugins/pi-codex/usage.ts"]);
+	for (const f of ["plugins/pi-anthropic/index.ts", "plugins/pi-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
 });
 
 test("plugins/account is data only: nothing in it picks, orders or rests an account", () => {

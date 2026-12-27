@@ -20,7 +20,7 @@ writeFileSync(join(login, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", t
 writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "x", label: "x", provider: "codex", dir: login }] }));
 const { SessionManager } = await import("@earendil-works/pi-coding-agent");
 const { piSession } = await import("../helpers/pi-session.mjs");
-const { default: codex, PROVIDER_ID } = await import("../../plugins/phi-codex/index.ts");
+const { default: codex, PROVIDER_ID } = await import("../../plugins/pi-codex/index.ts");
 
 for (const provider of [CODEX, OTHER_CODEX]) {
 	test(`a session saved on ${provider} resumes on it; the list shows each Codex model once`, { timeout: 30000 }, async t => {

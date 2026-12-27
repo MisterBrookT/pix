@@ -8,9 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const names = (which, ids = "anthropic|codex|auto") => new RegExp(`(["']|^\\s*-\\s+|:\\s+)(${which})-(${ids})(?=["'/\\s]|$)`, "gm");
-/** What `pi` renames: the names listed as pi-* (plugins/shared/provider-ids.ts); Codex is still phi-codex. `phi` undoes all three. */
-const LISTED = "anthropic|auto";
+const names = which => new RegExp(`(["']|^\\s*-\\s+|:\\s+)(${which})-(anthropic|codex|auto)(?=["'/\\s]|$)`, "gm");
 
 /** The files that name a provider, those that exist. */
 export function configFiles(env = process.env) {
@@ -19,7 +17,7 @@ export function configFiles(env = process.env) {
 }
 /** The provider names of ours that `text` uses; a comment line does not count. */
 export const namesIn = text => [...new Set([...text.replace(/^\s*#.*$/gm, "").matchAll(names("phi|pi"))].map(m => `${m[2]}-${m[3]}`))].sort();
-export const renamed = (text, to) => text.replace(to === "pi" ? names("phi", LISTED) : names("pi"), `$1${to}-$3`);
+export const renamed = (text, to) => text.replace(to === "pi" ? names("phi") : names("pi"), `$1${to}-$3`);
 
 function main(args) {
 	const write = args.includes("--write"), [to, ...given] = args.filter(a => a !== "--write"), files = given.length ? given : configFiles();

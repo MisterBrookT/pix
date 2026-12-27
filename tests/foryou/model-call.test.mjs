@@ -59,7 +59,7 @@ test("the streak counts one same error in a row; a success or a different error 
 // brook 12-02 (lead): "after an outage, split the backlog into normal-size batches ... keeping the 120 s cap."
 import { takeBudget, BATCH_BUDGET } from "../../plugins/foryou/model-call.ts";
 import { fyDaemon, saying } from "../helpers/fy-daemon.mjs";
-import registerPhiCodex from "../../plugins/phi-codex/index.ts";
+import registerPhiCodex from "../../plugins/pi-codex/index.ts";
 test("a backlog goes over several rounds in normal-size pieces; one huge chat still goes alone", () => {
   const chat = i => ({ sourceKey: `c${i}`, fresh: "x".repeat(3000) });
   const all = Array.from({ length: 31 }, (_, i) => chat(i));

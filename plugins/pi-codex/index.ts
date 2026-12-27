@@ -3,7 +3,7 @@ import { accountHost, bindAccountHost } from "../account/store.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-// phi-codex: Pi's own OpenAI Codex models and stream, with the login of the account each request is given
+// pi-codex: Pi's own OpenAI Codex models and stream, with the login of the account each request is given
 // (account/route-decide.ts) out of several local Codex CLI homes, one per ChatGPT account. This plugin sends and reports
 // the answer; it never picks or rests an account. ChatGPT plans only, never a
 // paid API key or credits. The built-in openai-codex provider stays untouched (rollback = switch the model back).

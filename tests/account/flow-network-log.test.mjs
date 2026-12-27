@@ -19,7 +19,7 @@ for (const k of ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_p
 process.env.PHI_AGY = "";
 const { networkCause, noteNetworkFailure } = await import("../../plugins/account/network-log.ts");
 const { createAnthropicStream } = await import("../../plugins/pi-anthropic/stream.ts");
-const { createPhiCodexStream } = await import("../../plugins/phi-codex/index.ts");
+const { createPhiCodexStream } = await import("../../plugins/pi-codex/index.ts");
 const { accountOrder, readEvents } = await import("../../plugins/account/route-log.ts");
 const { outcomes } = await import("../../plugins/account/accounts.ts");
 const { logClear, logRead, kvSet } = await import("../../plugins/shared/phidb.ts");

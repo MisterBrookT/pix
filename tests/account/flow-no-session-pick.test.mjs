@@ -22,7 +22,7 @@ seed(H, "accounts-usage.json", { a: { left: 60 }, b: { left: 60 }, ax: { left: 6
 seed(H, "session-accounts.json", { s1: { pin: "b", active: "b" }, "codex:s1": { pin: "bx", active: "bx" } });
 const k = await import("../../plugins/account/accounts.ts");
 const { accountsHub, relay: accountsRelayAllowed } = await import("../../plugins/account/hub.ts");
-const { createPhiCodexStream } = await import("../../plugins/phi-codex/index.ts");
+const { createPhiCodexStream } = await import("../../plugins/pi-codex/index.ts");
 
 test("plugins/account has no way to choose an account, for a session or at all", () => {
 	assert.equal(k.plan, undefined);

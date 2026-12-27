@@ -20,7 +20,7 @@ import type { HealthKnobs } from "../health/rules.ts";
 import { config as job } from "../job/config.ts";
 import type { JobKnobs } from "../job/defaults.ts";
 import { config as piAnthropic } from "../pi-anthropic/config.ts";
-import { config as phiCodex } from "../phi-codex/config.ts";
+import { config as phiCodex } from "../pi-codex/config.ts";
 import { config as session } from "../session/config.ts";
 import { config as subagents } from "../subagents/config.ts";
 import type { SubagentKnobs } from "../subagents/defaults.ts";

@@ -13,10 +13,10 @@ delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id 
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-codex-"));
 const kit = await import("../../plugins/account/accounts.ts");
-const { codexToken } = await import("../../plugins/phi-codex/codex-auth.ts");
-const { createPhiCodexStream, isCodexQuota, PROVIDER_ID } = await import("../../plugins/phi-codex/index.ts");
-const { pollCodexUsage } = await import("../../plugins/phi-codex/usage.ts");
-const registerPhiCodex = (await import("../../plugins/phi-codex/index.ts")).default;
+const { codexToken } = await import("../../plugins/pi-codex/codex-auth.ts");
+const { createPhiCodexStream, isCodexQuota, PROVIDER_ID } = await import("../../plugins/pi-codex/index.ts");
+const { pollCodexUsage } = await import("../../plugins/pi-codex/usage.ts");
+const registerPhiCodex = (await import("../../plugins/pi-codex/index.ts")).default;
 
 const H = process.env.PHI_HOME;
 const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
@@ -78,7 +78,7 @@ test("token refresh failures: no refresh token, a refused refresh, an empty answ
   await assert.rejects(codexToken(refused, { fetch: async () => new Response("no", { status: 401 }) }), /token refresh failed \(401\).*codex login/);
   await assert.rejects(codexToken(refused, { fetch: async () => new Response("{}") }), /returned no access token/);
   assert.equal(readFileSync(join(refused, "auth.json"), "utf8"), before, "nothing written on a failed refresh");
-  assert.equal((await import("../../plugins/phi-codex/codex-auth.ts")).accountIdOf("not-a-jwt"), undefined);
+  assert.equal((await import("../../plugins/pi-codex/codex-auth.ts")).accountIdOf("not-a-jwt"), undefined);
 });
 
 const model = { id: "gpt-6-astra", api: "openai-codex-responses", provider: PROVIDER_ID, baseUrl: "https://chatgpt.com/backend-api" };

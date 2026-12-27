@@ -2,7 +2,7 @@
 // is skipped, and codexToken gets the account's email pin (else the account id already in the dir).
 // brook 12-19: phi is the only sign-in place and the only renewer of the Codex logins (~/.codex, ~/.codex-crew); a gateway
 // reads a stripped copy, so a login must never go stale. Once a day (and 1 min after the hub starts) the hub renews every
-// enabled Codex login whose access token ends within 2 days, through phi-codex's codexToken, whose lock (shared/renewal-lock.ts) every Pi process takes too.
+// enabled Codex login whose access token ends within 2 days, through pi-codex's codexToken, whose lock (shared/renewal-lock.ts) every Pi process takes too.
 // phi.db kv "codex-renew" = { [id]: { at, status } }: the last failed renewal, cleared by a renewal or a new login.
 // One log line per renewal or failure; never a token.
 import { existsSync } from "node:fs";
@@ -18,7 +18,7 @@ const failures = (): Failed => kvGet<Failed>(KEY, {});
 
 /** Renew each enabled Codex login near its end. One failure never stops the others. */
 export async function renewCodexLogins(log: (line: string) => void, o: { fetch?: typeof fetch; signal?: AbortSignal; now?: () => number } = {}): Promise<{ id: string; status: "renewed" | "fresh" | "failed"; error?: string }[]> {
-	const { codexToken, tokenExpiry } = await import("../phi-codex/codex-auth.ts");
+	const { codexToken, tokenExpiry } = await import("../pi-codex/codex-auth.ts");
 	const { readFileSync } = await import("node:fs");
 	const current = (dir: string) => { try { return JSON.parse(readFileSync(join(dir, "auth.json"), "utf8"))?.tokens?.access_token as string | undefined; } catch { return undefined; } };
 	const out: { id: string; status: "renewed" | "fresh" | "failed"; error?: string }[] = [], failed = failures();

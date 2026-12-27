@@ -46,7 +46,7 @@
       "./plugins/resume/index.ts",
       "./plugins/chat/index.ts",
       "./plugins/pi-anthropic/index.ts",
-      "./plugins/phi-codex/index.ts",
+      "./plugins/pi-codex/index.ts",
       "./plugins/account/index.ts",
       "./plugins/computer/index.ts",
       "./plugins/foryou/index.ts",

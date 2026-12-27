@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
+// @passes-on-base 2026-12-28: the new model menu is in phi (#444), not here; the test now works with the old sheet and the new menu
 // Exercise the real Phi adapter, transport and phone hub, not a second routing implementation.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -91,7 +91,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     assert.equal(await page.locator("[data-account=own], [data-account=mbench]").count(), 0);
     const rejected = await fetch(`${base}/api/sessions/s1/account`, { method: "POST", headers, body: JSON.stringify({ account: "own" }) });
     assert.notEqual(rejected.status, 200, "no session account endpoint (brook 11-09)");
-    await page.evaluate(() => { document.getElementById("modelShade").click(); showAppearance(); });
+    await page.evaluate(() => { document.getElementById("modelShade")?.click(); showAppearance(); });
     await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());
     await page.locator("#accountsRows .acct-row").first().waitFor();
     const text = await page.locator("#accountsRows").textContent();

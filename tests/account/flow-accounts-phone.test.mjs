@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
+// @passes-on-base 2026-12-28: the new model menu is in phi (#444), not here; the test now works with the old sheet and the new menu
 // Accounts on the phone (Kaji's numbers): binding-window % left and reset, the account each session runs on,
 // (a record of the account last used; no per-session pick, brook 11-09). No tokens ever reach the page.
 import "./phi-host.mjs";
@@ -82,10 +82,11 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		// brook 11-10 (core step 4e): the footer's model label is the one the Mac ships (footer.right); the page builds none.
 		await page.waitForFunction(() => /Opus/.test(document.getElementById("piFooter")?.textContent || ""));
 		await page.evaluate(() => document.querySelector("[data-pf-model]").click());
-		await page.locator("#modelSheet").waitFor();
-		assert.equal(await page.locator("#modelSheet [data-account]").count(), 0, "no account pick (brook 11-09, 12-06)");
+		// phi 2026-12-28 (#444): one model menu, #ncMenu, takes the sheet's place; both work here.
+		await page.locator(":is(#ncMenu, #modelSheet):not([hidden])").waitFor();
+		assert.equal(await page.locator(":is(#ncMenu, #modelSheet) [data-account]").count(), 0, "no account pick (brook 11-09, 12-06)");
 		await page.keyboard.press("Escape");
-		await page.evaluate(() => { document.getElementById("modelShade").click(); showAppearance(); });
+		await page.evaluate(() => { document.getElementById("modelShade")?.click(); showAppearance(); });
 		await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());
 		await page.locator("#accountsRows .acct-row").first().waitFor();
 		const text = await page.locator("#accountsRows").textContent();

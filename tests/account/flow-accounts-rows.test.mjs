@@ -1,5 +1,5 @@
 // @area models @speed commit
-// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // Migration step 3: plugins/account owns the phone rows (rows) and the usage refresh (refreshAll); the old phi-anthropic
 // paths call into it (brook 11-09: the old accountkit.ts re-export shim is gone).
 import "./phi-host.mjs";
@@ -20,10 +20,7 @@ test("accounts rows: % left, state, never a token; the hub gives the same rows",
 	seed(T, "accounts-usage.json", { own: { left: 40, checkedAt: now - 60_000, coolUntil: now + 1000 }, crew: { left: 90, checkedAt: now - 3600_000 } });
 	const r = K.rows(now);
 	assert.deepEqual(r.map(x => [x.id, x.left, x.state]), [["own", 40, "ok"], ["crew", 90, K.ready({ id: "crew", provider: "codex" }) ? "stale" : "signedOut"]]);
-	assert.equal(r[0].resting, undefined, "an old rest time is not shown: failures live in the route log");
-	// The signIn line names the hub token's file (read at click time), never a token value (brook 12-19, phi#87).
-	assert.ok(!JSON.stringify(r.map(({ signIn: _, ...x }) => x)).match(/token|secret|sk-/i));
-	for (const x of r) if (x.signIn) assert.match(x.signIn.replace("$(cat ~/.pi/agent/phi-remote/token)", ""), /^(?!.*(token|secret|sk-))/i);
+	assert.ok(!JSON.stringify(r).match(/token|secret|sk-/i));
 	assert.deepEqual(accountRows(now), r, "no failure on record: the hub adds nothing");
 });
 

@@ -5,7 +5,6 @@ import { kvGet, kvSet, logAdd, logRead, writable } from "../shared/phidb.ts";
 import { configProblem, readConfig, writeAccounts } from "../shared/config.ts";
 import { phiHome } from "../shared/phi-home.ts";
 import { emit, mirror, read, root, subjects } from "../shared/event-log.ts";
-import { hubSignInCommand } from "./signin.ts";
 import type { AccountHost } from "./store.ts";
 
 /** Read, change and write one phi.db record in one write transaction: other processes wait their turn (phi.db's busy timeout), so
@@ -25,6 +24,5 @@ export const phiStore = (): Omit<AccountHost, "registerHub"> => ({
 	writeAccounts: list => writeAccounts(list),
 	configProblem,
 	routing: () => readConfig().routing,
-	signIn: id => hubSignInCommand({ id }),
 	state: { mirror, emit, read, root, subjects },
 });

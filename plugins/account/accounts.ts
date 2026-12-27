@@ -423,14 +423,6 @@ function pinCheck(a: { id?: string; provider?: string; dir?: string; email?: str
 	return ` if [ $rc -eq 0 ]; then ${shellWord(process.execPath)} -e ${shellQuote(js)} ${shellWord(dir)} ${shellWord(a.email)} || rc=3; fi;`;
 }
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-/** The row's Sign in line. Under Phi: the host's (ask the hub to create the login in its tmux, then attach; brook 12-19, phi#87).
- * Plain Pi: the official login command itself, to run in a terminal. */
-export function signInCommand(a: { id: string }): string {
-	const host = accountHost().signIn;
-	if (host) return host(a.id);
-	const entry = a.id === "google-agy" ? { id: a.id, provider: "google" } : inventory().find(x => x.id === a.id);
-	return loginCommand(entry ?? a);
-}
 /** Where Homebrew puts agy (brook 12-18: `brew install --cask antigravity-cli`; Homebrew owns its updates). */
 const AGY_HOMEBREW = "/opt/homebrew/bin/agy";
 /** brook 12-19 (one path): the agy the login, the check and the README use: `agy` on PATH, else Homebrew's. pi-agy-acp finds
@@ -445,10 +437,10 @@ export function agyBinary(): string | undefined {
 /** brook 12-19: the Google row: signed in or not, its plan and its last Gemini reading (only windows still current). It reads
  * the saved login answer and never starts agy: the hub job refreshes it (hub.ts startLoginChecks). None saved yet: unknown. */
 function googleAccountRow(now: number): AccountRow {
-	const saved = agySaved(), ok = !!saved, p = agyPlan(), cur = currentUsage(agyUsage(), now), x = cur.u;
+	const saved = agySaved(), ok = !!saved, p = agyPlan(), x = currentUsage(agyUsage(), now).u;
 	return { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: saved === undefined ? "unknown" : ok ? "ok" : "signedOut", ...(p ? { plan: p } : {}),
 		...(ok && x.left !== undefined ? { left: x.left } : {}), ...(ok && x.resetsAt ? { resetsAt: x.resetsAt } : {}), ...(ok && x.checkedAt ? { observedAt: x.checkedAt } : {}),
-		...(ok && cur.stale && x.left === undefined ? { stale: true, staleAge: cur.stale } : {}), ...(saved === undefined || ok ? {} : { signIn: signInCommand({ id: "google-agy" }) }) };
+	};
 }
 /**
  * brook 12-21 (one source of truth): signed in = `agy login --status` exits 0 (agy keeps its login where it likes; the old
@@ -490,28 +482,28 @@ export function refreshAgyLogin(): void {
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 
-export interface AccountRow { id: string; label: string; provider: "claude" | "codex" | "google"; signIn?: string; problem?: string; check?: { ok: boolean; at: number; reason?: string }; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; plan?: string; stale?: boolean; staleAge?: string; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
+export interface AccountRow { id: string; label: string; provider: "claude" | "codex" | "google"; problem?: string; left?: number; resetsAt?: string; state: "ok" | "signedOut" | "unknown" | "stale"; plan?: string; observedAt?: number; lastResponse?: { status: number; reason: string; at: number } }
 
-/** The reading a row may show (only windows still current), and its plan and stale marks. */
-function rowReading(a: Account, u: Usage | undefined, now: number): { x: Usage; allOld: boolean; extra: Pick<AccountRow, "plan" | "stale" | "staleAge"> } {
-	const cur = currentUsage(u, now), allOld = !!cur.stale && cur.u.left === undefined, p = planOf(a);
-	return { x: cur.u, allOld, extra: { ...(p ? { plan: p } : {}), ...(allOld ? { stale: true, staleAge: cur.stale } : {}) } };
+/** The reading a row may show: only windows still current. */
+function rowReading(u: Usage | undefined, now: number): { x: Usage; allOld: boolean } {
+	const cur = currentUsage(u, now);
+	return { x: cur.u, allOld: !!cur.stale && cur.u.left === undefined };
 }
 export function rows(now = Date.now()): AccountRow[] {
 	const u = usage();
 	const health = outcomes();
 	const rows: AccountRow[] = inventory().filter(a => !a.disabled).map(a => {
 		const provider = a.provider === "codex" ? "codex" : "claude";
-		const { x, allOld, extra } = rowReading(a, u[a.id], now), cache = provider === "claude" ? readJsonFile(join(helm(), a.configDir ? `claude-limits-${a.id}-cache.json` : "claude-limits-cache.json")) : undefined;
+		const { x, allOld } = rowReading(u[a.id], now), p = planOf(a), cache = provider === "claude" ? readJsonFile(join(helm(), a.configDir ? `claude-limits-${a.id}-cache.json` : "claude-limits-cache.json")) : undefined;
 		const b = allOld ? {} as ReturnType<typeof windows> : windows(cache);
 		const left = x?.left ?? b.left, isReady = ready(a);
 		const login: LoginState = provider === "claude" ? loginState(a, now) : { ended: false };
 		const state = login.unknown ? "unknown" : !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
 		const last = health[a.id], wrong = wrongLogin(a);
-		const where = codexDirProblem(a), needs = state === "signedOut" || wrong !== undefined || !!where;
+		const where = codexDirProblem(a);
 		// brook 12-19: say why a login is out, with its date when the credential has one.
 		const problem = login.ended ? `login ended${login.loginEndsAt ? ` ${new Date(login.loginEndsAt).toISOString().slice(0, 10)}` : ""}` : [wrong !== undefined ? `signed in as ${wrong || "an unreadable account"}, expected ${a.email}` : "", where ?? ""].filter(Boolean).join("; ") || undefined;
-		return { id: a.id, label: a.label, provider, ...extra, ...(needs ? { signIn: signInCommand(a) } : {}), ...(problem ? { problem } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
+		return { id: a.id, label: a.label, provider, ...(p ? { plan: p } : {}), ...(problem ? { problem } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});

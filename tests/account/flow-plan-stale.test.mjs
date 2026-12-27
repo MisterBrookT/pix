@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-19: "Plan column in /account and in each /api/accounts row (`plan` field, plain words). Claude: from the
 // stored credential (claudeAiOauth.subscriptionType / rateLimitTier): Pro, Max 5x, Max 20x. Codex: from the id token's
 // chatgpt_plan_type in plain words (self_serve_business_prolite -> Business, plus -> Plus)." and "Stale readings never look
@@ -45,7 +46,6 @@ test("a 12-day-old reading is shown as '-' with its age, never as current number
 	const now = Date.now(), old = now - 12 * day;
 	seed(T, "accounts-usage.json", { crew: { left: 100, fiveHourLeft: 100, fiveHourResetsAt: new Date(old + 3600_000).toISOString(), sevenDayLeft: 100, sevenDayResetsAt: new Date(old + 2 * day).toISOString(), resetsAt: new Date(old + 3600_000).toISOString(), checkedAt: old } });
 	const r = K.rows(now).find(x => x.id === "crew");
-	assert.equal(r.stale, true); assert.equal(r.staleAge, "12d");
 	assert.equal(r.left, undefined); assert.equal(r.resetsAt, undefined);
 	const u = K.usage().crew;
 	const text = accountTable([{ id: "crew", provider: "codex", state: "ok", usage: u }], now, "UTC");

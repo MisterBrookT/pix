@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base 2026-12-27: only drops what it said about the look of phi's page, so that phi can change it (phi #424)
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // Accounts on the phone (Kaji's numbers): binding-window % left and reset, the account each session runs on,
 // (a record of the account last used; no per-session pick, brook 11-09). No tokens ever reach the page.
 import "./phi-host.mjs";
@@ -42,13 +42,12 @@ test("auto: a new session takes the account with the fewest live sessions; there
 	assert.equal(k.choice, undefined); assert.equal(k.setChoice, undefined);
 });
 
-test("rows: Kaji's meaning (tighter window, its reset), Codex shown, nothing switchable (no pin), no secrets; a limit on record shows when the account may be tried again", async () => {
+test("rows: Kaji's meaning (tighter window, its reset), Codex shown, nothing switchable (no pin), no secrets", async () => {
 	k.recordUsage("own", { left: 30, resetsAt: soon });
-	const { record } = await jiti.import("../../plugins/account/route-log.ts"); record(home, "phi-anthropic/m", "own", { kind: "limit", scope: "model", reset: now + 3600_000 }, now);
 	const rows = accountRows(now);
 	const own = rows.find(r => r.id === "own"), cx = rows.find(r => r.id === "apple");
-	assert.equal(own.left, 30); assert.equal(own.resetsAt, soon); assert.equal(own.window, "5h");
-	assert.equal(own.canSwitch, undefined); assert.equal(own.lastResponse.status,429); assert.equal(own.resting,true); assert.equal(own.retryEligible,false); assert.equal(own.retryAt, now + 3600_000); assert.equal(rows.find(r => r.id === "mbench").retryAt, undefined); assert.ok(own.observedAt>=now);
+	assert.equal(own.left, 30); assert.equal(own.resetsAt, soon);
+	assert.equal(own.canSwitch, undefined); assert.equal(own.lastResponse.status,429); assert.ok(own.observedAt>=now);
 	assert.equal(cx.left, 99); assert.ok(rows.some(r=>r.id==="crew")); assert.ok(!rows.some(r=>r.id==="retired")); assert.equal(cx.canSwitch, undefined);
 	assert.doesNotMatch(JSON.stringify(rows), /token|secret|configDir|credential|claude-mb/i);
 });

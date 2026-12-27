@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-19 (~/.phi/workers/claude-renew.md): "a hub job like codex-renew.ts for Claude. Every 5 min, renew each
 // enabled Claude login whose expiresAt is < 30 min away, through readClaudeToken/renewWithClaude (it already has a lock and
 // merges with what is stored), whether or not the account is routable. Retry after 5 min on failure, not 1 h. Record
@@ -75,7 +76,7 @@ test("renews each enabled login under 30 min from its end, routable or not; refu
 	assert.match(lines.join("\n"), /claude login wrong renewal failed: login is someone@else\.io, expected wrong@x\.io; not renewed/);
 	assert.match(claudeRenewalProblem("flaky"), /renewal failed: HTTP 500/);
 	const rows = Object.fromEntries(accountRows(now).map(r => [r.id, r]));
-	assert.match(rows.flaky.problem, /renewal failed: HTTP 500/); assert.ok(rows.flaky.signIn);
+	assert.match(rows.flaky.problem, /renewal failed: HTTP 500/);
 	assert.match(rows.swap.problem, /other@x\.io, expected swap@x\.io; not renewed/);
 	assert.equal(rows.near.problem, undefined);
 });

@@ -1,5 +1,5 @@
 // @area models @speed commit
-// @passes-on-base 2026-12-27: only account-page.ts joins the list of files made for phi's page; the rule is unchanged
+// @passes-on-base 2026-12-27: only stops reading row and sign-in fields that are deleted here; the rules it checks are unchanged
 // brook 2026-12-22 (via tools): "decouple account/providers/model-roles from app for native Pi loading and use ... preserve
 // routing and signed-in selection ... do not silently disable paths." and tools: "expose the active Codex home via
 // pi.events.on('pi-extensions:codex-home:query', ...) from account registration".
@@ -84,13 +84,13 @@ test("the Codex home query answers with the first enabled Codex account's own di
 	assert.equal(none.home, undefined, "no Codex account: the caller uses CODEX_HOME or the CLI default");
 });
 
-test("under Phi the host's part replaces the files (kv, accounts, sign-in line) and nothing is written to the agent dir", () => {
+test("under Phi the host's part replaces the files (kv, accounts) and nothing is written to the agent dir", () => {
 	const kv = new Map(), signed = [];
 	const events = new EventEmitter();
 	events.on("phi:host:account", part => Object.assign(part, {
 		home: () => join(AGENT, "phi-home"), kvGet: (k, f) => kv.has(k) ? kv.get(k) : f, kvSet: (k, v) => kv.set(k, v),
 		logAdd() {}, logRead: () => [], accounts: () => [{ id: "phi", label: "Phi" }], writeAccounts() {}, configProblem: () => undefined,
-		routing: () => undefined, signIn: id => { signed.push(id); return `phi-hub signin ${id}`; }, registerHub: () => signed.push("hub"),
+		routing: () => undefined, registerHub: () => signed.push("hub"),
 	}));
 	const before = readdirSync(join(dir, "state")).sort().map(f => [f, readFileSync(join(dir, "state", f), "utf8")]);
 	account(piWith(events));
@@ -98,7 +98,6 @@ test("under Phi the host's part replaces the files (kv, accounts, sign-in line) 
 		assert.deepEqual(K.inventory().map(a => a.id), ["phi"]);
 		K.recordUsage("phi", { left: 7 });
 		assert.equal(kv.get("accounts-usage").phi.left, 7);
-		assert.equal(K.signInCommand({ id: "phi" }), "phi-hub signin phi");
 		assert.ok(signed.includes("hub"), "the accounts page is registered with the hub");
 		assert.deepEqual(readdirSync(join(dir, "state")).sort().map(f => [f, readFileSync(join(dir, "state", f), "utf8")]), before, "no write leaked to the plain-Pi files");
 	} finally { bindAccountHost({}); }
@@ -114,9 +113,9 @@ test("two sessions recording at once keep each other's updates (one lock per rec
 	assert.equal(seats.filter(k => /^s-[pqr]-/.test(k)).length, 120, "no session record was lost");
 });
 
-test("without a host the sign-in line is the official login command", () => {
+test("the sign-in line is the official login command", () => {
 	writeFileSync(join(dir, "config.json"), JSON.stringify({ accounts: [{ id: "a", label: "A", configDir: join(AGENT, ".claude-a") }] }));
-	assert.match(K.signInCommand({ id: "a" }), /^CLAUDE_CONFIG_DIR=.*claude auth login$/);
+	assert.match(K.loginCommand(K.inventory().find(a => a.id === "a")), /^CLAUDE_CONFIG_DIR=.*claude auth login$/);
 });
 
 test("the plugin's runtime files import nothing from the Phi app", () => {

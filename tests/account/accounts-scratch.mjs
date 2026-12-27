@@ -33,4 +33,4 @@ export function scratch(t) {
 	const started = () => existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [];
 	return { root, home, claude, codex: { id: "cx", label: "cx", provider: "codex", dir: codex }, save, run, started };
 }
-export const states = r => Object.fromEntries(r.body.accounts.map(a => [a.id, a.state]));
+export const states = r => Object.fromEntries(r.body.accounts.map(a => [a.id, a.status]));

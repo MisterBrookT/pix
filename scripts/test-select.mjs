@@ -20,9 +20,12 @@ const stem = p => p.replace(/\.(ts|mjs|js|cjs|json)$/, "");
  *  one db helper and ran all 291 files, 7.4 min). */
 export const FOUNDATIONS = /^(tests\/helpers\/hermetic\.mjs$|scripts\/(test-run|test-select|test-temp|tiers|test-usage)\.mjs$|package(-lock)?\.json$|\.github\/(workflows\/pr\.yml|actions\/)|tsconfig\.json$)/;
 
-/** Always run: these read the docs or every tracked file, so any change can break them and no import leads to them. All are fast
- *  and need no phi (2026-12-26: the list still named phi's tests, none was here, and a docs-only PR ran no test at all). */
-export const SMOKE = ["tests/core/flow-docs-paths.test.mjs", "tests/foryou/flow-fda-ask.test.mjs", "tests/scripts/outside-callers.test.mjs"];
+/** Always run: these read the docs or every tracked file, so any change can break them and no import leads to them. Each takes at most
+ *  about 2 s (2026-12-27: seven were missing here, so #187 broke one and only the nightly would have said so). A new test that calls
+ *  `git ls-files` must be here: tests/core/flow-docs-paths.test.mjs says so. */
+export const SMOKE = ["tests/core/flow-docs-paths.test.mjs", "tests/foryou/flow-fda-ask.test.mjs", "tests/scripts/outside-callers.test.mjs",
+	"tests/core/timers-named.test.mjs", "tests/core/flow-every-renderer.test.mjs", "tests/agents/flow-check-home.test.mjs", "tests/foryou/flow-one-writer.test.mjs",
+	"tests/scripts/follow.test.mjs", "tests/scripts/nightly.test.mjs", "tests/shared/config.test.mjs", "tests/subagents/flow-no-cap.test.mjs"];
 
 const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|new URL\(\s*)["'`]([^"'`\n]+)["'`]/g;
 /** The repo files one source file imports (relative and `#name` specifiers, resolved; bare packages left out). */

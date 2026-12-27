@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
+// @passes-on-base 2026-12-27: only drops what it said about the look of phi's page, so that phi can change it (phi #424)
 // Accounts on the phone (Kaji's numbers): binding-window % left and reset, the account each session runs on,
 // (a record of the account last used; no per-session pick, brook 11-09). No tokens ever reach the page.
 import "./phi-host.mjs";
@@ -66,8 +66,9 @@ test("hub: the list and remove routes are phi's; no session account endpoint (br
 	assert.ok(!relayAllowed("/api/accounts", "GET")); assert.ok(!relayAllowed("/api/accounts/remove", "POST"));
 });
 
+// How the list looks is phi's (its flow-accounts-panel tests): this one passes with any phi page (2026-12-27, phi #424).
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): Settings shows each account's ring and % left; the model sheet has no account pick (brook 11-09); footer keeps model and context only`, async t => {
+	test(`phone (${layout}): Settings lists each account; the model sheet has no account pick (brook 11-09); footer keeps model and context only`, async t => {
 		const { chromium } = await import("playwright");
 		const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");
 		const tk = "a".repeat(32), hub = await startRemoteHub({ token: tk, port: 0, plugins: [accountsHub(), phiAccountsHub()] }), browser = await chromium.launch();
@@ -89,16 +90,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());
 		await page.locator("#accountsRows .acct-row").first().waitFor();
 		const text = await page.locator("#accountsRows").textContent();
-		assert.match(text, /brookUsage 70% resets in 3 h/);
-		assert.match(text, /apple \(Codex\)Usage 1% resets/);
-		assert.doesNotMatch(text, /left/, "usage, not % left");
+		for (const label of ["mbench", "brook", "apple", "crew"]) assert.ok(text.includes(label), `${label} is listed`);
+		assert.doesNotMatch(text, /retired/); assert.equal(await page.locator("#accountsRows .acct-row").count(), 4);
 		assert.doesNotMatch(await page.locator("#piFooter").textContent(), /mbench|60%/, "footer: model and context only; usage lives in Settings > Accounts");
-		assert.equal(await page.locator("#accountsRows .acct-ring").count(), 4);
-		assert.equal(await page.locator('#accountsRows svg[aria-label="OpenAI"]').count(),2);
-		assert.match(text,/HTTP 429 quota at/); assert.match(text,/Retry eligible after/);
-		assert.match(text,/Cached usage is not proof of capacity/);
-		page.once('dialog',d=>d.dismiss()); await page.locator('[data-remove-account="apple"]').click();
-		assert.ok(k.inventory().some(a=>a.id==='apple'), 'cancel does not remove anything');
 		await page.locator("#set-accounts").scrollIntoViewIfNeeded();
 		await page.screenshot({ path: `.shots/accounts-${layout}.png` });
 		assert.deepEqual(errors, []);

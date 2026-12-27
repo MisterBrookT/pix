@@ -7,14 +7,14 @@ import { createRequire } from "node:module";
 import { bindAccountHost } from "./store.ts";
 import { phiStore } from "./phi-host.ts";
 import { readAgyUsage } from "./agy.ts";
-import { agyBinary, agySignedIn, refreshAgyLogin, inventory, lastAccountUsed, sessionAccounts } from "./accounts.ts";
+import { agyBinary, agySignedIn, refreshAgyLogin, inventory, accountOfSession, sessionAccounts } from "./accounts.ts";
 import { startCodexRenew } from "./codex-renew.ts";
 import { startClaudeRenew } from "./claude-renew.ts";
-import { checkFinished, notePoll, signinInput, signinStatus, startSignin, type SigninDeps } from "./signin.ts";
+import { checkFinished, notePoll, signinCancel, signinInput, signinStatus, startSignin, type SigninDeps } from "./signin.ts";
 
-const SIGNIN = /^\/api\/accounts\/signin\/([\w-]{1,64})$/, INPUT = /^\/api\/accounts\/signin\/([\w-]{1,64})\/input$/;
+const SIGNIN = /^\/api\/accounts\/signin\/([\w-]{1,64})$/, INPUT = /^\/api\/accounts\/signin\/([\w-]{1,64})\/input$/, CANCEL = /^\/api\/accounts\/signin\/([\w-]{1,64})\/cancel$/;
 export const relay: RelayRule = (path, method) =>
-	method === "POST" && (path === "/api/accounts/signin" || INPUT.test(path)) || method === "GET" && SIGNIN.test(path);
+	method === "POST" && (path === "/api/accounts/signin" || INPUT.test(path) || CANCEL.test(path)) || method === "GET" && SIGNIN.test(path);
 
 export const accountsHub = (deps: SigninDeps = {}): HubPlugin => _hub => ({
 	route(method, path, body) {
@@ -29,10 +29,11 @@ export const accountsHub = (deps: SigninDeps = {}): HubPlugin => _hub => ({
 			return st ? { status: 200, body: st } : { status: 404, body: { error: "Unknown account" } };
 		})();
 		if (method === "POST" && INPUT.test(path)) return (async () => signinInput(INPUT.exec(path)![1]!, (await body())?.text, deps))();
+		if (method === "POST" && CANCEL.test(path)) return signinCancel(CANCEL.exec(path)![1]!, deps);
 		return undefined;
 	},
-	summary(session) { const id = lastAccountUsed(session); return id ? { account: id } : undefined; },
-	session(session) { const id = lastAccountUsed(session); return id ? { account: id } : undefined; },
+	summary(session) { const id = accountOfSession(session); return id ? { account: id } : undefined; },
+	session(session) { const id = accountOfSession(session); return id ? { account: id } : undefined; },
 });
 export { sessionAccounts };
 

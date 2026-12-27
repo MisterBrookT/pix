@@ -28,7 +28,7 @@ It never prints a token and never logs in or out by itself. A `config.json` that
 | renewal failed | It tries again by itself. If it stays, sign in |
 | `-` with an age | The last reading is older than its window. `usage --force` reads again |
 
-After a sign-in one real call checks the account; until it passes the row keeps the reason.
+After a sign-in one real call checks the account; until it passes the row keeps the reason. phi's page asks `GET /api/accounts/signin/<id>` for one `step` (starting, open, checking, done, wrongEmail, failed); the login runs in tmux, so a reload loses nothing, and one that nobody finishes ends after an hour.
 
 **Every Codex account needs its own home (`~/.codex-<id>`).** The ChatGPT app and the plain `codex` command share `~/.codex`. The app once signed in there as another account, and phi renewed the wrong login.
 
@@ -42,4 +42,4 @@ They say nothing about an account, so routing never reads them. To see them:
 sqlite3 -readonly ~/.phi/phi.db "select datetime(at/1000,'unixepoch','localtime'), data from log where kind='network-failure' order by at desc limit 20"
 ```
 
-For phi, `scripts/accounts.mjs` prints the account rows as JSON. Check: `node scripts/test.mjs tests/account/*.test.mjs`.
+For phi, `scripts/accounts.mjs` prints the accounts and one line per provider as JSON (`account-page.ts` holds the words and rules), and adds or removes one. Check: `node scripts/test.mjs tests/account/*.test.mjs`.

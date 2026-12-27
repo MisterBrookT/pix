@@ -115,6 +115,8 @@ function tighter(u: Usage): [number, string | undefined] | undefined {
 function windowIf(keep: boolean, left: number | undefined, reset: string | undefined, k: "fiveHour" | "sevenDay"): Usage {
 	return keep && left !== undefined ? { [`${k}Left`]: left, ...(reset ? { [`${k}ResetsAt`]: reset } : {}) } as Usage : {};
 }
+/** Put a new account at the end of the list (account-add.ts checks it). */
+export const addRegistration = (a: Account): void => writeAccountList([...inventory(), a]);
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
 	const list = inventory(); if (!list.some(a => a.id === id)) return false;
@@ -153,10 +155,11 @@ export function ownCodexDir(a: Account): Account {
 	writeAccountList(inventory().map(x => x.id === a.id ? { ...x, dir } : x) as AccountEntry[]);
 	return { ...a, dir };
 }
-/** brook 12-19: each Codex account carries the email it must be signed in as; the first passed sign-in check records the login's. */
-export function pinCodexEmail(id: string): void {
+/** brook 12-19: each account carries the email it must be signed in as; the first passed sign-in check records the login's (Claude too since
+ * accounts can be added in phi, 2026-12-27: the page says which email a later sign-in needs). */
+export function pinEmail(id: string): void {
 	const list = inventory(), a = list.find(x => x.id === id);
-	if (!a || a.provider !== "codex" || a.email || sharedCodexDir(a)) return;
+	if (!a || a.email || sharedCodexDir(a)) return;
 	const email = loginEmail(a);
 	if (email) writeAccountList(list.map(x => x.id === id ? { ...x, email } : x) as AccountEntry[]);
 }
@@ -292,6 +295,12 @@ export function lastAccountUsed(session: string, provider: Provider = "claude", 
 	const id = sessionAccounts()[sessionKey(provider, session)]?.active;
 	return id && accounts(provider).some(a => a.id === id && routable(a, now)) ? id : undefined;
 }
+/** The same over all providers, for the page: the provider the session used last. */
+export function accountOfSession(session: string, now = Date.now()): string | undefined {
+	const seats = sessionAccounts(), at = (p: Provider | "google") => seats[sessionKey(p, session)]?.at ?? 0;
+	const last = (["claude", "codex", "google"] as const).reduce((a, b) => at(b) > at(a) ? b : a);
+	return last === "google" ? seats[sessionKey(last, session)]?.active : lastAccountUsed(session, last, now);
+}
 
 export interface AccountOutcome { status: number; reason: "ok" | "quota" | "oauth_org_denied" | "unauthorized" | "dead" | "other"; requestId?: string; at: number; loginMtime?: number }
 /** mtime of a login file (Codex auth.json, Claude .credentials.json); 0 when missing. */
@@ -397,9 +406,10 @@ export function loginCommand(a: { id?: string; provider?: string; configDir?: st
 /** The tmux session a sign-in runs in, on the hub's server (tmux forbids "." and ":" in names). */
 export const signinSession = (id: string) => `signin-${id.replace(/[.:]/g, "_")}`;
 /** The login in a form that also works from the phone (brook 12-19): Codex's device code (a URL and a one-time code), agy's
- * no-browser (a URL, then a pasted code). Claude's own login already prints a URL and takes a pasted code. */
+ * no-browser (a URL, then a pasted code). Claude's own login already prints a URL and takes a pasted code; BROWSER
+ * keeps it from also opening a tab on the Mac while brook signs in on the iPad (2026-12-27). */
 export const deviceLoginCommand = (a: { id?: string; provider?: string; configDir?: string; dir?: string }) =>
-	a.provider === "codex" ? `${loginCommand(a)} --device-auth` : a.provider === "google" ? `${loginCommand(a)} --no-browser` : loginCommand(a);
+	a.provider === "codex" ? `${loginCommand(a)} --device-auth` : a.provider === "google" ? `${loginCommand(a)} --no-browser` : `BROWSER=/usr/bin/true ${loginCommand(a)}`;
 /** What runs in that session: the login, then a pause so its last words stay readable. */
 /** brook 12-19 (signin-apple and signin-crew stayed open after the login): the session ends with the login. On success it
  * closes after 2 s; on failure it shows the exit code and stays 60 s so the error can be read. */

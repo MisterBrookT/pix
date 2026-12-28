@@ -34,6 +34,8 @@ After a sign-in one real call checks the account; until it passes the row keeps 
 
 **Google:** `agy` on PATH, else `/opt/homebrew/bin/agy`. Homebrew installs and updates it. Without it there is no row.
 
+**Plain Pi, no phi:** without an account list, the Claude Code or Codex CLI login is used. If there is none, a subscription login made with Pi's `/login` is (`shared/pi-login.ts`); Pi sends the request and renews that login. A saved API key is not used, since it costs money.
+
 ## Network failures
 
 They say nothing about an account, so routing never reads them. To see them:
@@ -42,4 +44,4 @@ They say nothing about an account, so routing never reads them. To see them:
 sqlite3 -readonly ~/.phi/phi.db "select datetime(at/1000,'unixepoch','localtime'), data from log where kind='network-failure' order by at desc limit 20"
 ```
 
-For phi, `scripts/accounts.mjs` prints the accounts and one line per provider as JSON (`account-page.ts` holds the words and rules), and adds or removes one. Check: `node scripts/test.mjs tests/account/*.test.mjs`.
+For phi, `scripts/accounts.mjs` prints the accounts and one line per provider as JSON (`account-page.ts` holds the words, `account-facts.ts` the rules), and adds or removes one. phi is taking over the rows and the sign-in, one provider at a time: for that, `accounts.mjs facts` prints the data without words and `accounts.mjs check --id <id>` makes the one call after a sign-in. Renewal, routing and usage stay here. Check: `node scripts/test.mjs tests/account/*.test.mjs`.

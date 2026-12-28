@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
+import { RESERVED } from "./account-add.ts";
 import { bindAccountHost, configProblem, kvGet, kvSet, writeAccountList, type AccountEntry } from "./store.ts";
 import { phiStore } from "./phi-host.ts";
 import { forgetUsage, inventory, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
@@ -33,6 +34,7 @@ if (command === "list") {
   console.log(JSON.stringify({ ...(session ? { session: { lastAccountUsed: lastAccountUsed(session) ?? null } } : {}), accounts: inventory().map(a => ({ id: a.id, label: a.label, provider: a.provider ?? "claude", ready: ready(a), ...((a as { disabled?: boolean }).disabled ? { disabled: true } : {}), credentialSource: a.configDir ? "profile" : "default", usage: readings[a.id] ?? {}, lastResponse: outcomes()[a.id] })) }, null, 2));
 } else if (command === "add") {
   const id = needId();
+  if (RESERVED.includes(id.toLowerCase())) fail(`${id} is taken by a login that is not in this list`);
   let label = id;
   for (let i = 1; i < rest.length; i++) {
     if (rest[i] === "--label" && rest[i + 1] !== undefined && rest[i + 1] !== "") label = rest[++i];

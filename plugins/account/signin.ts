@@ -11,7 +11,7 @@ import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet, kvUpdate } from "./store.ts";
 import { ensureTmuxServer } from "../shared/launch.ts";
 import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
-import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, loginEmail, ownCodexDir, pinEmail, recordUsage, refreshUsage, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
+import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, loginEmail, markAlive, ownCodexDir, pinEmail, recordUsage, refreshUsage, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
 
 interface Checked { ok: boolean; reason?: string; state?: "wrongLogin" }
 /** `error`: why it failed, in words for the page. `sentAt`, `sentBad`: when a code was typed in, and how often the login had refused one by then. */
@@ -184,6 +184,18 @@ async function checkAccount(id: string): Promise<Checked> {
 	const { readClaudeToken } = await import("../pi-anthropic/claude-auth.ts");
 	const [r] = await refreshUsage({ only: [acc.id], minAgeMs: 0, fetch: get, signal, token: x => readClaudeToken(x.configDir) });
 	return r?.status === "updated" ? { ok: true } : { ok: false, reason: r?.error ?? "no usage reading" };
+}
+
+/** For phi, which runs the sign-in itself (`scripts/accounts.mjs check`): the one call, recorded like the one after our own sign-in. The
+ * list is not touched: phi stores the email from `signedInAs`. Undefined: no such account. */
+export async function checkLogin(id: string, check: (id: string) => Promise<Checked> = checkAccount): Promise<(Checked & { signedInAs?: string }) | undefined> {
+	const a = account(id);
+	if (!a) return undefined;
+	const r = await check(id).catch((e: unknown): Checked => ({ ok: false, reason: String((e as Error)?.message ?? e).slice(0, 200) }));
+	put(id, { at: Date.now(), ok: r.ok, state: r.state, reason: r.reason, error: r.ok ? undefined : failedWords("", r.reason) });
+	if (r.ok) markAlive(id);
+	const signedInAs = a.provider === "google" ? undefined : loginEmail(a as Account);
+	return { ...r, ...(signedInAs ? { signedInAs } : {}) };
 }
 
 /** A sign-in was started and is not finished. */

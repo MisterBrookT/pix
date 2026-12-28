@@ -2,7 +2,7 @@
 // covers the page on a phone. Beside other sections it has a fixed height.
 export default String.raw`.board-box{position:relative;height:360px}#inspCanvas>h2{display:none}
 body.insp-canvas .inspector:not([hidden]){display:flex;flex-direction:column;overflow:hidden}body.insp-canvas #inspWork{flex:1;min-height:0}body.insp-canvas #inspCanvas{flex:1;min-height:0;margin:0;display:flex}body.insp-canvas .board-box{flex:1;height:auto;margin:6px 0}
-@media(max-width:760px){body.insp-canvas{--sheet-part:1}}@media(min-width:761px){body.insp-canvas{--insp-w:min(600px,86vw)}}@media(min-width:1000px){body.insp-canvas{--insp-w:min(600px,calc(100vw - 580px))}}
+@media(max-width:760px){body.insp-canvas{--sheet-part:1}}@media(min-width:761px){body.insp-canvas{--insp-w:min(var(--canvas-w,600px),86vw)}}@media(min-width:1000px){body.insp-canvas{--insp-w:min(var(--canvas-w,600px),calc(100vw - 580px))}}
 .board-note{position:absolute;left:12px;right:12px;top:12px;margin:0;text-align:center;font-size:13px;color:#3f3f46}.board-note[hidden]{display:none}.board-bar .board-close{display:none}
 .board{position:absolute;inset:0;background:#fff;overflow:hidden;border-radius:inherit}
 .board canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}

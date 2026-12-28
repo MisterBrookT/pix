@@ -97,6 +97,19 @@ for (const view of Object.keys(VIEWS)) test(`${view}: Pencil pressure, mouse, un
 	assert.deepEqual(errors, []);
 });
 
+// 12-28: the board set its own width, so the inspector's edge could not be dragged. phi keeps the Canvas's width (--canvas-w, phi #464).
+test("mac: the inspector's edge drags the Canvas wider and narrower, the board fills it, and a reload keeps the width", async t => {
+	await tabs([INFO, CANVAS]); const { page } = await open(t, "mac", "mac"), W = VIEWS.mac.width; await show(page);
+	const width = async () => Math.round((await page.locator("#inspector").boundingBox()).width);
+	for (const want of [440, 640]) {
+		const from = await width(); await page.mouse.move(W - from, 300); await page.mouse.down(); await page.mouse.move(W - want, 300, { steps: 4 }); await page.mouse.up();
+		await page.waitForFunction(w => Math.abs(document.querySelector("#inspector").offsetWidth - w) <= 3, want, { timeout: 3000 });
+		const room = await page.evaluate(() => document.querySelector("#inspector").clientWidth - document.querySelector("#inspCanvas canvas").clientWidth); assert.ok(room >= 0 && room < 40, `the board fills it: ${room} px left`);
+	}
+	await page.reload(); await page.waitForFunction(() => typeof current !== "undefined" && current?.id === "mac"); await show(page);
+	assert.ok(Math.abs(await width() - 640) <= 3, `a reload keeps it: ${await width()}`);
+});
+
 test("another device sees a stroke at once; each session has its own drawing", async t => {
 	await tabs([INFO, CANVAS]);
 	const a = await open(t, "two"), b = await open(t, "two", "mac"); await show(a.page); await show(b.page);

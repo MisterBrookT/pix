@@ -11,7 +11,7 @@ import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet, kvUpdate } from "./store.ts";
 import { ensureTmuxServer } from "../shared/launch.ts";
 import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
-import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, loginEmail, markAlive, ownCodexDir, pinEmail, recordUsage, refreshUsage, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
+import { agyBinary, codexDirProblem, inventory, noteAgyLogin, leftFromCodexUsage, loginEmail, markAlive, ownCodexDir, pinEmail, recordUsage, refreshUsage, signinScript, sharedCodexDir, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
 
 interface Checked { ok: boolean; reason?: string; state?: "wrongLogin" }
 /** `error`: why it failed, in words for the page. `sentAt`, `sentBad`: when a code was typed in, and how often the login had refused one by then. */
@@ -172,6 +172,8 @@ async function checkAccount(id: string): Promise<Checked> {
 	if (a.provider === "google") return new Promise(ok => execFile(agyBinary() ?? "agy", ["login", "--status"], { timeout: 20_000 }, quietly(e => { if (!e?.killed) noteAgyLogin(!e); ok(e ? { ok: false, reason: e.killed ? "agy login --status timed out" : "agy says signed out" } : { ok: true }); })));
 	const acc = a as Account, wrong = wrongLogin(acc);
 	if (wrong !== undefined) return { ok: false, state: "wrongLogin", reason: `signed in as ${wrong || "an unreadable account"}, expected ${acc.email}` };
+	// The check may renew the login, and the one in ~/.codex belongs to the ChatGPT app.
+	if (sharedCodexDir(acc)) return { ok: false, reason: codexDirProblem(acc)! };
 	const { usageFetch } = await import("./hub.ts"), get = usageFetch(), signal = AbortSignal.timeout(60_000);
 	if (acc.provider === "codex") {
 		const { codexToken, accountIdOf } = await import("../pi-codex/codex-auth.ts");

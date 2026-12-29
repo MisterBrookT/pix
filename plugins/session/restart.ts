@@ -17,7 +17,7 @@ const effects = "History, saved todos and running jobs survive; a job that waits
 type Hub = (path: string) => Promise<{ status: number; body: unknown }>;
 type Identity = { role?: string; parent?: string };
 type Saved = Identity & { file: string; cwd: string };
-type Row = Identity & { id: string; name: string; cwd: string; busy: boolean; stale?: boolean };
+type Row = Identity & { id: string; name: string; cwd: string; busy: boolean; stale?: boolean; asleep?: boolean };
 type Meta = Row & { pid: number; jobs?: number; jobList?: { id: string; state: string; label?: string }[]; subagents?: { runId?: string; agent?: string; running?: boolean; state?: string }[] };
 type Options = { socket?: string; hub?: Hub; timeoutMs?: number; saved?: (id: string) => Promise<Identity> };
 
@@ -199,6 +199,7 @@ export async function restart(raw: string | undefined, caller: string | undefine
 		if (groups.status !== 200) throw new Error(`Hub groups: ${groups.status}`);
 		const row = (groups.body as { sessions: Row[] }).sessions.find(s => s.id === id);
 		if (!row) return {};
+		if (row.asleep) return { row }; // no process to ask
 		const detail = await hub(`/api/sessions/${id}`);
 		if (detail.status !== 200) throw new Error(`Hub session ${id}: ${detail.status}`);
 		return { row, meta: (detail.body as { meta: Meta }).meta };

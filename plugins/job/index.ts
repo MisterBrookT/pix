@@ -10,13 +10,14 @@ import { watchMemory, type TreeRead } from "./memory.ts";
 import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
 import { claimJob, type DiskJob, diskOperations, endedBy, folderId, isTold, jobsRoot, keepsJobs, leftText, markTold, noteEnd, prepareJob, readJob, sessionJobs, shellPid } from "./disk.ts";
 import { readKnobs } from "../shared/config.ts";
+import { onBusy, sleeping } from "../shared/busy.ts";
 import { guard, hostServices, quietly } from "../shared/host-services.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { JOB_DEFAULTS } from "./defaults.ts";
 import type { JobKnobs } from "./defaults.ts";
 import { clock, createTracker, type Item, type Wake } from "../shared/tracker.ts";
-import { CHECK_CHANGED, registerCheckTool, sharedClock } from "../shared/check-clock.ts";
+import { CHECK_CHANGED, registerCheckTool, type Schedule, sharedClock } from "../shared/check-clock.ts";
 import { publishSubagentChecks, SUBAGENT_CHECKS_CHANGED } from "../shared/subagent-line.ts";
 
 /** pi-intercom detach request: pi-subagents emits it when a child asks its supervisor (the question itself wakes via upstream). */
@@ -121,6 +122,13 @@ const TAKE_AGAIN_MS = 5000;
 /** Session-scoped jobs; Pi owns shell execution, output limits and process-tree cleanup. */
 /** The visible copy of the per-request status (brook 11-09); context hooks drop it so the model reads it only per request. */
 const STATUS_ROW = "phi-background-status-shown";
+/** The check schedule a session went to sleep with: its next process has no memory of it. */
+const SCHEDULE = "phi-check-schedule";
+/** The one of the last sleep; undefined when the session has worked since. */
+function sleptSchedule(entries: { type: string; customType?: string; data?: unknown; message?: { role?: string } }[]): Schedule | undefined {
+	const e = entries.findLast(e => (e.type === "custom" && e.customType === SCHEDULE) || (e.type === "message" && e.message?.role === "assistant"));
+	return e?.type === "custom" ? e.data as Schedule : undefined;
+}
 /** The memory guard's seams (tests: a fake reader, caps and a fast tick). */
 export interface MemoryDeps { read?: TreeRead; knobs?: () => JobKnobs; tickMs?: number; slotDir?: string; slotTickMs?: number }
 /** Pi's bash has no default timeout; a heavy bash call with none waits for a slot at most this long. */
@@ -210,6 +218,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		tracker.asked("subagent", r.runId, String(r.requestId ?? ""), now(), false); armQuiet();
 	});
 
+	onBusy(pi, "jobs", () => ({ busy: [...jobs.values()].some(j => j.state === "running" || j.unreported) ? "a job runs" : undefined, due: checks.next() }));
 	pi.events.on(BACKGROUND_STATE_QUERY, (data: unknown) => {
 		if (data && typeof data === "object" && "running" in data) {
 			const state = data as BackgroundState;
@@ -264,6 +273,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	};
 
 	pi.on("session_shutdown", async (event: { reason?: string }, ctx) => {
+		if (sleeping()) quiet(() => { const s = checks.schedule(); if (s) pi.appendEntry(SCHEDULE, s); });
 		const running = [...jobs.values()].filter((job) => job.state === "running");
 		if (event?.reason === "reload" && sessionId && (running.length || subagents.size)) {
 			closed = true;
@@ -315,7 +325,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		quiet(() => takeOver(ctx));
 		statusCtx = ctx.hasUI ? ctx : statusCtx;
 		if (ctx.hasUI) checks.show(ctx.ui);  // the clock paints the check time (CHECK_STATUS)
-		armQuiet(); if (sessionId) checks.session(sessionId);  // the schedule carries over a /reload (brook 11-18)
+		armQuiet(); if (sessionId) checks.session(sessionId, quiet(() => sleptSchedule(ctx.sessionManager.getEntries())));  // the schedule carries over a /reload (brook 11-18)
 		showStatus(ctx);
 
 	});

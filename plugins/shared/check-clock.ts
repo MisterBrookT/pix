@@ -86,7 +86,9 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		/** Where the next check time shows (a session's ctx.ui; each plugin passes it at session_start, the latest wins). */
 		show(u: StatusUi) { ui = u; paint(closed ? undefined : next()); },
 		/** Use this session's schedule (kept across /reload by session id; a new session starts fresh). */
-		session(id: string) { const all = ((globalThis as unknown as Record<symbol, Map<string, Schedule> | undefined>)[SCHEDULES] ??= new Map()); let x = all.get(id); if (!x || !open()) all.set(id, x = { n: 0 }); if (x !== s) { s = x; arm(); } },  // nothing open at start: a fresh schedule
+		session(id: string, saved?: Schedule) { const all = ((globalThis as unknown as Record<symbol, Map<string, Schedule> | undefined>)[SCHEDULES] ??= new Map()); let x = all.get(id); if (!x || !open()) all.set(id, x = saved ? { ...saved } : { n: 0 }); if (x !== s) { s = x; arm(); } },  // nothing open at start: the one it slept with, else a fresh schedule
+		/** What a session that goes to sleep must keep; undefined when nothing is open. */
+		schedule: (): Schedule | undefined => next() === undefined && !open() ? undefined : { ...s },
 		/** The agent picked the next check, for all open waits; it can also rearm a spent schedule for one wake. False when nothing is open. */
 		progress() { s.n = 0; if (!s.manual) s.next = now() + gap; s.emptySince = undefined; arm(); },
 		pick(minutes: number) { if (!open()) return false; s.manual = true; s.next = now() + minutes * M; arm(); return true; },

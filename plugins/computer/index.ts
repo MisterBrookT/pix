@@ -20,6 +20,7 @@ import { createCuaRuntime } from "./computer-script.ts";
 import { type ComputerOperations, DEFAULT_BUDGET } from "./computer-api.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
 import { boundScriptResult } from "./output.ts";
+import { onBusy } from "../shared/busy.ts";
 import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
 
 const BACKEND = "plugins/computer/bridge.ts";
@@ -150,6 +151,10 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 		return backendPromise;
 	};
 
+	// Its shutdown closes the browser it opened, and with it a page still in use.
+	let browser = false;
+	onBusy(pi, "computer", () => ({ busy: browser ? "a browser is open" : undefined }));
+
 	/**
 	 * Shut the backend down when the session ends.
 	 *
@@ -169,6 +174,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 			return;
 		}
 		await backend.shutdownComputerUseSession();
+		browser = false;
 		ctx.ui.notify("Stopped: managed browser closed and cached UI state cleared.", "info");
 	};
 
@@ -225,8 +231,9 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 			suppressChromeKeychainPrompt();
 			await backend.ensureComputerUseReady(signal);
 
+			const operations = bindOperations(backend, toolCallId, signal, ctx);
 			const runtime = createCuaRuntime({
-				operations: bindOperations(backend, toolCallId, signal, ctx),
+				operations: { ...operations, launchBrowser: params => { browser = true; return operations.launchBrowser(params); } },
 				signal,
 				budget: { ...DEFAULT_BUDGET, maxActions: params.maxActions ?? DEFAULT_BUDGET.maxActions },
 			});

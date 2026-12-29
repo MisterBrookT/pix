@@ -17,7 +17,8 @@ import { Type } from "typebox";
 
 
 import { callText } from "../shared/call-text.ts";
-import { trackQuestion } from "../shared/open-questions.ts";
+import { onBusy } from "../shared/busy.ts";
+import { openQuestions, trackQuestion } from "../shared/open-questions.ts";
 import { brookOnline, markBrookMessage, offlineNote } from "../shared/presence.ts";
 import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
 export { askQuestion, hideSpinner, keyChar, renderQuestion, QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER };
@@ -85,6 +86,9 @@ const callLine = (args: Parameters<typeof askedList>[0], theme: Theme): string =
 const RELOAD_RESUME = "[Phi reloaded mid-turn]";
 
 export default function question(pi: ExtensionAPI) {
+	let me: string | undefined;
+	pi.on?.("session_start", (_e, ctx) => { me = ctx.sessionManager?.getSessionId?.(); });
+	onBusy(pi, "questions", () => ({ busy: openQuestions(me).length ? "a question is open" : undefined }));
 	// brook 11-11: his own typing on the Mac marks him online for every session; agent/injected input ("extension") does not.
 	pi.on?.("input", (event) => { if (event?.source === "interactive" && !event.text?.startsWith(RELOAD_RESUME)) markBrookMessage(); return { action: "continue" as const }; });
 	pi.registerTool({

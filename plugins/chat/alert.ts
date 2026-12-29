@@ -4,9 +4,12 @@
 // nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
 import { kvGet, kvSet, writable } from "../shared/phidb.ts";
+import { quietly } from "../shared/stale.ts";
 import { locked } from "../shared/index-db.ts";
 import { launchPi } from "../shared/launch.ts";
-import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
+import { hubTokenPath } from "../shared/hub-address.ts";
+import { hubRequest } from "../shared/hub-request.ts";
+import { chatRoot, dirOf, endSleep, find, isAsleep, isLive, send, wakeIfItFellAsleep } from "./chat.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmuxServer } from "../shared/tmux-server.ts";
@@ -44,8 +47,15 @@ export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<A
 	if (!r.daily && alreadySaid(id, text, run, now)) return { status: "unchanged", to };
 	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it.`, root);
 	recordSent(id, text, run, now);
-	const started = isLive(to, root) ? false : await startAsleep(to, root, now, deps.launch);
+	const started = await startIfNeeded(to, root, () => startAsleep(to, root, now, deps.launch));
 	return { status: "sent", to, ...(started ? { started } : {}) };
+}
+
+/** Start the receiver when it does not run; true when that was done. */
+async function startIfNeeded(to: string, root: string, wake: () => Promise<boolean>): Promise<boolean> {
+	if (!isLive(to, root)) return wake();
+	wakeIfItFellAsleep(to, root, wake);
+	return false;
 }
 
 /** One "fixed" note, only for a key that was sent. */
@@ -90,9 +100,26 @@ function checked(r: AlertReq, root: string) {
 	return { to, from, key, text };
 }
 
-/** Start an asleep session in its folder, resuming its own session file; once per cooldown per session. */
+const WAKE_TRIES = 20, WAKE_AGAIN_MS = 500;
+/** Start a sleeping session through the hub, which starts it once however many ask. 409 for a moment: its old process still ends. */
+async function wakeSleeping(name: string, id: string, root: string): Promise<boolean> {
+	try {
+		const token = readFileSync(process.env.PHI_REMOTE_TOKEN_PATH ?? hubTokenPath, "utf8").trim();
+		for (let i = 0; i < WAKE_TRIES && isAsleep(name, root); i++) {
+			const r = await hubRequest("/api/resume", { token, body: { id }, timeoutMs: 5000 });
+			if (r.ok) return true;
+			if (r.status === 400 || r.status === 404) endSleep(name, root); // its chat was deleted: the name is free again
+			if (r.status !== 409) return false;
+			await new Promise<void>(ok => { setTimeout(quietly(() => ok()), WAKE_AGAIN_MS); });
+		}
+	} catch { return false; } // no hub: the message stays in the inbox
+	return !isAsleep(name, root); // it came up meanwhile
+}
+
+/** Start a session that is not running in its folder, resuming its own session file; once per cooldown per session. */
 export async function startAsleep(name: string, root: string, now: number, launch?: AlertDeps["launch"]): Promise<boolean> {
 	const p = peerOf(name, root), recent = () => now - (kvGet<Record<string, number>>(STARTED, {})[name] ?? 0) < START_COOLDOWN_MS;
+	if (p?.session && isAsleep(name, root)) return wakeSleeping(name, p.session, root);
 	if (!p?.cwd || recent()) return false;
 	try { await requireNoLivePi(p.session, tmuxServer()); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)} Refusing to wake duplicate.`); }
 	// Two processes can bring two alerts for one session at the same moment: the first to write the time starts it.

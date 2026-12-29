@@ -1,3 +1,4 @@
+import { sleeping } from "../shared/busy.ts";
 import { quietly } from "../shared/host-services.ts";
 import { tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -14,7 +15,7 @@ import { QUESTION_CLOSE, QUESTION_OPEN } from "../shared/ask-question.ts";
 const REPORT_MS = 1000;
 
 /** Show inline images and clickable links in Otty; see src/terminal-support.ts and src/otty-kitty-sync.ts. */
-export default function terminalSupport(pi: ExtensionAPI) {
+export default function terminalSupport(pi: ExtensionAPI, closePane: () => unknown = closeOwnPaneLater) {
   const overrides = ottyCapabilities();
   // Pi resets capability overrides from its settings when InteractiveMode starts and on reload, which dropped these
   // (12-05: no images in Otty without PI_IMAGE_PROTOCOL in the shell). Its detection reads these env vars every time.
@@ -33,7 +34,7 @@ export default function terminalSupport(pi: ExtensionAPI) {
   pi.on("agent_settled", () => { busy = false; report(); });
   pi.events.on(QUESTION_OPEN, (d: any) => { question = d?.id ? String(d.id) : question; report(); });
   pi.events.on(QUESTION_CLOSE, (d: any) => { if (d?.id === question) question = undefined; report(); });
-  pi.on("session_shutdown", (event) => { if (timer) tickUnsubscribe("otty-report"); timer = false; if (tui && event.reason === "quit") closeOwnPaneLater(); });
+  pi.on("session_shutdown", (event) => { if (timer) tickUnsubscribe("otty-report"); timer = false; if (tui && event.reason === "quit" && !sleeping()) closePane(); });
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     tui = true;

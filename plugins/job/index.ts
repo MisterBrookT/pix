@@ -434,7 +434,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	pi.registerTool({
 		name: "job",
 		label: "Job",
-		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, checks come 30 and 60 min after work opens or progresses, then the lead decides; the check tool moves the next one. Up to 4 jobs; kept across reloads and restarts of Pi, stopped on quit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
+		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). Use this for long work (downloads, imports, browser checks, big searches), and keep answering meanwhile. start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, checks come 30 and 60 min after work opens or progresses, then the lead decides; the check tool moves the next one. Up to 4 jobs; kept across reloads and restarts of Pi, stopped on quit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
 		promptSnippet: "Run long commands as jobs; the end wakes you",
 		parameters: Type.Object({
 			action: StringEnum(["start", "output", "stop"] as const),

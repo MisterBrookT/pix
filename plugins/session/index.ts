@@ -1,11 +1,10 @@
-// brook 12-17: the `session` tool starts a long-lived Pi session the way it was done by hand: tmux on Phi's own tmux
-// server (the Phi app's: plugins/session/host.ts, owned by its hub, brook 12-18), PHI_AGENT=<role>, `pi --name <name>`, the brief as the first prompt. Parent: the starter; a desk has none; a
+// brook 12-17: the `session` tool starts a long-lived Pi session: its name, its role, the brief as the first prompt. Phi's
+// hub starts it (host.ts, POST /api/launch), as it does for the page and the phone, so its limit per folder holds for all. Parent: the starter; a desk has none; a
 // meta goes under the desk. Each started session is open on the check clock until it sends this session a chat
 // message starting with "done:" or leaves the board.
 // brook 12-19: `assign` hands a task to a session already on the board (sent with chat's send) and tracks it the same
 // way; `drop` stops tracking. While any is open the status row says "Waiting on <names>" (SESSION_STATUS) and the clock
 // paints its check time, so the Mac and phone strip show them with no job or subagent running. Chat stays pure messaging.
-import type { RunTmux } from "../shared/launch.ts";
 import { homedir } from "node:os";
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -19,16 +18,19 @@ import { readKnobs } from "../shared/config.ts";
 import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
 import { hubRequest } from "../shared/hub-request.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
-import { livePiPid, requireNoLivePi } from "../chat/live-session-id.ts";
+import { livePiPid } from "../chat/live-session-id.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
 
+/** What phi's hub needs to start a session (POST /api/launch). `parent`: a session id, "" = none. */
+export interface NewSession { path: string; id: string; name: string; tmuxName: string; prompt: string; parent: string; role: Role }
 /**
  * What the Phi app lends `session` (plugins/session/host.ts). Starting, ending and restarting a session are the Phi
  * app's: its tmux server (kept up by its hub), its hub's session list and its desk. Listing, assigning, dropping and the
  * check clock are plain Pi and need none of it.
  */
 export interface SessionHost {
-	launchPi(cwd: string, o: { run?: RunTmux; sessionId: string; name: string; prompt: string; tmuxName: string; env: Record<string, string> }): Promise<void>;
+	/** Rejects with the hub's own sentence when it refuses. */
+	start(o: NewSession): Promise<void>;
 	/** The tmux arguments that pick Phi's own server (tmuxServer()). */
 	readonly tmux: string[];
 	/** The hub's token file, for ending a session. */
@@ -48,8 +50,6 @@ type Send = (from: string, to: string, text: string) => unknown;
 type StatusUi = { setStatus(key: string, text?: string): void };
 type BoardRow = { name: string; session?: string; cwd?: string; pid?: number; busy?: boolean };
 export interface SessionDeps {
-	/** Runs the built command (tmux new-session ...). */
-	run?: RunTmux;
 	/** Live board rows (the chat plugin's board). */
 	board?: () => BoardRow[];
 	/** The desk session id, if any (the agents plugin's desk). */
@@ -88,11 +88,8 @@ export function folderProblem(cwd: string, lead: { name: string; cwd?: string } 
 	return `${cwd} is outside ${lead.name}'s folder ${lead.cwd}: a session sits inside its lead's folder. Use ${top}/${name} (or another folder inside ${top}).`;
 }
 
-/** The env a started session gets: its role, and its parent (none for a desk, the desk for a meta, else the starter). */
-export function sessionEnv(role: Role, starter: string | undefined, desk: string | undefined): Record<string, string> {
-	const parent = role === "desk" ? "" : role === "meta" ? (desk ?? "") : (starter ?? "");
-	return { ...(role === "plain" ? {} : { PHI_AGENT: role }), PI_SESSION_ID: parent };
-}
+/** The parent of a new session: none for a desk, the desk for a meta, else the starter. */
+const parentOf = (role: Role, starter: string | undefined, desk: string | undefined) => (role === "desk" ? "" : role === "meta" ? desk : starter) ?? "";
 
 /** The status row's wait words (brook 12-19). shared/strip-line.ts splits the row on commas, so names never take one. */
 export function waitText(names: string[]): string | undefined {
@@ -243,24 +240,23 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		if (!name || !cwd || !params.brief?.trim()) throw new Error("start needs name, cwd and brief.");
 		if (!/^[a-z0-9._-]+$/.test(name)) throw new Error("name: lowercase letters, digits, . _ - only.");
 		if (board().some(p => p.name === name) || asleep(name)) throw new Error(`A live session is already named ${name}; assign it work with session assign.`);
-		const launch = host().launchPi;
-		if (!launch) throw new Error(`${need("start")}. Start the session yourself in a terminal: PHI_AGENT=${role} pi --name ${name}.`);
-		const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
-		await requireNoLivePi(id, host().tmux);
+		const begin = host().start;
+		if (!begin) throw new Error(`${need("start")}. Start the session yourself in a terminal: PHI_AGENT=${role} pi --name ${name}.`);
+		const id = randomUUID(), deskId = desk(), tmuxName = name.replaceAll(".", "_"); // tmux allows no "." in a name
 		const bad = folderProblem(cwd, leadOf(role, deskId), name, homedir(), readKnobs().session.folderExceptions);
 		if (bad) throw new Error(bad);
 		const repoKey = await keyForCwd(cwd);
 		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid }, host().tmux);
 		if (holder) throw new Error(`repo ${repoKey} is held by ${holder.name} (${holder.sessionId}); give it the task or a worker`);
-		await launch(cwd, { run: deps.run, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
+		await begin({ path: full(cwd, homedir()), id, name, tmuxName, prompt: params.brief, parent: parentOf(role, me, deskId), role });
 		track({ kind: "started", name, role, cwd, id, task: summary(params.brief), at: now() });
-		return text(`Started ${name} (${role}) in tmux: tmux ${(host().tmux ?? []).join(" ")} attach -t =${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
+		return text(`Started ${name} (${role}) in tmux: tmux ${(host().tmux ?? []).join(" ")} attach -t =${tmuxName}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
 	};
 	pi.registerTool({
 		name: "session",
 		label: "Session",
 		description: "Tracked work on long-lived Pi sessions, on the shared check clock (30 and 60 min; `check` sets the next). " +
-			"start: a new session in tmux (name = its board name, cwd, role plain | meta | desk, brief = its first prompt); its parent is this session, a desk has none, a meta goes under the desk; a live name or a cwd outside its lead's folder is refused. " +
+			"start: a new session in tmux (name = its board name, cwd, role plain | meta | desk, brief = its first prompt); its parent is this session, a desk has none, a meta goes under the desk; a live name, a cwd outside its lead's folder, or a folder that is full (Phi's sessions.perFolder; the refusal names its session, so assign it the work) is refused. " +
 			"restart: resume by exact board name in place. Refuses self, active turns, jobs or workers (force overrides activity only). " +
 			"assign: hand a task to a session already on the board (name, task); the task goes as a chat message. " +
 			"Each is open until it sends you a chat message starting with \"done:\" or leaves the board; drop (name) stops tracking without a done. list: what is tracked. " +

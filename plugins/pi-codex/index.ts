@@ -15,6 +15,7 @@ import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { networkCause, noteNetworkFailure } from "../account/network-log.ts";
 import { codexToken } from "./codex-auth.ts";
 import { catalogDirs } from "../shared/pi-catalog.ts";
+import { piLogin, relabel } from "../shared/pi-login.ts";
 import { PROVIDERS, registerNames } from "../shared/provider-ids.ts";
 
 // The current name; the provider is registered under both names (shared/provider-ids.ts) so old and new sessions resolve.
@@ -88,10 +89,6 @@ export function createPhiCodexStream(deps: Partial<Deps> = {}) {
 	};
 }
 
-const relabel = (ev: any, provider: string) => {
-	for (const k of ["partial", "message", "error"]) if (ev[k] && typeof ev[k] === "object") ev[k] = { ...ev[k], provider };
-	return ev;
-};
 const errorMessage = (model: any, text: string) => ({
 	role: "assistant", content: [], api: model.api, provider: model.provider, model: model.id, stopReason: "error", errorMessage: text, timestamp: Date.now(),
 	usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
@@ -106,21 +103,22 @@ export default async function (pi: ExtensionAPI) {
 		order: () => ["local"], report() {},
 	});
 	const routed = createPhiCodexStream();
-	const stream = (...args: Parameters<typeof routed>) => (useLocal() ? local : routed)(...args);
+	const native = piLogin(pi, "openai-codex", useLocal);
+	const stream = native.stream(((...args: Parameters<typeof routed>) => (useLocal() ? local : routed)(...args)) as any);
 	const codexModels = await loadCodexModels();
 	// The real token is chosen per request inside the stream; this only says "configured" when a login exists.
-	const auth = { apiKey: {
+	const auth = { apiKey: native.auth({
 		name: "Codex CLI logins",
 		async check() { if (useLocal()) return codexToken(localHome()).then(() => ({ type: "api_key" as const, source: "Codex CLI" }), () => undefined); return accounts("codex").some(a => routable(a)) ? { type: "api_key" as const, source: "Codex CLI" } : undefined; },
 		async resolve() { if (useLocal()) return { auth: { apiKey: await codexToken(localHome()) }, source: "Codex CLI" }; if (!accounts("codex").some(a => routable(a))) throw new Error("pi-codex: no ChatGPT account ready"); return { auth: { apiKey: "per-request" }, source: "Codex CLI" }; },
-	} } as any;
+	} as any) };
 	registerNames(pi, PROVIDER_ID, id => pi.registerProvider({
 		id,
 		name: "ChatGPT accounts (phi)",
 		baseUrl: BASE_URL,
 		auth,
-		streamSimple: stream as any,
-		stream: stream as any,
+		streamSimple: stream,
+		stream,
 		// The other name resolves (a saved session, a setting) but is not offered: the model list shows each model once.
 		...(id === PROVIDER_ID ? {} : { filterModels: () => [] }),
 		getModels: () => codexModels.map((m: any) => ({ ...m, provider: id, name: `${m.name} (phi)` })),

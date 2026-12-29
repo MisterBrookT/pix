@@ -1,5 +1,7 @@
 import { hostPart, quiet } from "../shared/host-services.ts";
-import { bindAccountHost } from "../account/store.ts";
+import { accountHost, bindAccountHost } from "../account/store.ts";
+import { accounts } from "../account/accounts.ts";
+import { piLogin } from "../shared/pi-login.ts";
 import type { host } from "../fast-mode/host.ts";
 /**
  * pi-anthropic — Anthropic provider for pi, ported from omp (oh-my-pi).
@@ -111,20 +113,24 @@ export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<v
 	if (await pi.setModel(next)) { try { ctx.ui.notify(`Moved from ${from}${retired ? " (retired)" : ""} to ${PROVIDER_ID}/${id}`, "info"); } catch {} }
 }
 
+/** Plain Pi and nobody wrote an account list: the one account is the default Claude Code login. */
+const plainDefault = (): boolean => { if (accountHost().accounts) return false; const list = accounts(); return list.length === 1 && list[0]!.id === "own" && !list[0]!.configDir && !list[0]!.disabled; };
+
 export default async function (pi: ExtensionAPI) {
 	bindAccountHost(pi);
 	const fast = hostPart<ReturnType<typeof host>>(pi, "fast-mode");
 	const debug = process.env.PI_ANTHROPIC_DEBUG === "1";
-	const stream = createAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback });
+	const native = piLogin(pi, "anthropic", plainDefault);
+	const stream = native.stream(createAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback }) as Parameters<typeof native.stream>[0]);
 
-	const auth = { apiKey: claudeAuth };
+	const auth = { apiKey: native.auth(claudeAuth) };
 	registerNames(pi, PROVIDER_ID, id => pi.registerProvider({
 		id,
 		name: "Anthropic Subscription (phi)",
 		baseUrl: BASE_URL,
 		auth,
-		streamSimple: stream,
-		stream,
+		streamSimple: stream as any,
+		stream: stream as any,
 		// The other name resolves (a saved session, a setting) but is not offered: the model list shows each model once.
 		...(id === PROVIDER_ID ? {} : { filterModels: () => [] }),
 		getModels: () => MODELS.map((m) => ({

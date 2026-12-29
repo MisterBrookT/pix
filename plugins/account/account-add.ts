@@ -7,12 +7,14 @@ import { addRegistration, inventory, type Account } from "./accounts.ts";
 const PROVIDERS = ["claude", "codex"] as const;
 type Provider = typeof PROVIDERS[number];
 const folder = (provider: Provider, id: string) => join(homedir(), `.${provider}-${id}`);
+/** Ids phi or we use for a login that is not in the list: Google's, and phi's OpenCode Go. */
+export const RESERVED = ["google-agy", "opencode-go"];
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** A free id from the name. A folder that exists is not taken: it may hold a login that something else uses. */
 function freeId(provider: Provider, name: string, list: Account[]): string {
 	const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || provider;
-	for (let n = 1; ; n++) { const id = n === 1 ? base : `${base}-${n}`; if (!list.some(a => same(a.id, id)) && id !== "google-agy" && !existsSync(folder(provider, id))) return id; }
+	for (let n = 1; ; n++) { const id = n === 1 ? base : `${base}-${n}`; if (!list.some(a => same(a.id, id)) && !RESERVED.includes(id) && !existsSync(folder(provider, id))) return id; }
 }
 /** -> its id, or in plain words why not (then nothing changed). */
 export function addAccount(provider: string, name: string): { id: string } | { error: string } {

@@ -19,7 +19,8 @@ import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { execFile } from "node:child_process";
 import { sleeping } from "../shared/busy.ts";
-import { activeBoard, asleepPeers, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, fixedName, isAsleep, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, wakeIfItFellAsleep, type Note, type Peer } from "./chat.ts";
+import { folderName } from "../shared/folder-names.ts";
+import { activeBoard, asleepPeers, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, isAsleep, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, wakeIfItFellAsleep, type Note, type Peer } from "./chat.ts";
 import { BACKGROUND_CHANGED, backgroundState } from "../shared/background-state.ts";
 
 type Launch = (cwd: string, session?: string) => Promise<void>;
@@ -128,17 +129,17 @@ export default function (pi: ExtensionAPI) {
     { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, keptVia(pi)); }
     talkStatus();
     // brook 12-06: the board name is the Pi session name, one source of truth. A session without one gets its folder
-    // name (kaji, mango-2), written back as its session name; learn always has its fixed name.
+    // name (kaji, mango-2) or the one in folderExceptions, written back as its session name.
     const sid = ctx.sessionManager?.getSessionId?.();
-    const base = nameBase(ctx.cwd, sid);
+    const base = nameBase(ctx.cwd);
     if (OFF.has(slug(base)) || process.env.PHI_CHAT_OFF) return;  // brook's personal session stays out of project chat
     const own = pi.getSessionName()?.replace(/^π\s*-\s*/, "");
     parentName = process.env.PI_SUBAGENT_PARENT_SESSION ? nameOfSession(process.env.PI_SUBAGENT_PARENT_SESSION) : undefined;
     // A subagent whose name is not set yet (pi-subagents sets it before its first turn) waits as "<parent>/<role>".
-    const wanted = fixedName(sid) ?? (own ? want(own) : parentName ? `${parentName}/${slug(process.env.PHI_AGENT || "worker")}` : undefined);
+    const wanted = own ? want(own) : parentName ? `${parentName}/${slug(process.env.PHI_AGENT || "worker")}` : undefined;
     const name = wanted && nameFree(wanted, sid) ? wanted : claimName(wanted ?? base, process.pid, undefined, sid);
     if (pi.getSessionName() !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
-    const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
+    const fam = new RegExp(`^${slug(folderName(ctx.cwd)).replace(/[.]/g, "\\.")}(-\\d+)?$`);
     me = { name, cwd: ctx.cwd, pid: process.pid, session: sid, at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
     room = join_(me, receive);
     title(ctx); passTitleOut();
@@ -169,9 +170,7 @@ export default function (pi: ExtensionAPI) {
     return `Renamed "${old}" to "${free}"${why ? ` ("${wanted.trim().slice(0, 60)}" ${why}; names are short task names like kaji-quota)` : ""}. Messages to "${old}" still reach you.`;
   };
   pi.on("session_info_changed" as any, (e: { name?: string }, ctx: ExtensionContext) => {
-    const fixed = fixedName(me?.session);
-    if (e?.name && me && fixed && e.name !== fixed) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(fixed);
-    else if (e?.name && me && want(e.name) !== me.name) {
+    if (e?.name && me && want(e.name) !== me.name) {
       const r = rename(e.name);
       if (!r.startsWith("Renamed") && ctx.hasUI && !r.startsWith("Already")) ctx.ui.notify(r, "warning");
     }

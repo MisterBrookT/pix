@@ -39,7 +39,7 @@ const FULL = {
 		health: { evening: { from: "20:00", until: "06:00" }, days: ["Sat"] },
 		dev: { repos: [{ name: "a", slug: "o/a" }], issueRepo: "o/issues" },
 		jobs: { warnGB: 1, killGB: 2, maxProcs: 10, heavySlots: 3, everySeconds: 5 },
-		session: { folderExceptions: [{ cwd: "~/x", lead: "tools" }] },
+		session: { folderExceptions: [{ cwd: "~/x", lead: "tools" }, { cwd: "~/y", name: "site" }] },
 		subagents: { thinking: "high", closeAfterSeconds: 5 },
 		update: { reload: "now", follow: true, pin: true },
 	},

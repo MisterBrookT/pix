@@ -1,5 +1,5 @@
 // @area chat @speed pr
-// @passes-on-base timing fix (wait for the event, not a fixed window); the behavior is unchanged
+// @passes-on-base session names (12-30): the fixed name "learn" left the code, so its case is gone; tests/session/folder-names.test.mjs carries the new rule
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync } from "node:fs";
@@ -81,10 +81,9 @@ test("title: the terminal tab shows the board name, '<name>' with no prefix, and
   assert.deepEqual(titles, ["mango"]);
 });
 
-test("names: folder name only; an old task-title name is replaced; the learn session is \"learn\"", () => {
+test("names: folder name only; an old task-title name is replaced", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-names2-"));
-  assert.equal(chat.nameBase("/Users/x/workspace/tools/kaji", "loop-a48c0460"), "kaji");
-  assert.equal(chat.nameBase("/Users/x", "pix-learn"), "learn");
+  assert.equal(chat.nameBase("/Users/x/workspace/tools/kaji"), "kaji");
   const old = chat.join_(peer("polish-kaji-multi-account-u", { session: "L1", pid: 0, cwd: "/k/kaji" }), () => {}, root); old.close();
   assert.equal(chat.claimName("kaji", 5151, root, "L1"), "kaji", "title-slug name is dropped for the folder name");
   const live = chat.join_(peer("kaji", { session: "L1" }), () => {}, root);

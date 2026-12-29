@@ -33,7 +33,7 @@ interface Config {
 		health: HealthKnobs;
 		dev: { repos: DevRepo[]; issueRepo?: string };
 		jobs: JobKnobs;
-		session: { folderExceptions: { cwd: string; lead: string }[] };
+		session: { folderExceptions: { cwd?: string; name?: string; lead?: string }[] };
 		subagents: SubagentKnobs;
 		update: UpdateKnobs;
 	};

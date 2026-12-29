@@ -6,8 +6,7 @@
 // way; `drop` stops tracking. While any is open the status row says "Waiting on <names>" (SESSION_STATUS) and the clock
 // paints its check time, so the Mac and phone strip show them with no job or subagent running. Chat stays pure messaging.
 import { homedir } from "node:os";
-import { readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -15,6 +14,7 @@ import { Type } from "typebox";
 import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
 import { readKnobs } from "../shared/config.ts";
+import { exceptionOf, full, inside, leadByFolder, real, type FolderException } from "../shared/folder-names.ts";
 import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
 import { hubRequest } from "../shared/hub-request.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
@@ -71,25 +71,20 @@ const JOIN_GRACE_MS = 3 * 60_000;
 const M = 60_000;
 
 /**
- * The folder rule (brook 12-17): a sub-session's folder sits inside its lead's folder (the same folder counts). A desk has
- * no lead. Exceptions, by folder and lead name, come from config `knobs.session.folderExceptions`.
+ * The folder rule (brook 12-17): a session starts others inside its own folder only (the same folder counts). A desk may
+ * start anywhere. Exceptions, by folder and lead name, come from config `knobs.session.folderExceptions`.
  */
-export type FolderException = { cwd: string; lead: string };
-const full = (p: string, home: string) => resolve(p.replace(/^~(?=\/|$)/, home));
-const inside = (dir: string, lead: string) => { const r = relative(lead, dir); return r === "" || (!r.startsWith("..") && !r.startsWith("/")); };
-/** `path` with links resolved, also when its last folders are not there yet. Pi reports its own cwd this way; a typed one is not. */
-const real = (path: string): string => { try { return realpathSync(path); } catch { const up = dirname(path); return up === path ? path : join(real(up), basename(path)); } };
 /** Why `cwd` may not sit under `lead`, or undefined when it may. */
 export function folderProblem(cwd: string, lead: { name: string; cwd?: string } | undefined, name: string, home = homedir(), exceptions: readonly FolderException[] = []): string | undefined {
 	if (!lead?.cwd) return undefined;
 	const dir = full(cwd, home), top = full(lead.cwd, home);
 	if (inside(dir, top) || inside(real(dir), real(top))) return undefined;
-	if (exceptions.some(x => full(x.cwd, home) === dir && x.lead === lead.name)) return undefined;
+	if (exceptionOf(cwd, exceptions, home).lead === lead.name) return undefined;
 	return `${cwd} is outside ${lead.name}'s folder ${lead.cwd}: a session sits inside its lead's folder. Use ${top}/${name} (or another folder inside ${top}).`;
 }
 
-/** The parent of a new session: none for a desk, the desk for a meta, else the starter. */
-const parentOf = (role: Role, starter: string | undefined, desk: string | undefined) => (role === "desk" ? "" : role === "meta" ? desk : starter) ?? "";
+/** The parent of a new session: none for a desk, the desk for a meta, else the lead by folder. */
+const parentOf = (role: Role, lead: string | undefined, desk: string | undefined) => (role === "desk" ? "" : role === "meta" ? desk : lead) ?? "";
 
 /** The status row's wait words (brook 12-19). shared/strip-line.ts splits the row on commas, so names never take one. */
 export function waitText(names: string[]): string | undefined {
@@ -177,7 +172,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		else if (/^\s*progress:\s*\S/i.test(text)) checks.progress();
 	});
 
-	/** The lead a new session goes under: none for a desk, the desk for a meta, else this session. */
+	/** Whose folder a new session must be in: nobody's for a desk, the desk's for a meta, else this session's. */
 	const leadOf = (role: Role, deskId: string | undefined) => {
 		if (role === "desk") return undefined;
 		const rows = board(), by = (id: string | undefined) => rows.find(p => p.session && p.session === id);
@@ -235,28 +230,34 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		track({ kind: "assigned", name, task: summary(task), at: now() });
 		return text(`Assigned to ${name} (sent as a chat message${how}). It is open on the check clock until it sends you "done: ..." or leaves the board.`, { name });
 	};
-	const start = async (params: P) => {
-		const name = params.name?.trim(), cwd = params.cwd?.trim(), role: Role = (params.role as Role | undefined) ?? "plain";
-		if (!name || !cwd || !params.brief?.trim()) throw new Error("start needs name, cwd and brief.");
+	/** What a start is asked for, checked: no name takes the folder's, and a name in use is refused. */
+	const wanted = (params: P) => {
+		const { brief } = params, cwd = params.cwd?.trim(), name = params.name?.trim() || (cwd && chat ? chat.slug(chat.nameBase(cwd)) : undefined), role: Role = (params.role as Role | undefined) ?? "plain";
+		if (!name || !cwd || !brief?.trim()) throw new Error("start needs cwd and brief, and a name when chat is not loaded.");
 		if (!/^[a-z0-9._-]+$/.test(name)) throw new Error("name: lowercase letters, digits, . _ - only.");
 		if (board().some(p => p.name === name) || asleep(name)) throw new Error(`A live session is already named ${name}; assign it work with session assign.`);
+		return { cwd, name, role, brief };
+	};
+	const start = async (params: P) => {
+		const { cwd, name, role, brief } = wanted(params);
 		const begin = host().start;
 		if (!begin) throw new Error(`${need("start")}. Start the session yourself in a terminal: PHI_AGENT=${role} pi --name ${name}.`);
 		const id = randomUUID(), deskId = desk(), tmuxName = name.replaceAll(".", "_"); // tmux allows no "." in a name
+		const lead = leadByFolder(cwd, [...board(), ...(chat?.asleepPeers() ?? [])], me)?.session ?? me;
 		const bad = folderProblem(cwd, leadOf(role, deskId), name, homedir(), readKnobs().session.folderExceptions);
 		if (bad) throw new Error(bad);
 		const repoKey = await keyForCwd(cwd);
 		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid }, host().tmux);
 		if (holder) throw new Error(`repo ${repoKey} is held by ${holder.name} (${holder.sessionId}); give it the task or a worker`);
-		await begin({ path: full(cwd, homedir()), id, name, tmuxName, prompt: params.brief, parent: parentOf(role, me, deskId), role });
-		track({ kind: "started", name, role, cwd, id, task: summary(params.brief), at: now() });
+		await begin({ path: full(cwd, homedir()), id, name, tmuxName, prompt: brief, parent: parentOf(role, lead, deskId), role });
+		track({ kind: "started", name, role, cwd, id, task: summary(brief), at: now() });
 		return text(`Started ${name} (${role}) in tmux: tmux ${(host().tmux ?? []).join(" ")} attach -t =${tmuxName}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
 	};
 	pi.registerTool({
 		name: "session",
 		label: "Session",
 		description: "Tracked work on long-lived Pi sessions, on the shared check clock (30 and 60 min; `check` sets the next). " +
-			"start: a new session in tmux (name = its board name, cwd, role plain | meta | desk, brief = its first prompt); its parent is this session, a desk has none, a meta goes under the desk; a live name, a cwd outside its lead's folder, or a folder that is full (Phi's sessions.perFolder; the refusal names its session, so assign it the work) is refused. " +
+			"start: a new session in tmux (name = its board name, default its folder's, cwd, role plain | meta | desk, brief = its first prompt); its parent is the session in the nearest folder above, a desk has none, a meta goes under the desk; a live name, a cwd outside this session's folder, or a folder that is full (Phi's sessions.perFolder; the refusal names its session, so assign it the work) is refused. " +
 			"restart: resume by exact board name in place. Refuses self, active turns, jobs or workers (force overrides activity only). " +
 			"assign: hand a task to a session already on the board (name, task); the task goes as a chat message. " +
 			"Each is open until it sends you a chat message starting with \"done:\" or leaves the board; drop (name) stops tracking without a done. list: what is tracked. " +
@@ -264,7 +265,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		promptSnippet: "Start a session or assign it work; tracked on the check clock until it says done:",
 		parameters: Type.Object({
 			action: StringEnum(["start", "assign", "list", "drop", "end", "restart"] as const),
-			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the new board name. assign, drop, restart: a session's board name." })),
+			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the new board name (default: its folder's name). assign, drop, restart: a session's board name." })),
 			force: Type.Optional(Type.Boolean({ description: "restart: interrupt a turn and risk losing running workers." })),
 			cwd: Type.Optional(Type.String({ description: "start: its working directory." })),
 			role: Type.Optional(StringEnum(["plain", "meta", "desk"] as const)),

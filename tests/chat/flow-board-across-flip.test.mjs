@@ -1,4 +1,5 @@
 // @area chat @speed pr
+// @passes-on-base session names (12-30): only the setup changed: the copied release has all plugins, as chat now reads the config
 // 2026-12-25 (MisterBrookT/my-agent-config#136, "prove it across a release flip"). Rule: a live session is on the chat board in
 // every poll while its Pi restarts onto a new release; a session that quit leaves the board and stays off it.
 // Two real Pis in a scratch tmux load the chat plugin from a scratch `live` link. The link moves to a second release; one Pi
@@ -54,7 +55,7 @@ function scratch(t) {
 	});
 	for (const name of ["old", "new"]) {
 		const release = at("releases", name);
-		for (const p of ["chat", "shared"]) cpSync(join(repo, "plugins", p), join(release, "plugins", p), { recursive: true });
+		cpSync(join(repo, "plugins"), join(release, "plugins"), { recursive: true }); // all, as in a real release: chat reads the config, which has a part in most plugins
 		symlinkSync(join(repo, "node_modules"), join(release, "node_modules"));
 		writeFileSync(join(release, "probe.mjs"), PROBE);
 		writeFileSync(join(release, "package.json"), JSON.stringify({ name: "flip", type: "module", pi: { extensions: ["./plugins/chat/index.ts", "./probe.mjs"] } }));

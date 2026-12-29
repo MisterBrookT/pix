@@ -7,9 +7,10 @@
 // override or wrap `bash`)"; setting the next check moves to the check clock itself.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
 process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-agent-"));
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
@@ -18,6 +19,22 @@ import { tmuxServer } from "../../plugins/shared/tmux-server.ts";
 import registerJob from "../../plugins/job/index.ts";
 import registerSession from "../../plugins/session/index.ts";
 import { backgroundState } from "../../plugins/shared/background-state.ts";
+
+// Phi's hub, as far as a start needs it (phi plugins/remote/hub/launch-route.ts): what it was asked, and the next answers.
+const asked = [], answers = [];
+const hub = createServer((req, res) => {
+	let raw = ""; req.on("data", d => { raw += d; });
+	req.on("end", () => {
+		asked.push({ key: req.headers.authorization, ...JSON.parse(raw) });
+		const a = answers.shift() ?? [202, { started: true }];
+		if (a === "lost") return req.socket.destroy();
+		res.writeHead(a[0], { "content-type": "application/json" }).end(JSON.stringify(a[1]));
+	});
+});
+await new Promise(ok => hub.listen(0, "127.0.0.1", ok)); hub.unref();
+process.env.PHI_REMOTE_PORT = String(hub.address().port);
+process.env.PHI_REMOTE_TOKEN_PATH = join(await mkdtemp(join(tmpdir(), "phi-session-hub-")), "token");
+await writeFile(process.env.PHI_REMOTE_TOKEN_PATH, "key-1\n");
 
 const text = (r) => r.content.map((p) => p.text ?? "").join("\n");
 function fakeTimers() {
@@ -31,7 +48,8 @@ function fakeTimers() {
 }
 
 async function harness({ desk, live = [] } = {}) {
-	const tools = new Map(), handlers = new Map(), messages = [], entries = [], spawns = [];
+	const tools = new Map(), handlers = new Map(), messages = [], entries = [];
+	asked.length = 0; answers.length = 0;
 	const timers = fakeTimers(); let now = 0;
 	const sm = SessionManager.inMemory();
 	const pi = {
@@ -44,14 +62,13 @@ async function harness({ desk, live = [] } = {}) {
 	const board = [...live], reads = { board: 0 };
 	registerServices(pi, [process.cwd()]);
 	registerJob(pi, timers, () => now);
-	registerSession(pi, { run: async args => { spawns.push({ args }); }, board: () => { reads.board++; return board; }, desk: () => desk, now: () => now });
+	registerSession(pi, { board: () => { reads.board++; return board; }, desk: () => desk, now: () => now });
 	const ctx = { cwd: "/tmp", mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };
 	for (const h of handlers.get("session_start")) await h({}, ctx);
 	const call = (name, args) => { const t = tools.get(name); return t.execute("t", validateToolArguments(t, { type: "toolCall", id: "t", name, arguments: args }), undefined, undefined, ctx); };
 	const emit = (ev, e) => Promise.all((handlers.get(ev) ?? []).map((h) => h(e, ctx)));
-	return { pi, reads, tools, call, emit, spawns, board, timers, messages, entries, sm, me: sm.getSessionId(), setNow: (t) => { now = t; } };
+	return { pi, reads, tools, call, emit, asked, board, timers, messages, entries, sm, me: sm.getSessionId(), setNow: (t) => { now = t; } };
 }
-const env = (args) => Object.fromEntries(args.flatMap((a, i) => args[i - 1] === "-e" ? [a.split(/=(.*)/s).slice(0, 2)] : []));
 
 test("Pi's bash stays Pi's own: job and session register no bash tool; job is start/output/stop", async () => {
 	const h = await harness();
@@ -61,20 +78,14 @@ test("Pi's bash stays Pi's own: job and session register no bash tool; job is st
 });
 
 for (const [role, parent] of [["plain", "starter"], ["meta", "desk-id"], ["desk", ""]]) {
-	test(`session start (${role}): tmux, --name, the brief, PHI_AGENT and the right parent`, async () => {
+	test(`session start (${role}): Phi's hub gets the name, the brief, the role and the right parent`, async () => {
 		const h = await harness({ desk: "desk-id" });
 		const r = await h.call("session", { action: "start", name: "news-infra", cwd: "/tmp", role, brief: "do the thing" });
 		assert.match(text(r), /Started news-infra/);
 		assert.ok(text(r).includes(`tmux ${tmuxServer().join(" ")} attach -t =news-infra`), "the attach hint names the hub's socket");
-		const [{ args }] = h.spawns;
-		// brook 12-18: one tmux server for every pi Phi starts, owned by the hub (phi#87: socket phi-hub), so quitting a terminal app kills none of them.
-		assert.deepEqual(args.slice(0, 8), [...tmuxServer(), "-f", "/dev/null", "new-session", "-d", "-s", "news-infra"]);
-		assert.equal(args.at(-1).includes("--name 'news-infra'"), true);
-		assert.match(args.at(-1), /'do the thing'$/);
-		assert.equal(args[args.indexOf("-c") + 1], "/tmp");
-		const e = env(args);
-		assert.equal(e.PHI_AGENT, role === "plain" ? undefined : role);
-		assert.equal(e.PI_SESSION_ID, parent === "starter" ? h.me : parent);
+		const [{ id, ...sent }] = h.asked;
+		assert.match(id, /^[0-9a-f-]{36}$/); assert.equal(r.details.id, id);
+		assert.deepEqual(sent, { path: "/tmp", key: "Bearer key-1", name: "news-infra", tmuxName: "news-infra", prompt: "do the thing", parent: parent === "starter" ? h.me : parent, role });
 		h.board.push({ name: "news-infra" });
 		assert.match(text(await h.call("session", { action: "list" })), /news-infra \(.*\): live/);
 	});
@@ -83,7 +94,7 @@ for (const [role, parent] of [["plain", "starter"], ["meta", "desk-id"], ["desk"
 test("a live name is refused", async () => {
 	const h = await harness({ live: [{ name: "taken" }] });
 	await assert.rejects(h.call("session", { action: "start", name: "taken", cwd: "/tmp", brief: "x" }), /already named taken/);
-	assert.equal(h.spawns.length, 0);
+	assert.equal(h.asked.length, 0);
 });
 
 test("a started session joins the check clock and leaves it on its done: message; check sets the next check", async () => {
@@ -175,8 +186,37 @@ test("session start refuses a cwd outside the starter's folder (a meta's lead is
 	const h = await harness({ desk: "desk-id", live: [{ name: "desk", session: "desk-id", cwd: "/srv/desk" }] });
 	await assert.rejects(h.call("session", { action: "start", name: "far", cwd: "/elsewhere", brief: "x" }), /outside .*folder/);
 	await assert.rejects(h.call("session", { action: "start", name: "m", cwd: "/tmp/m", role: "meta", brief: "x" }), /outside desk's folder \/srv\/desk/);
-	assert.equal(h.spawns.length, 0);
+	assert.equal(h.asked.length, 0);
 	await h.call("session", { action: "start", name: "m2", cwd: "/srv/desk/m2", role: "meta", brief: "x" });
 	await h.call("session", { action: "start", name: "d", cwd: "/anywhere", role: "desk", brief: "x" });
-	assert.equal(h.spawns.length, 2);
+	assert.equal(h.asked.length, 2);
+});
+
+// brook 2026-12-30: one session per folder, one check in phi for every way to start a session.
+const start = (h, more = {}) => h.call("session", { action: "start", name: "w", cwd: "/tmp", brief: "x", ...more });
+
+test("session start: the hub's refusal is told as it is, and nothing is tracked", async () => {
+	const h = await harness(), error = "web already has a session: site. Open it, or give it the work.";
+	answers.push([409, { error, session: { id: "s1", name: "site" } }]);
+	await assert.rejects(start(h), { message: error });
+	assert.match(text(await h.call("session", { action: "list" })), /No sessions tracked/);
+	answers.push([500, {}]);
+	await assert.rejects(start(h), /refused the start \(500\)/);
+	assert.equal(h.asked.length, 2, "an answer is an answer: not asked again");
+});
+
+test("session start: a lost answer is asked again with the same id; a silent hub starts nothing else", async () => {
+	const h = await harness();
+	answers.push("lost");
+	await start(h);
+	assert.equal(h.asked.length, 2); assert.equal(h.asked[0].id, h.asked[1].id);
+	answers.push("lost", "lost");
+	await assert.rejects(start(h, { name: "w2" }), /did not answer .*may have started/);
+	assert.doesNotMatch(text(await h.call("session", { action: "list" })), /w2/);
+});
+
+test("session start: ~ is the home folder, and a dot in the name is not in the tmux name", async () => {
+	const h = await harness(); h.board.push({ name: "desk", session: "desk-id", cwd: "/" });
+	assert.match(text(await start(h, { name: "a.b", cwd: "~/x", role: "desk" })), /=a_b\. It is open/);
+	assert.deepEqual([h.asked[0].path, h.asked[0].name, h.asked[0].tmuxName], [join(homedir(), "x"), "a.b", "a_b"]);
 });

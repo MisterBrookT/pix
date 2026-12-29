@@ -11,7 +11,7 @@ import { quietly } from "./stale.ts";
 import { PHI_TMUX, tmuxServer } from "./tmux-server.ts";
 
 /** Runs one tmux command; rejects when it fails. */
-export type RunTmux = (args: string[]) => Promise<void>;
+type RunTmux = (args: string[]) => Promise<void>;
 /** `session`: a saved session (file or id) to resume; `sessionId`: the id of a new one. `env` goes in with -e: tmux's own is stale. */
 interface PiArgs { session?: string; sessionId?: string; name?: string; prompt?: string }
 interface Launch extends PiArgs { socket?: string; tmuxName?: string; env?: Record<string, string>; size?: [columns: number, rows: number]; run?: RunTmux }

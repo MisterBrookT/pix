@@ -1,5 +1,5 @@
 // @area relay/pins @speed commit
-// @passes-on-base 2026-12-27: registers phi's settings route where phi has it (phi #406); the rule is older
+// @passes-on-base 2026-12-29: registers the settings (phi #406) and gateway (phi #473) routes where phi has them; the released phi has no gateway yet, and the rule is older
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -30,6 +30,10 @@ if (existsSync(phiAccounts)) registerHubPlugin("phi-accounts", () => ({}), (awai
 // Settings > Density (phi #406): the same, a phi without that file has no such route.
 const phiSettings = new URL("../../../../plugins/remote/hub/settings-routes.ts", import.meta.url);
 if (existsSync(phiSettings)) registerHubPlugin("settings", () => ({}), (await import(phiSettings.href)).settingsRelayAllowed);
+
+// Settings > the Mac's model gateway (phi 2026-12-28): the same.
+const phiGateway = new URL("../../../../plugins/remote/hub/gateway.ts", import.meta.url);
+if (existsSync(phiGateway)) registerHubPlugin("gateway", () => ({}), (await import(phiGateway.href)).gatewayRelayAllowed);
 
 /** Split `src` at top-level commas/`?`/`:` (outside strings and brackets). */
 function topLevel(src, seps) {

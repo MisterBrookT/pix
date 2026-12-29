@@ -1,5 +1,5 @@
 // @area tools @speed pr
-// @passes-on-base 2026-12-27: density is phi's own key (phi #406); what our reader owns is unchanged
+// @passes-on-base 2026-12-30: phi's new keys (phi #475: sleep) no longer need a line here; what our reader owns is unchanged
 // brook 2026-12-25 ("do all, autonomous and ambitious": pi-x works without phi): "Give the pi-x repo its own reader for
 // ~/.phi/config.json, so its plugins stop importing phi's core/config.ts, core/config-nodes.ts and core/installed-config.ts."
 // One file, two programs: each checks only its own keys, keeps the other's on a write, and starts whatever else is in it.
@@ -24,11 +24,12 @@ const file = h => join(h, "config.json");
 const put = (h, raw) => writeFileSync(file(h), typeof raw === "string" ? raw : JSON.stringify(raw));
 const get = (o, path) => path.split(".").reduce((v, k) => v?.[k], o);
 const nest = (path, v) => path.split(".").reduceRight((inner, k) => ({ [k]: inner }), v);
-/** The keys pi-x owns, out of phi's whole config. */
-const PHI_KNOBS = ["ui", "page", "reload"], PHI_KEYS = ["remote", "release", "inspector", "sidebar", "density"];
-const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
-const owned = c => ({ ...without(c, PHI_KEYS), knobs: without(c.knobs, PHI_KNOBS) });
-const ownedLeaves = leaves().filter(l => !PHI_KEYS.includes(l.path.split(".")[0]) && !PHI_KNOBS.some(k => l.path.startsWith(`knobs.${k}.`)));
+/** The keys pi-x owns, from its plugins' config parts: phi can add a key of its own without a change here. */
+const ownNames = kind => Object.keys(Object.assign({}, ...configParts.map(p => p[kind])));
+const KEYS = ["knobs", "models", ...ownNames("fields")], KNOBS = ownNames("knobs");
+const only = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
+const owned = c => ({ ...only(c, KEYS), knobs: only(c.knobs, KNOBS) });
+const ownedLeaves = leaves().filter(l => { const [top, knob] = l.path.split("."); return top === "knobs" ? KNOBS.includes(knob) : KEYS.includes(top); });
 const refusal = (parse, raw) => { try { parse(raw); } catch (e) { return e.message; } return undefined; };
 
 // Every key pi-x owns, each with a value that is not its default.
@@ -71,6 +72,8 @@ test("no file gives the defaults, the same as phi's", () => {
 });
 
 test("phi's reader and ours give equal values for every key pi-x owns", () => {
+	// Written out by hand in FULL, so a key that a plugin loses by mistake is not taken for one of phi's.
+	assert.deepEqual([KEYS.toSorted(), KNOBS.toSorted()], [Object.keys(FULL).sort(), Object.keys(FULL.knobs).sort()]);
 	for (const { path } of ownedLeaves) {
 		assert.notEqual(get(FULL, path), undefined, `the sample sets ${path}`);
 		assert.notDeepEqual(get(FULL, path), get(configDefaults(), path), `${path} is not its default`);

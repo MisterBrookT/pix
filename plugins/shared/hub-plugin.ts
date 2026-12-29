@@ -34,6 +34,8 @@ interface HubPluginInstance {
 	/** `snapshot` is the session as the Mac sent it (read-only), so a plugin can fill a missing screen part. */
 	session?(session: string, snapshot?: { screen?: unknown }): Record<string, unknown> | undefined;
 	sessionJoined?(session: string): void;
+	/** A sleeping session was closed or deleted. It has no process that could say so itself. */
+	sessionClosed?(session: string): void;
 	close?(): void;
 }
 export type HubPlugin = (ctx: HubContext) => HubPluginInstance;

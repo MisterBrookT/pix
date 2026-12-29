@@ -10,6 +10,7 @@ import { join } from "node:path";
 import registerChat from "../../plugins/chat/index.ts";
 import * as chat from "../../plugins/chat/chat.ts";
 import { deliverAlert, startAsleep } from "../../plugins/chat/alert.ts";
+import { hub } from "../../plugins/chat/hub.ts";
 import registerSession from "../../plugins/session/index.ts";
 
 const text = r => r.content[0].text;
@@ -103,4 +104,17 @@ test("session: a tracked session that sleeps stays open, assign wakes it, end cl
 	await assert.rejects(me.run("session", { action: "start", name: "kaji", cwd: "/w/desk/x", brief: "b" }), /already named kaji/);
 	assert.match(text(await me.run("session", { action: "end", name: "kaji" })), /Ended kaji/);
 	assert.deepEqual(s.closed, ["close"]); assert.equal(chat.nameFree("kaji", "someone-else"), true);
+});
+
+test("closed on the page while it sleeps: its name is free and a message no longer starts it; one that runs is left alone", async t => {
+	const s = await setup(t), page = hub({});
+	s.asleep("worker"); s.asleep("other");
+	page.sessionClosed("id-worker"); page.sessionClosed("nobody");
+	assert.deepEqual([chat.isAsleep("worker", s.root), chat.isAsleep("other", s.root)], [false, true]);
+	assert.equal(chat.claimName("worker", process.pid, s.root, "id-new"), "worker");
+	const live = chat.join_({ name: "live", cwd: "/w/live", pid: process.pid, session: "id-live", at: 0, status: "idle", doing: "" }, () => {}, s.root);
+	page.sessionClosed("id-live");
+	assert.equal(chat.isLive("live", s.root), true);
+	live.close();
+	assert.deepEqual(s.asked, []);
 });

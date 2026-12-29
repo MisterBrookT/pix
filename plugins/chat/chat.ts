@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { userAgent } from "../shared/phi-home.ts";
+import { exceptionOf, folderName } from "../shared/folder-names.ts";
 
 export const chatRoot = () => process.env.PHI_CHAT_DIR ?? join(userAgent(), "chat");
 
@@ -128,13 +129,12 @@ const isChild = (p: Peer) => !!p.parent || p.name.includes("/") || /^(worker|rev
 const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
 /**
  * The default board (brook 11-17: "Only active needed ... another command like --all"): top-level sessions only.
- * Named ones (a chosen name, learn) show when busy or active in the last day; folder-named ones (mango-2) only
+ * Named ones (a chosen name, or one from folderExceptions) show when busy or active in the last day; folder-named ones (mango-2) only
  * when their entry changed in the last hour. Subagent children are not rows: `workers` counts them under the parent.
  */
 export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
   const live = [...board(root), ...asleepPeers(root)].sort((a, b) => a.name.localeCompare(b.name)), tops = live.filter((p) => !isChild(p));
-  const named = (p: Peer) => p.chosen || !!fixedName(p.session);
-  return tops.filter((p) => named(p) ? p.status === "busy" || now - p.at < ACTIVE_NAMED_MS : now - p.at < ACTIVE_UNNAMED_MS)
+  return tops.filter((p) => p.chosen ? p.status === "busy" || now - p.at < ACTIVE_NAMED_MS : now - p.at < ACTIVE_UNNAMED_MS)
     .map((p) => { const n = live.filter((c) => isChild(c) && c.parent && c.parent === p.session).length; return n ? { ...p, workers: n } : p; });
 }
 
@@ -164,11 +164,8 @@ export function groupedBoard(rows: Peer[], groups: { id: string; members: string
   return rest.length ? [...out, { members: rest, depth: 0 }] : out;
 }
 
-/** The fixed name of brook's learn session, "learn" (11-15; no 4u session since 12-14). Any prefix: running ones kept the
- *  old project prefix in their ids after the rename (12-06: the board showed "me", "me-3"). */
-export const fixedName = (sessionId?: string) => /^[a-z]+-learn$/.test(sessionId ?? "") ? "learn" : undefined;
-/** The board name base of a session without a name: its folder name, or its fixed name. */
-export const nameBase = (cwd: string, sessionId?: string) => fixedName(sessionId) ?? (cwd.split("/").filter(Boolean).pop() || "pi");
+/** The board name base of a session without a name: what folderExceptions says, else its folder's name. */
+export const nameBase = (cwd: string) => exceptionOf(cwd).name ?? folderName(cwd);
 
 /** May a starting Pi take this entry's name? A sleeping session keeps its own. */
 const takeable = (p: Peer & { live: boolean }, pid: number, session?: string) =>

@@ -1,4 +1,5 @@
 // @area chat @speed commit
+// @passes-on-base session names (12-30): only the setup changed: learn is a chosen name now; tests/session/folder-names.test.mjs carries the new rule
 // brook 11-17 ~14:20: "our chatboard, what is it right now? current active only have phi and 4u and kestrel, right?
 // I see much about mango, so maybe something error here. Only active needed. If need check old one, maybe another
 // command like --all."
@@ -18,7 +19,7 @@ const put = (root, p) => { mkdirSync(join(root, p.name), { recursive: true }); w
 
 test("default board: active named sessions, workers as a count under the parent; all=true lists everything", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-active-"));
-  put(root, { name: "learn", session: "pix-learn", status: "busy", at: now - 2 * H });               // fixed name (12-14: learn; 4u is gone)
+  put(root, { name: "learn", session: "pix-learn", chosen: true, status: "busy", at: now - 2 * H });  // its name comes from folderExceptions
   put(root, { name: "phi", session: "s-phi", chosen: true, at: now - 5 * 60_000 });
   put(root, { name: "news-infra", session: "s-ni", chosen: true, status: "busy", at: now - 3 * H });
   put(root, { name: "kaji", session: "s-k", chosen: true, at: now - 30 * 24 * H });           // named, idle for weeks

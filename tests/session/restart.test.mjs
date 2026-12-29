@@ -89,18 +89,21 @@ test("restart resumes by saved file path when header cwd is a symlink", { skip: 
 	await assert.rejects(restart(name, caller, false, { ...opts, timeoutMs: 500 }), /not confirmed/);
 	assert.equal(pane(), original);
 	frozen = undefined;
-	const dead = "asleep", deadDir = join(process.env.PHI_CHAT_DIR, dead);
+	for (const [dead, status] of [["stopped", "gone"], ["asleep", "asleep"]]) {
+	const deadDir = join(process.env.PHI_CHAT_DIR, dead);
 	mkdirSync(deadDir);
 	const deadFile = join(deadDir, "me.json");
 	const deadSessionPath = join(sessions, `date_id-${dead}.jsonl`);
 	writeFileSync(deadSessionPath, JSON.stringify({ type: "session", id: `id-${dead}`, cwd: symlinkCwd }));
-	writeFileSync(deadFile, JSON.stringify({ name: dead, cwd: symlinkCwd, session: `id-${dead}`, pid: 0, status: "gone" }));
+	writeFileSync(deadFile, JSON.stringify({ name: dead, cwd: symlinkCwd, session: `id-${dead}`, pid: 0, status }));
 	const resumed = async path => {
 		const m = JSON.parse(readFileSync(deadFile, "utf8"));
 		const item = { ...row, name: dead, id: m.session, cwd: symlinkCwd, pid: m.pid };
-		return { status: 200, body: path === "/api/groups" ? { sessions: m.pid ? [item] : [] } : { meta: item } };
+		if (path !== "/api/groups") return m.pid ? { status: 200, body: { meta: item } } : { status: 404, body: { error: "this session is asleep" } };
+		return { status: 200, body: { sessions: m.pid ? [item] : status === "asleep" ? [{ ...item, asleep: true }] : [] } };
 	};
-	assert.match(await restart(dead, caller, false, { ...opts, hub: resumed, saved: async () => ({ ...identity, file: deadSessionPath, cwd: symlinkCwd }) }), /Resumed asleep/);
+	assert.match(await restart(dead, caller, false, { ...opts, hub: resumed, saved: async () => ({ ...identity, file: deadSessionPath, cwd: symlinkCwd }) }), new RegExp(`Resumed ${dead}`));
+	}
 });
 
 test("restart launches a replacement when the old pane disappears after exit", { skip: !available }, async () => {

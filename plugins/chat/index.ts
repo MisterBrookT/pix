@@ -18,7 +18,8 @@ import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { execFile } from "node:child_process";
-import { activeBoard, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, fixedName, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { sleeping } from "../shared/busy.ts";
+import { activeBoard, asleepPeers, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, fixedName, isAsleep, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, wakeIfItFellAsleep, type Note, type Peer } from "./chat.ts";
 import { BACKGROUND_CHANGED, backgroundState } from "../shared/background-state.ts";
 
 type Launch = (cwd: string, session?: string) => Promise<void>;
@@ -189,7 +190,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", (event: { reason?: string }) => {
     clearInterval(timer); timer = undefined;
     // Reloads and release flips keep the session alive. The autoreloader sets PHI_RESTARTING before execve.
-    if (event.reason === "reload" || process.env.PHI_RESTARTING === "1") room?.pause?.(); else room?.close();
+    if (event.reason === "reload" || process.env.PHI_RESTARTING === "1") room?.pause?.(); else room?.close(sleeping() ? "asleep" : "gone");
     room = undefined;
   });
 
@@ -214,7 +215,7 @@ export default function (pi: ExtensionAPI) {
     try { return await host().groups?.() ?? []; } catch { return []; }
   };
   const showGrouped = (ps: Peer[], groups: { id: string; members: string[] }[]) => {
-    const parts = groupedBoard(ps, groups, board());
+    const parts = groupedBoard(ps, groups, [...board(), ...asleepPeers()]);
     if (parts.length === 1 && !parts[0].lead) return show(ps);
     return parts.map((g) => (g.lead
       ? [`${g.lead.name} leads:`, show([g.lead]), ...(g.members.length ? [show(g.members).replace(/^/gm, "    ")] : [])].join("\n")
@@ -226,7 +227,7 @@ export default function (pi: ExtensionAPI) {
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. One conversation per pair of sessions. " +
       "send: a message to=session; it reaches them (wakes them if idle). " +
-      "Message shape: `<kind>: <one line>` (kind = done | ask | blocked | fyi | decision), then at most 5 short lines; anything longer goes in a file and you send the path. An ask names one question and your recommended answer. A correction starts `fix to <time>:`. A session that is not running is an error: resend with queue:true to leave it in its inbox, or wake:true to start it. A reply is just a message. " +
+      "Message shape: `<kind>: <one line>` (kind = done | ask | blocked | fyi | decision), then at most 5 short lines; anything longer goes in a file and you send the path. An ask names one question and your recommended answer. A correction starts `fix to <time>:`. A sleeping session is woken by it. A session that is not running is an error: resend with queue:true to leave it in its inbox, or wake:true to start it. A reply is just a message. " +
       "board: the active sessions and what each is doing (subagent workers as a count under their parent; all=true lists every live session, idle and workers too); doing=… publishes your own line, name=… renames this session (a short task name, at most 24 chars).",
     parameters: Type.Object({
       action: StringEnum(["send", "board", "set"]),
@@ -249,7 +250,7 @@ export default function (pi: ExtensionAPI) {
       return new Text(`${theme.fg("accent", `to ${n.to}`)}\n${n.text}`, 0, 0);
     },
     async execute(_id, p, _signal, _update, _ctx: ExtensionContext) {
-      let woke: Promise<boolean> | undefined;
+      let woke: Promise<boolean> | undefined, slept = false;
       const groups = p.action === "board" || p.action === "set" ? await hubGroups() : [];
       const text = await (async (): Promise<string> => {
         if (!me || !room) return "chat is not ready";
@@ -262,27 +263,31 @@ export default function (pi: ExtensionAPI) {
             out.push(r);
           }
           if (p.doing !== undefined) room!.update({ doing: p.doing });
-          return [...out, `You are "${me!.name}".`, (() => { const rows = p.all ? board() : activeBoard(); return showGrouped(me && !rows.some(r => r.name === me!.name) && !p.all ? [...rows, { ...me, workers: undefined }] : rows, groups); })(), ...(p.all ? [] : ["(active only; all=true for every live session)"])].join("\n");
+          return [...out, `You are "${me!.name}".`, (() => { const rows = p.all ? [...board(), ...asleepPeers()] : activeBoard(); return showGrouped(me && !rows.some(r => r.name === me!.name) && !p.all ? [...rows, { ...me, workers: undefined }] : rows, groups); })(), ...(p.all ? [] : ["(active only; all=true for every live session)"])].join("\n");
         }
         if (!p.to || !p.message) return "send needs to and message";
         const to = find(p.to, undefined, me.name);
         if (typeof to !== "string") return to.error;
         const live = isLive(to), peer = peerByName(to);
+        // A sleeping session is woken by any message, unless it is only queued.
+        const asleep = !live && isAsleep(to), wake = p.wake || (asleep && !p.queue && !!host().wake);
         if (!live && p.wake && !host().wake) throw new Error(`${NO_WAKE}. Nothing was sent; resend with queue:true to leave it in ${to}'s inbox.`);
-        const livePid = peer?.session ? await host().livePiPid?.(peer.session) : undefined;
+        const livePid = peer?.session && !asleep ? await host().livePiPid?.(peer.session) : undefined;
         if (!live && livePid && p.wake) throw new Error(`"${to}" is not on the board, but session ${peer?.session} already has a live Pi (pid ${livePid}); refusing a duplicate.`);
         // brook 12-11: a send to a session that is not running fails loudly; queue or wake are explicit choices.
-        if (!live && !p.queue && !p.wake) throw new Error(`"${to}" is not running; nobody will read this until it is restarted. Resend with queue:true to leave it in its inbox, or wake:true to start it.`);
+        if (!live && !p.queue && !wake) throw new Error(`"${to}" is not running; nobody will read this until it is restarted. Resend with queue:true to leave it in its inbox, or wake:true to start it.`);
         const n = send(me.name, to, p.message);
         sent = { ...n, to };
-        if (!live && !p.wake) return `Queued in ${to}'s inbox. "${to}" is not running; it reads this only when restarted.`;
-        if (!live) woke = host().wake!(to, chatRoot(), Date.now(), wakeDeps.launch);
+        if (!live && !wake) return `Queued in ${to}'s inbox. "${to}" is ${asleep ? "asleep; it reads this when it wakes" : "not running; it reads this only when restarted"}.`;
+        const start = () => host().wake?.(to, chatRoot(), Date.now(), wakeDeps.launch);
+        if (live) wakeIfItFellAsleep(to, chatRoot(), start).unref(); else woke = start();
+        if (asleep) { slept = true; return `Sent to ${to}. It was asleep; waking it now, it reads this when it comes up.`; }
         return `Sent to ${to}.` + (!live ? ` "${to}" was not running; starting it now, it reads this when it comes up.` : "");
       })();
       const details = p.action === "send" && sent ? { sent } : {};
       sent = undefined;
       const started = woke ? await woke.catch(() => false) : undefined;
-      const out = started === false ? `${text} (It was started in the last 10 min or has no folder, so it was not started again.)` : text;
+      const out = started === false ? slept ? `Left in ${p.to}'s inbox. It is asleep and could not be woken now; it reads this when it wakes.` : `${text} (It was started in the last 10 min or has no folder, so it was not started again.)` : text;
       return { content: [{ type: "text", text: out }], details };
     },
   });

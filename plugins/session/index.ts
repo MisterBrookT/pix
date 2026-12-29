@@ -36,6 +36,8 @@ export interface SessionHost {
 	restart(name: string | undefined, caller: string | undefined, force?: boolean): Promise<string>;
 	/** The desk session id, if any (the agents plugin's desk). */
 	desk(): string | undefined;
+	/** Start a sleeping session, so that it reads its inbox. */
+	wake(name: string): Promise<boolean>;
 }
 const need = (what: string) => needsHost(`session ${what}`, "Phi's tmux server, hub and desk").replace(/\.$/, "");
 
@@ -54,6 +56,8 @@ export interface SessionDeps {
 	desk?: () => string | undefined;
 	/** Chat's send (the chat plugin's chat.ts send): the same inbox delivery as `chat send`. */
 	send?: Send;
+	/** The sleeping session of a name (chat.ts asleepPeer): not on the board, but not over. */
+	asleep?: (name: string) => BoardRow | undefined;
 	now?: () => number;
 }
 
@@ -103,8 +107,9 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	const host = () => bridge.get();
 	repoHold(pi, () => host().tmux);
 	const now = deps.now ?? Date.now;
-	let chat: { board: () => BoardRow[]; send: Send } | undefined;
+	let chat: typeof import("../chat/chat.ts") | undefined;
 	const board = () => deps.board?.() ?? chat?.board() ?? [];
+	const asleep = (name: string): BoardRow | undefined => deps.asleep ? deps.asleep(name) : chat?.asleepPeer(name);
 	const desk = () => deps.desk ? deps.desk() : host().desk?.();
 	const tracked = new Map<string, Tracked>();
 	let me: string | undefined, myCwd: string | undefined, ui: StatusUi | undefined;
@@ -117,7 +122,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const live = new Set(board().map(p => p.name));
 		for (const s of tracked.values()) {
 			if (s.done || s.gone) continue;
-			if (live.has(s.name)) s.seen = true;
+			if (live.has(s.name) || asleep(s.name)) s.seen = true;
 			else if (s.kind === "assigned" || s.seen || now() - s.at > JOIN_GRACE_MS) s.gone = true;
 		}
 	};
@@ -187,12 +192,12 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	type P = { name?: string; cwd?: string; role?: unknown; brief?: string };
 	const list = () => {
 		sync();
-		const rows = [...tracked.values()].map(s => `${s.name} (${s.kind === "assigned" ? `assigned ${clock(s.at)}: ${s.task}` : `${s.role}, ${s.cwd}`}): ${s.done ? "done" : s.gone ? "stopped" : "live"}`);
+		const rows = [...tracked.values()].map(s => `${s.name} (${s.kind === "assigned" ? `assigned ${clock(s.at)}: ${s.task}` : `${s.role}, ${s.cwd}`}): ${s.done ? "done" : s.gone ? "stopped" : asleep(s.name) ? "asleep" : "live"}`);
 		return text(rows.join("\n") || "No sessions tracked from here.");
 	};
 	// eslint-disable-next-line complexity -- the end flow validates, closes, then confirms three independent states.
 	const end = async (raw?: string) => {
-		const name = raw?.trim(), target = name ? board().find(p => p.name === name) : undefined;
+		const name = raw?.trim(), target = name ? board().find(p => p.name === name) ?? asleep(name) : undefined;
 		if (!target?.session) throw new Error(`${name ?? "(no name)"} is not a live session on the board.`);
 		if (target.session === me) throw new Error("Cannot end your own session; ask another session.");
 		const hub = host().hub;
@@ -204,7 +209,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const before = target.session;
 		const res = await hubRequest(`/api/sessions/${encodeURIComponent(before)}/action`, { token, body: { action: "close" }, timeoutMs: 5000 });
 		if (!res.ok) throw new Error(`session end failed for ${name}: hub returned ${res.status}`);
-		for (let i = 0; i < 20; i++) { if (!(await livePiPid(before, host().tmux))) { if (!board().some(p => p.session === before)) { close(name!, "done"); return text(`Ended ${name}; the saved session remains available for resume.`); } } await new Promise(r => setTimeout(r, 250)); }
+		for (let i = 0; i < 20; i++) { if (!(await livePiPid(before, host().tmux))) { if (!board().some(p => p.session === before)) { chat?.endSleep(name!); close(name!, "done"); return text(`Ended ${name}; the saved session remains available for resume.`); } } await new Promise(r => setTimeout(r, 250)); }
 		throw new Error(`session end not confirmed for ${name}: the Pi or board row remains.`);
 	};
 	const drop = (raw?: string) => {
@@ -213,23 +218,31 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		close(s.name, "dropped");
 		return text(`Dropped ${s.name}: no longer on the check clock.`);
 	};
-	const assign = (raw?: string, rawTask?: string) => {
+	/** Sends the task, and wakes the session when it sleeps; -> what to say about that. */
+	const hand = async (send: Send, from: string, name: string, task: string, live: boolean): Promise<string> => {
+		const wake = async () => await host().wake?.(name).catch(() => false);
+		send(from, name, task);
+		if (live) { chat?.wakeIfItFellAsleep(name, chat.chatRoot(), wake).unref(); return ""; }
+		return await wake() ? "; it was asleep and is waking up" : "; it is asleep and could not be woken now, so it reads this when it wakes";
+	};
+	const assign = async (raw?: string, rawTask?: string) => {
 		const name = raw?.trim(), task = rawTask?.trim();
 		if (!name || !task) throw new Error("assign needs name and task.");
-		if (!board().some(p => p.name === name)) throw new Error(`${name} is not running; use chat send with wake:true or start it.`);
+		const live = board().some(p => p.name === name);
+		if (!live && !(host().wake && asleep(name))) throw new Error(`${name} is not running; use chat send with wake:true or start it.`);
 		const from = myName();
 		if (!from) throw new Error("This session is not on the chat board, so no done: could reach it.");
 		const send = deps.send ?? chat?.send;
 		if (!send) throw new Error("chat is not loaded; assign needs it to send the task.");
-		send(from, name, task);
+		const how = await hand(send, from, name, task, live);
 		track({ kind: "assigned", name, task: summary(task), at: now() });
-		return text(`Assigned to ${name} (sent as a chat message). It is open on the check clock until it sends you "done: ..." or leaves the board.`, { name });
+		return text(`Assigned to ${name} (sent as a chat message${how}). It is open on the check clock until it sends you "done: ..." or leaves the board.`, { name });
 	};
 	const start = async (params: P) => {
 		const name = params.name?.trim(), cwd = params.cwd?.trim(), role: Role = (params.role as Role | undefined) ?? "plain";
 		if (!name || !cwd || !params.brief?.trim()) throw new Error("start needs name, cwd and brief.");
 		if (!/^[a-z0-9._-]+$/.test(name)) throw new Error("name: lowercase letters, digits, . _ - only.");
-		if (board().some(p => p.name === name)) throw new Error(`A live session is already named ${name}; assign it work with session assign.`);
+		if (board().some(p => p.name === name) || asleep(name)) throw new Error(`A live session is already named ${name}; assign it work with session assign.`);
 		const launch = host().launchPi;
 		if (!launch) throw new Error(`${need("start")}. Start the session yourself in a terminal: PHI_AGENT=${role} pi --name ${name}.`);
 		const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);

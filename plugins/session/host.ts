@@ -4,6 +4,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { hubTokenPath } from "../shared/hub-address.ts";
 import { launchPi } from "../shared/launch.ts";
 import { tmuxServer } from "../shared/tmux-server.ts";
+import { startAsleep } from "../chat/alert.ts";
+import { chatRoot } from "../chat/chat.ts";
 import { deskNow } from "../agents/desk.ts";
 import { restart } from "./restart.ts";
 import type { SessionHost } from "./index.ts";
@@ -14,4 +16,5 @@ export const host = (_pi: Pick<ExtensionAPI, "events">): SessionHost => ({
 	hub: { tokenPath: hubTokenPath },
 	restart: (name, caller, force) => restart(name, caller, force),
 	desk: deskNow,
+	wake: name => startAsleep(name, chatRoot(), Date.now()),
 });

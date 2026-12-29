@@ -201,14 +201,14 @@ async function closeIssue(issue: number, body: string, repo = issueRepo()): Prom
 
 type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
-/** The live session that opened the culprit's PR (builds.ts recordPrOwner), or undefined. */
+/** The live or sleeping session that opened the culprit's PR (builds.ts recordPrOwner), or undefined. */
 async function prSession(repo: string, pr?: number): Promise<string | undefined> {
 	if (!pr) return undefined;
 	const slug = (await import("./dev-store.ts")).devRepos().find(r => repoNames(REPOS[repo]?.name ?? repo).includes(r.name))?.slug;
 	const session = slug && kvGet<string | undefined>(`pr-owner:${slug.toLowerCase()}#${pr}`, undefined);
 	if (!session) return undefined;
-	const { isLive, nameOfSession } = await import("../chat/chat.ts"), name = nameOfSession(session);
-	return name && isLive(name) ? name : undefined;
+	const { isAsleep, isLive, nameOfSession } = await import("../chat/chat.ts"), name = nameOfSession(session);
+	return name && (isLive(name) || isAsleep(name)) ? name : undefined;
 }
 const culpritText = (c?: Culprit) => c?.sha ? `${c.pr ? `#${c.pr}` : c.sha.slice(0, 7)}${c.title ? ` (${c.title})` : ""}` : `unknown${c?.unknown ? ` (${c.unknown})` : ""}`;
 /** The one task message: what broke, the evidence and the limits (tools 12-25). */

@@ -1,4 +1,5 @@
 import { hostPart, hostServices, quietly, withSpecialistExposure } from "../shared/host-services.ts";
+import { onBusy } from "../shared/busy.ts";
 import { readKnobs } from "../shared/config.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { isAuto } from "../shared/auto-model.ts";
@@ -178,6 +179,7 @@ export function registerSubagentLines(pi: ExtensionAPI) {
   pi.on("session_start", (_e, c) => { ctx = c; forgetWidget(c); draw(); });
   // The parent session ending closes its open runs (a /reload keeps them).
   pi.on("session_shutdown", (e: any) => { if (e?.reason !== "reload") { const key = sessionKey(ctx); if (key) clearOpen(key); } if (ctx) forgetWidget(ctx); tickUnsubscribe("subagent-lines"); ticking = 0; ctx = undefined; });
+  onBusy(pi, "subagents", () => ({ busy: !ctx ? "it is starting" : sessionJobs(sessionKey(ctx)).length ? "a subagent runs" : undefined }));
   pi.events.on("subagent:jobs-changed", draw);
   pi.events.on(SUBAGENT_CHECKS_CHANGED, draw);
 }

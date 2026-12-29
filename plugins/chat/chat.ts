@@ -93,6 +93,30 @@ function entries(root: string): Array<Peer & { live: boolean }> {
 export const board = (root = chatRoot()): Peer[] =>
   entries(root).filter((p) => p.live).map(({ live: _, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name));
 
+/** Sleeping sessions: the process has ended, a message or a click starts it again. Name and inbox stay theirs. */
+export const asleepPeers = (root = chatRoot()): Peer[] =>
+  entries(root).filter((p) => p.status === "asleep").map(({ live: _, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name));
+/** The sleeping session of this name, from its own file only. */
+export function asleepPeer(name: string, root = chatRoot()): Peer | undefined {
+  const p = readJson<Peer>(join(dirOf(root, name), "me.json"));
+  return p?.name === name && !p.movedTo && p.status === "asleep" ? p : undefined;
+}
+export const isAsleep = (name: string, root = chatRoot()): boolean => !!asleepPeer(name, root);
+/** A sleeping session was closed: from now on it is an ordinary ended one, and its name is free. */
+export function endSleep(name: string, root = chatRoot()): void {
+  const f = join(dirOf(root, name), "me.json"), p = readJson<Peer>(f);
+  if (p?.status === "asleep") writeAtomic(f, { ...p, status: "gone" });
+}
+const FELL_ASLEEP_MS = 5000;
+/** A message can land just as its receiver goes to sleep, unread: look once more, and `wake` it then. */
+export function wakeIfItFellAsleep(to: string, root: string, wake: () => unknown, ms = FELL_ASLEEP_MS) {
+  return setTimeout(quietly(() => {
+    let mail = false;
+    try { mail = readdirSync(join(dirOf(root, to), "inbox")).length > 0; } catch { /* no inbox: nothing waits */ }
+    if (mail && isAsleep(to, root)) void Promise.resolve(wake()).catch(() => {});
+  }), ms);
+}
+
 /** The status the board shows for one live name, from its own file only; undefined when it is not on the board. */
 export function boardStatus(name: string, root = chatRoot()): string | undefined {
   const p = readJson<Peer>(join(dirOf(root, name), "me.json"));
@@ -108,7 +132,7 @@ const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
  * when their entry changed in the last hour. Subagent children are not rows: `workers` counts them under the parent.
  */
 export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
-  const live = board(root), tops = live.filter((p) => !isChild(p));
+  const live = [...board(root), ...asleepPeers(root)].sort((a, b) => a.name.localeCompare(b.name)), tops = live.filter((p) => !isChild(p));
   const named = (p: Peer) => p.chosen || !!fixedName(p.session);
   return tops.filter((p) => named(p) ? p.status === "busy" || now - p.at < ACTIVE_NAMED_MS : now - p.at < ACTIVE_UNNAMED_MS)
     .map((p) => { const n = live.filter((c) => isChild(c) && c.parent && c.parent === p.session).length; return n ? { ...p, workers: n } : p; });
@@ -146,6 +170,10 @@ export const fixedName = (sessionId?: string) => /^[a-z]+-learn$/.test(sessionId
 /** The board name base of a session without a name: its folder name, or its fixed name. */
 export const nameBase = (cwd: string, sessionId?: string) => fixedName(sessionId) ?? (cwd.split("/").filter(Boolean).pop() || "pi");
 
+/** May a starting Pi take this entry's name? A sleeping session keeps its own. */
+const takeable = (p: Peer & { live: boolean }, pid: number, session?: string) =>
+  (!p.live && p.status !== "asleep") || p.pid === pid || (!!session && !p.live && p.session === session);
+
 /** Pick a free name for a new session: base, base-2, ... (a dead holder's name can be taken over, with its mail). */
 export function claimName(base: string, pid: number, root = chatRoot(), session?: string): string {
   const b = base.includes("/") ? base : slug(base);  // a subagent's "<parent>/<task>" is already a board name
@@ -160,7 +188,7 @@ export function claimName(base: string, pid: number, root = chatRoot(), session?
   for (let i = 1; ; i++) {
     const n = i === 1 && !numbered ? b : `${b}-${i}`;
     const p = taken.get(n);
-    if (!p || !p.live || p.pid === pid) return n;
+    if (!p || takeable(p, pid, session)) return n;
   }
 }
 
@@ -214,12 +242,12 @@ export function forward(name: string, root = chatRoot()): string {
   return name;
 }
 
-/** Can this session take the name? Free, dead, an alias of itself, or already its own. */
+/** Can this session take the name? Free, dead, an alias of itself, or already its own. A sleeping session keeps its name, and so its mail. */
 export function nameFree(name: string, session: string | undefined, root = chatRoot()): boolean {
   const p = readJson<Peer>(join(dirOf(root, name), "me.json"));
   if (!p) return true;
   if (p.movedTo) return true;
-  return p.session === session || !alive(p.pid);
+  return p.session === session || (p.status !== "asleep" && !alive(p.pid));
 }
 
 let sent = 0;
@@ -285,6 +313,6 @@ export function join_(me: Peer, onNote: (n: Note, mail: Note[]) => void, root = 
     // A reload keeps this process alive; stop old listeners without marking the session gone.
     pause() { w?.close(); stopInterval(pollName); },
     // Leave the board but keep the inbox: mail sent while we are gone waits for the name.
-    close() { this.pause(); writeAtomic(join(dir, "me.json"), { ...me, pid: 0, status: "gone", at: Date.now() }); },
+    close(status: "gone" | "asleep" = "gone") { this.pause(); writeAtomic(join(dir, "me.json"), { ...me, pid: 0, status, at: Date.now() }); },
   };
 }

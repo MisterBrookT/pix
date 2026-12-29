@@ -1,5 +1,5 @@
 // @area job/subagents @speed pr
-// @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
+// @passes-on-base setup for phi #483 (12-30): a session hands Pi's message box over; it must pass with phi before and after that
 // brook 11-09 "transparency": everything Phi injects into a session's context is also visible to brook in the transcript,
 // on Mac, iPad and iPhone. One code path (plugins/core/inject.ts) sends it, and that path always renders: Pi's "[kind]"
 // box with the summary, expanding to the full text (Mac: ctrl+o; phone: the same text as a message block, tap).
@@ -9,7 +9,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { hostEvents } from "../helpers/host-events.mjs";
-import { initTheme } from "@earendil-works/pi-coding-agent";
+import { CustomMessageComponent, initTheme } from "@earendil-works/pi-coding-agent";
+import * as shownRenderers from "../../plugins/core/shown-renderers.ts";
 import { injector, injectionMessage, renderInjection } from "../../plugins/core/inject.ts";
 import { createStateReminder } from "../../plugins/todo/state-reminder.ts";
 import registerBackground from "../../plugins/job/index.ts";
@@ -17,6 +18,8 @@ import { createJiti } from "jiti";
 const { visibleSubagentSend } = await createJiti(import.meta.url).import("../../plugins/subagents/index.ts");
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
+// phi's server no longer loads Pi: a session hands its message box over (phi #483). `?.`: phi before that has no such call.
+shownRenderers.recordMessageBox?.(CustomMessageComponent);
 
 const theme = { fg: (_c, s) => s, bg: (_c, s) => s, bold: s => s };
 const fakePi = () => {

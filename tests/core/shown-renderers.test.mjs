@@ -1,17 +1,21 @@
 // @area ui-phone @speed commit
+// @passes-on-base setup for phi #483 (12-30): a session hands Pi's message box over; it must pass with phi before and after that
 // brook 2026-12-03: "tool calls on the phone/iPad page use ad-hoc renderings (e.g. a green block 'chat send 4u' plus raw
 // result text). Make them follow Pi's official tool block, with no per-tool ad-hoc views ... Tools that define
 // renderCall/renderResult: reuse their rendered text, don't hand-code per tool." And for subagent messages: "collapsed =
 // the agent, its task summary and status/result headline; expanded = full task and full result. Same for completion notices."
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initTheme } from "@earendil-works/pi-coding-agent";
+import { CustomMessageComponent, initTheme } from "@earendil-works/pi-coding-agent";
+import * as shownRenderers from "../../plugins/core/shown-renderers.ts";
 import { createAllToolRenderers } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/renderers/index.js";
 import { renderSubagentMessage } from "../../node_modules/pi-subagents/src/tui/subagent-messages.js";
 import { recordToolRenderers, registerMessageRenderer, shownTool } from "../../plugins/core/shown-renderers.ts";
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";
 
 initTheme();
+// phi's server no longer loads Pi: a session hands its message box over (phi #483). `?.`: phi before that has no such call.
+shownRenderers.recordMessageBox?.(CustomMessageComponent);
 const out = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n");
 
 test("a tool's block text is Pi's own renderCall/renderResult, collapsed and expanded", () => {

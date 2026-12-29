@@ -1,5 +1,5 @@
 // @area ui-phone @speed pr
-// @passes-on-base test repair (12-09): the code changed on purpose or the test's setup was stale (CHANGELOG 2026-12-09)
+// @passes-on-base setup for phi #483 (12-30): a session hands Pi's message box over; it must pass with phi before and after that
 // brook 2026-12-04: "a subagent notice shows as a small disclosure line '▸ subagent: Workflow child completed: t…', not the
 // shared tool/message block. Two 'workflow re-attached' notices render as blocks holding only that title." Direction: "the
 // phone must not depend on each plugin remembering to register. The phone shows a custom message the same way the Mac does,
@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
-import { initTheme } from "@earendil-works/pi-coding-agent";
+import { CustomMessageComponent, initTheme } from "@earendil-works/pi-coding-agent";
+import * as shownRenderers from "../../../plugins/core/shown-renderers.ts";
 import { createJiti } from "jiti";
 import { SUBAGENT_MESSAGE_TYPES } from "../../../node_modules/pi-subagents/src/tui/subagent-messages.js";
 import { remoteMessages } from "../../../plugins/remote/session/remote-state.ts";
@@ -17,6 +18,8 @@ import { startRemoteHub } from "../../../plugins/remote/hub/remote-hub.ts";
 import { injectionMessage, injector } from "../../../plugins/core/inject.ts";
 
 initTheme();
+// phi's server no longer loads Pi: a session hands its message box over (phi #483). `?.`: phi before that has no such call.
+shownRenderers.recordMessageBox?.(CustomMessageComponent);
 const jiti = createJiti(import.meta.url);
 const child = { role: "custom", customType: "subagent-incremental-child-notify", display: true, timestamp: 1,
 	content: "Workflow child completed: **task-2**\nWorkflow run: 4589f5f3\nChild run: ab97befa\nStatus: workflow still running",

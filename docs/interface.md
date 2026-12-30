@@ -52,6 +52,7 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 |---|---|---|
 | `plugins/account/api.ts` | `accountList()` | the accounts, in order (`AccountEntry` in `plugins/account/store.ts`) |
 | | `updateAccountList(fn)` | `fn(accounts)` returns the new list, or `undefined` for no change; answers the list as saved. One write lock, every other setting stays; `fn` is synchronous and only computes |
+| | `sessionTurns(session)` | that session's model turns, oldest first, as event log lines (`plugins/shared/event-log.ts`); `[]` when there are none. No `home` argument: `$STATE_EVENTS` names another folder |
 | `plugins/session/api.ts` | `sessionParents()` | `{ parents: Record<id, id>, times: Record<id, ms> }`. A parent `""` = set to none |
 | | `updateSessionParents(fn)` | `fn({ parents, times })` returns the new pair, or `undefined` for no change. One write transaction, so nobody's change is lost; `fn` is synchronous and only computes |
 | `plugins/fast-mode/api.ts` | `fastFallbacks()` | `string[]`: the models (`provider/id`) that refused fast mode |

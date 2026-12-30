@@ -42,7 +42,7 @@
     },
     "commands": ["accounts", "model-roles"],
     "api": {
-      "account": ["accountList", "updateAccountList"],
+      "account": ["accountList", "sessionTurns", "updateAccountList"],
       "fast-mode": ["fastFallbacks", "setFastFallbacks"],
       "history": ["searchText"],
       "session": ["sessionParents", "updateSessionParents"]

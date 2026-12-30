@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -130,4 +130,15 @@ test("usage prints each process once, with its average and highest", async () =>
 	logAdd("proc-usage", row(10, 100)); logAdd("proc-usage", row(30, 300)); closePhiDb();
 	const out = execFileSync(process.execPath, [at("scripts/usage.mjs")], { encoding: "utf8" });
 	assert.equal(out.match(/ 20\.0%\s+30\.0%\s+200MB\s+300MB\s+2\s+kaji pid 7/g)?.length, 2, out);
+});
+
+test("a session's turns: the old folder and pix's own, each once, oldest first; no other event", async () => {
+	const home = mkdtempSync(join(tmpdir(), "interface-turns-")), line = (id, ts, event = "turn") => JSON.stringify({ v: 1, id, ts, kind: "session", subject: "s1", event }) + "\n";
+	const put = (dir, text) => { mkdirSync(join(home, dir, "session"), { recursive: true }); writeFileSync(join(home, dir, "session/s1.jsonl"), text); };
+	put("old", line("a", 1) + line("b", 2) + line("x", 2, "busy")); put(".pix/state/events", line("c", 3) + line("b", 2));
+	const code = `const { sessionTurns } = await import(${JSON.stringify(at("plugins/account/api.ts"))}); console.log(JSON.stringify([sessionTurns("s1").map(e => e.id), sessionTurns("nobody")]));`;
+	const env = { ...process.env, HOME: home, PHI_HOME: join(home, ".phi"), PIX_HOME: join(home, ".pix") }; delete env.STATE_EVENTS;
+	mkdirSync(join(home, ".phi/state"), { recursive: true }); mkdirSync(join(home, ".cache/mlkit"), { recursive: true });
+	for (const old of [".phi/state/events", ".cache/mlkit/events"]) symlinkSync(join(home, "old"), join(home, old));
+	assert.deepEqual(JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", code], { env, encoding: "utf8" })), [["a", "b", "c"], []]);
 });

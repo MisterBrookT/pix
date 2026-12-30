@@ -1,5 +1,5 @@
 // @area tools @speed pr
-// @passes-on-base 2026-12-30: phi's new keys (phi #475: sleep) no longer need a line here; what our reader owns is unchanged
+// @passes-on-base 2026-12-30: phi 0.0.1 has no copy of the evening settings and no default account; what our reader owns is unchanged
 // brook 2026-12-25 ("do all, autonomous and ambitious": pi-x works without phi): "Give the pi-x repo its own reader for
 // ~/.phi/config.json, so its plugins stop importing phi's core/config.ts, core/config-nodes.ts and core/installed-config.ts."
 // One file, two programs: each checks only its own keys, keeps the other's on a write, and starts whatever else is in it.
@@ -66,9 +66,6 @@ test("no file gives the defaults, the same as phi's", () => {
 	assert.deepEqual(readConfig(h), configDefaults());
 	assert.deepEqual(readConfig(h), owned(phi.readConfig(h)));
 	assert.equal(configProblem(h), undefined);
-	const base = JSON.parse(readFileSync(join(plugins, "core/config-defaults.json"), "utf8"));
-	assert.deepEqual(configDefaults().accounts, base.accounts);
-	assert.deepEqual(configDefaults().knobs.health, base.knobs.health);
 });
 
 test("phi's reader and ours give equal values for every key pi-x owns", () => {
@@ -102,8 +99,8 @@ test("a wrong value or an unknown key inside a key pi-x owns is refused with its
 	}
 	assert.equal(refusal(parseConfig, { knobs: { jobs: { killGb: 1 } } }), "config.json knobs.jobs.killGb: unknown key");
 	assert.throws(() => readConfig(home({ accounts: "x" })), /config\.json accounts: must be a list/);
-	// phi alone (no pi-x parts) has its own copy of the accounts and evening rules.
-	const own = bad.filter(r => r.accounts || r.knobs?.health);
+	// phi alone (no pi-x parts) has its own copy of the accounts rules; the evening is ours only (phi 0.0.1).
+	const own = bad.filter(r => r.accounts);
 	const js = `const { parseConfig } = await import(${JSON.stringify(join(plugins, "core/config.ts"))}); console.log(JSON.stringify(${JSON.stringify(own)}.map(r => { try { parseConfig(r); } catch (e) { return e.message; } return null; })));`;
 	const { stdout } = await run(process.execPath, ["--input-type=module", "-e", js], { env: { ...process.env, PHI_PACKAGES: "" } });
 	assert.deepEqual(own.map(r => refusal(parseConfig, r)), JSON.parse(stdout));

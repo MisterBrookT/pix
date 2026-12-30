@@ -32,12 +32,12 @@ const dbs = new Map<string, DatabaseSync>();
 export const dbPath = (dir?: string) => join(paths(dir).dir, "foryou.db");
 
 const WAITS_MS = [20, 80, 200, 300, 400];
-/** While scripts/own-data.mjs swaps the folder, a process that opens the database just then can get an I/O error; the next try works
- * (2026-12-30: 3 of 210,000 opens). Only that error, and only the opening: any other one is thrown at once. */
+/** While scripts/own-data.mjs swaps the folder, a process that opens the database just then can get an I/O error or "unable to open"; the
+ * next try works (2026-12-30: 8 of 402,000 opens). Only those two, and only the opening: any other error is thrown at once. */
 function openAgain(open: () => DatabaseSync): DatabaseSync {
 	for (let i = 0; ; i++) try { return open(); } catch (e) {
-		const io = ((e as { errcode?: number }).errcode ?? 0) % 256 === 10; // SQLITE_IOERR and its kinds, as 1802
-		if (!io || i === WAITS_MS.length) throw e;
+		const kind = ((e as { errcode?: number }).errcode ?? 0) % 256; // 10 SQLITE_IOERR (as 1802), 14 SQLITE_CANTOPEN
+		if ((kind !== 10 && kind !== 14) || i === WAITS_MS.length) throw e;
 		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, WAITS_MS[i]);
 	}
 }

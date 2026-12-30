@@ -59,16 +59,8 @@ export function checkNights(nights: NightSource[]): Omit<Result, "id"> {
 export const checkLate = (repos: { name: string; slug: string }[], late = githubLate): Result[] =>
 	repos.map(r => { const text = late(r.slug); return { id: `nightly-late:${r.name}`, repo: r.name, ...(text ? { fail: `${r.name}: ${text}` } : {}) }; });
 const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undefined>("nightly", undefined));
-/** phi tells its own red or missing night, and all about its releases (2026-12-30); pix still files the issues of phi's night (nights()). */
+/** phi tells its own red or missing night, a pi update that did not go in, and all about its releases (2026-12-30); pix still files the issues of phi's night (nights()). */
 export const toldHere = <R extends { name: string }>(repos: R[]): R[] => repos.filter(r => r.name !== "phi");
-/** The nightly's pi auto-update: a newer pi that did not go in. `why` since phi #317: broken tests, a closed PR or no result in time. */
-export function checkPiBump(n: Nightly | undefined) {
-	if (!n || (n.ok === undefined && !n.at)) return { skip: true };
-	const b = n.bump;
-	if (!b || b.kept) return {};
-	return { fail: b.why ? `pi ${b.to} not merged: ${b.why}; staying on ${b.from}${b.url ? ` (${b.url})` : ""}` : `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)`, ...(n.at ? { run: n.at } : {}) };
-}
-
 /** The 4u interval; the default when config.json does not load (the config check names that). */
 const roundMs = () => { try { return 1000 * readConfig().foryou.intervalSec; } catch { return 1000 * configDefaults().foryou.intervalSec; } };
 // No check for a signed-out account (brook 2026-12-25): he handles accounts himself, and /account shows it.
@@ -82,7 +74,6 @@ export const CHECKS: Check[] = [
 	{ id: "lost-messages", run: () => checkLostMessages() },
 	{ id: "old-versions", run: () => checkOldVersions() },
 	{ id: "nightly", run: () => checkNights(nightSources(toldHere(devRepos()), githubNight, undefined)) },
-	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
 ];

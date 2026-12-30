@@ -5,17 +5,20 @@
 //   node scripts/own-data.mjs history           copy history.db
 //   node scripts/own-data.mjs move <folder>     proactive, boards, avatars, runs or artifacts/images
 //   node scripts/own-data.mjs back <folder>     the way back
+//   node scripts/own-data.mjs switch            pix reads its settings and state in ~/.pix from now on; both places are still written
+//   node scripts/own-data.mjs unswitch          reads ~/.phi again. Do this BEFORE a release from before release C runs again
 // A folder is not copied: about 20 processes have foryou.db open, and a copy would give two lists. Folder and link change places in one
 // step (renamex_np RENAME_SWAP), so at no moment is a path missing where a writer would make a second database. Open files stay open.
 // Stop the 4u daemon before `move proactive`, and start it after: it refuses while one runs.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
-import { configDiffers, readConfig, syncConfig } from "../plugins/shared/config.ts";
-import { hasPhi, ownHome, phiHome } from "../plugins/shared/phi-home.ts";
-import { stateDiffers, syncState } from "../plugins/shared/phidb.ts";
+import { configDiffers, readConfig, setSettingsMoved, syncConfig } from "../plugins/shared/config.ts";
+import { hasPhi, ownHome, phiHome, pixHome, settingsHome } from "../plugins/shared/phi-home.ts";
+import { setStateMoved, stateDiffers, stateMoved, syncState } from "../plugins/shared/phidb.ts";
+import { runFiles } from "../plugins/shared/run-files.ts";
 
 export const FOLDERS = ["proactive", "boards", "avatars", "runs", "artifacts/images"];
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
@@ -111,17 +114,19 @@ export function check() {
 	return { settings: configDiffers(), state: stateDiffers(), folders: Object.fromEntries(FOLDERS.map(n => [n, at(n)])), history: existsSync(join(ownHome(), "history.db")) ? "~/.pix" : "~/.phi" };
 }
 
-/** Who has a foryou.db open under these folders: {pid, inode, path}. */
-function holders(folders) {
+/** Every file this user's processes have open: {pid, inode, path}. */
+function openFiles() {
 	const r = spawnSync("lsof", ["-nP", "-u", String(process.getuid()), "-F", "pin"], { encoding: "utf8", maxBuffer: 1 << 28 }); // it ends with 1 when it could not see some file
-	if (r.error || !r.stdout) throw new Error("lsof does not work, so nobody can say who has foryou.db open: not moved");
+	if (r.error || !r.stdout) throw new Error("lsof does not work, so nobody can say who has a database open: nothing was changed");
 	const out = []; let pid = 0, inode = 0;
 	for (const l of r.stdout.split("\n")) {
 		if (l[0] === "p") pid = Number(l.slice(1)); else if (l[0] === "f") inode = 0; else if (l[0] === "i") inode = Number(l.slice(1));
-		else if (l[0] === "n" && folders.some(f => l.slice(1) === join(f, "foryou.db"))) out.push({ pid, inode, path: l.slice(1) });
+		else if (l[0] === "n" && l.endsWith(".db")) out.push({ pid, inode, path: l.slice(1) });
 	}
 	return out;
 }
+/** Who has a foryou.db open under these folders. */
+const holders = folders => openFiles().filter(h => folders.some(f => h.path === join(f, "foryou.db")));
 /** The 4u daemons that use this data: any one when this is the user's real ~/.phi, else (a copy) one that has the file open. */
 function daemons(open) {
 	const real = resolve(phiHome()) === join(userInfo().homedir, ".phi"), has = new Set(open.map(h => h.pid));
@@ -151,7 +156,46 @@ async function moveChecked(name, act) {
 		return `${said}\nbackup: ${kept}\nrows, same before and after: ${after}\nquick_check: ok\n${new Set(open.map(h => h.pid)).size} processes have it open, all the same file (inode ${inode})`;
 	} finally { d.close(); }
 }
+/** Who still runs a pix from before release C, which knows only phi.db: by the sessions' own records, and by who has phi.db open without pix.db. */
+function olderPix() {
+	const known = root => existsSync(join(root, "plugins/shared/own-keys.ts"));
+	const sessions = runFiles(join(pixHome(), "run")).filter(f => !f.record?.root || !known(f.record.root)).map(f => `${f.record?.name ?? "a session"} (pid ${f.pid})`);
+	const open = openFiles(), at = (home, name) => new Set([join(home, name), join(real(home), name)]), has = paths => new Set(open.filter(h => paths.has(h.path)).map(h => h.pid));
+	const own = has(at(ownHome(), "pix.db"));
+	const live = join(pixHome(), "live"), since = known(live) ? lstatSync(live).mtimeMs : Infinity;
+	return [...sessions, ...[...has(at(phiHome(), "phi.db"))].filter(pid => pid !== process.pid && !own.has(pid) && !phiOnly(pid, since)).map(pid => `pid ${pid} (has phi.db open and not pix.db)`)];
+}
+/** phi's own processes have only phi.db open. Its helper programs in bin/ hold no pix code. Its server does (plugins/<name>/api.ts) and keeps the
+ * copy it loaded first until it restarts, so it counts as new only when it started after ~/.pix/live last changed. */
+function phiOnly(pid, since) {
+	const line = spawnSync("/bin/ps", ["-o", "lstart=,command=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).stdout?.trim() ?? "";
+	const started = Date.parse(`${line.slice(0, 24)} UTC`), command = line.slice(24).trim(), homes = [phiHome(), real(phiHome())];
+	if (homes.some(h => command.startsWith(`${h}/bin/`))) return true;
+	return homes.some(h => command.includes(` ${h}/releases/`) || command.includes(` ${h}/live/`)) && started > since;
+}
+/** phi changes the account list through pix only when these are listed; else it writes ~/.phi/config.json, which pix would no longer read. */
+const accountsListed = () => { const l = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).pixInterface?.api?.account ?? []; return ["accountList", "updateAccountList"].every(n => l.includes(n)); };
+const settingsAreMoved = () => settingsHome() === ownHome();
+export function readNew({ listed = accountsListed() } = {}) {
+	if (!hasPhi()) return "there is no ~/.phi: pix reads ~/.pix already, nothing to do";
+	if (stateMoved() && settingsAreMoved()) return "pix reads ~/.pix already, nothing to do";
+	if (!listed) throw new Error("package.json does not list accountList and updateAccountList: phi would change accounts in ~/.phi/config.json, which pix would not read. Nothing was changed");
+	const older = olderPix();
+	if (older.length) throw new Error(`these run a pix that writes only to ~/.phi: ${older.join(", ")}. Restart them first; nothing was changed`);
+	readConfig(); syncConfig();
+	setStateMoved(true, () => setSettingsMoved(true));
+	return "pix reads ~/.pix from now on, settings and state; ~/.phi is still written";
+}
+export function readOld() {
+	if (!hasPhi()) throw new Error("there is no ~/.phi to go back to");
+	if (!stateMoved() && !settingsAreMoved()) return "pix reads ~/.phi already, nothing to do";
+	readConfig(); syncConfig();
+	setStateMoved(false, () => setSettingsMoved(false));
+	return "pix reads ~/.phi again, settings and state";
+}
 const COMMANDS = {
+	switch: () => readNew(),
+	unswitch: readOld,
 	check: () => { const r = check(); if (r.settings.length || r.state.length) process.exitCode = 1; return JSON.stringify(r, null, 2); },
 	history: copyHistory,
 	move: name => moveChecked(name, move),

@@ -4,9 +4,9 @@
 import "../helpers/hermetic.mjs";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, lutimesSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { promisify } from "node:util";
@@ -246,6 +246,57 @@ test("events: pix writes in its own folder and reads both; a line in both counts
 	const line = readFileSync(join(h.own, "state/events/loop/x.jsonl"), "utf8"); mkdirSync(at, { recursive: true });
 	writeFileSync(join(at, "x.jsonl"), line + JSON.stringify({ v: 1, ts: 1, id: "old", event: "note" }) + "\n"); writeFileSync(join(at, "y.jsonl"), "");
 	assert.deepEqual(await h.pix(`${code} out([e.read("loop", "x").map(r => r.ts), e.subjects("loop")])`), [[1, 2], ["x", "y"]]);
+});
+
+// PLAN step 12b, lead 2026-12-30: "12b as its own commit, not in release C".
+/** The switch as the script does it; `listed`: package.json names the account functions phi needs. */
+const flip = (h, what = "readNew", listed = true) => h.pix(`const s = await import(${JSON.stringify(SCRIPT)}); let r; try { r = await s.${what}(${listed ? "{ listed: true }" : "{ listed: false }"}); } catch (e) { r = "refused: " + e.message; } out(r);`);
+test("switch: pix reads ~/.pix and still writes both; unswitch goes back with nothing lost", async () => {
+	const h = fresh(), was = oldPix(h); was.set("fast", 1); settings(h, "old", { accounts: [{ id: "a" }], remote: { x: 1 } });
+	assert.match(await flip(h), /reads ~\/\.pix/); assert.match(await flip(h), /nothing to do/);
+	assert.equal(h.json(".pix/config.json").moved, true); assert.equal(h.json(".phi/config.json").moved, undefined);
+	was.set("fast", "stale"); // nobody should, but if it happens it is named and not read
+	assert.deepEqual(await h.pix("out([db.kvGet('fast'), db.stateDiffers(), homes.settingsHome()])"), [1, ["fast"], h.own]);
+	await h.pix("db.kvSet('strip', 5); conf.writeAccounts([{ id: 'a' }, { id: 'b' }]); db.logAdd('health', { n: 1 })");
+	assert.deepEqual(h.json(".phi/config.json").accounts.map(a => a.id), ["a", "b"], "the old file follows");
+	assert.match(await flip(h, "readOld"), /reads ~\/\.phi/); assert.match(await flip(h, "readOld"), /nothing to do/);
+	assert.deepEqual(was.kv(), [{ key: "fast", value: "1" }, { key: "strip", value: "5" }], "what pix read is what the older version finds");
+	assert.deepEqual(await h.pix("out([db.kvGet('fast'), db.kvGet('strip'), conf.readConfig().accounts.length, db.stateDiffers(), conf.configDiffers(), homes.settingsHome()])"), [1, 5, 2, [], [], h.old]);
+	assert.equal(h.json(".pix/config.json").moved, undefined);
+});
+test("switch refuses: phi would write accounts itself, a hand edit differs, or an older pix still runs", async () => {
+	const h = fresh(); oldPix(h).set("fast", 1); settings(h, "old", { accounts: [{ id: "a" }] }); await h.pix("conf.readConfig(); db.open()");
+	assert.match(await flip(h, "readNew", false), /refused: .*accountList/);
+	settings(h, "own", { ...h.json(".pix/config.json"), accounts: [{ id: "mine" }] }); assert.match(await flip(h), /refused: .*accounts/);
+	settings(h, "own", { ...h.json(".pix/config.json"), accounts: [{ id: "a" }] });
+	// A session whose release does not know pix.db, by its own record; then a process that has phi.db open and not pix.db.
+	const code = join(h.old, "older"); mkdirSync(join(h.own, "run"), { recursive: true }); mkdirSync(code);
+	const p = spawn(process.execPath, ["-e", `const { DatabaseSync } = require("node:sqlite"); const d = new DatabaseSync(${JSON.stringify(join(h.old, "phi.db"))}); d.prepare("SELECT 1 FROM kv").all(); console.log("ready"); setTimeout(() => d.close(), 60_000);`], { stdio: ["ignore", "pipe", "inherit"] }), over = new Promise(r => p.once("exit", r));
+	await new Promise(r => p.stdout.once("data", r));
+	assert.match(await flip(h), new RegExp(`refused: .*pid ${p.pid}`));
+	p.kill(); await over;
+	const q = spawn("sleep", ["60"]), gone = new Promise(r => q.once("exit", r)); writeFileSync(join(h.own, "run", `${q.pid}.json`), JSON.stringify({ pid: q.pid, root: code, name: "old-one", loadedAt: Date.now() }));
+	assert.match(await flip(h), /refused: .*old-one/); assert.equal(h.json(".pix/config.json").moved, undefined);
+	q.kill(); await gone; assert.match(await flip(h), /reads ~\/\.pix/);
+});
+test("switch: phi's server may have only phi.db open when it started after ~/.pix/live last changed, not before", async () => {
+	const h = fresh(); oldPix(h).set("fast", 1); settings(h, "old", { accounts: [{ id: "a" }] });
+	const hub = join(h.old, "releases/x/hub-service.mjs"), live = join(h.own, "live"); mkdirSync(dirname(hub), { recursive: true }); mkdirSync(h.own, { recursive: true });
+	writeFileSync(hub, `import { DatabaseSync } from "node:sqlite"; const d = new DatabaseSync(${JSON.stringify(join(h.old, "phi.db"))}); d.prepare("SELECT 1 FROM kv").all(); console.log("ready"); setTimeout(() => d.close(), 60_000);`);
+	symlinkSync(join(dirname(SCRIPT), ".."), live);
+	const p = spawn(process.execPath, [hub], { stdio: ["ignore", "pipe", "ignore"] }), over = new Promise(r => p.once("exit", r)); await new Promise(r => p.stdout.once("data", r));
+	try {
+		const at = s => lutimesSync(live, Date.now() / 1000 + s, Date.now() / 1000 + s);
+		at(60); assert.match(await flip(h), new RegExp(`refused: .*pid ${p.pid}`));
+		at(-60); assert.match(await flip(h), /reads ~\/\.pix/);
+	} finally { p.kill(); await over; }
+});
+test("after the switch, what phi itself writes in phi.db is still seen: when brook last wrote, who opened a PR, the talk list", async () => {
+	const h = fresh(), was = oldPix(h); was.set("brook-last-message", 1); await flip(h);
+	const phi = (k, v) => sql(join(h.old, "phi.db"), "INSERT OR REPLACE INTO kv VALUES(?,?,?)", k, JSON.stringify(v), Date.now() + 1000);
+	phi("brook-last-message", 2); phi("pr-owner:o/r#1", "s"); phi("talk:S1", { on: true });
+	assert.deepEqual(await h.pix("out([db.kvGet('brook-last-message'), db.kvGet('pr-owner:o/r#1'), db.kvGet('talk:S1'), db.stateDiffers()])"), [2, "s", { on: true }, []]);
+	assert.match(await flip(h, "readOld"), /reads/); assert.deepEqual(await h.pix("out([db.kvGet('brook-last-message'), db.kvGet('pr-owner:o/r#1'), db.stateDiffers()])"), [2, "s", []]);
 });
 
 test("every kv key and log kind the code names has an owner", async () => {

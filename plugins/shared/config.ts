@@ -184,6 +184,16 @@ export function configDiffers(): string[] {
 	const x = lines(parseText(read, readText(read))), y = lines(parseText(other, b));
 	return [...new Set([...x.keys(), ...y.keys()])].filter(k => x.get(k) !== y.get(k)).sort();
 }
+/** PLAN step 12b: ~/.pix/config.json gets or loses `"moved": true`. Both files are the same in pix's keys, else it throws. The caller holds the write
+ * lock and has called syncConfig() before it. */
+export function setSettingsMoved(on: boolean): void {
+	const { own, read } = twoFiles(), keys = configDiffers();
+	if (keys.length) throw new Error(`${configEdited()}. Nothing was changed`);
+	const text = readText(own);
+	if (text === undefined && readText(read) === undefined && !on) return;
+	const { moved: _was, ...file } = parseText(own, text);
+	writeConfig(own, on ? { ...file, moved: true } : file);
+}
 /** What /health says about them. */
 export function configEdited(): string | undefined {
 	const keys = configDiffers(), { read, other } = twoFiles();

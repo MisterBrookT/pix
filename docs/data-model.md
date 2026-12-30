@@ -16,6 +16,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 |---|---|---|---|
 | `foryou.db` | sqlite | items, people, messages, rounds, sources, chat rules (tables: `foryou/db.ts`) | `foryou/db.ts`, `people.ts`, `filtered.ts` |
 | `prompt.md` | markdown (hand-edited) | the round prompt, read every round; made if missing | `foryou/round.ts` |
+| `direct-runs/<session>/` | json files | `run.json` while a run brook started himself goes on (pid, time, session name); `<id>.ask.json`: a memory change waiting for his answer. Gone when the run ends | `foryou/direct-run.ts`; read by `scripts/4u.mjs` |
 | `daemon.log`, `memory.log` | text | the daemon's log; what 4u learned about brook | `foryou/daemon.ts`, `proactive-memory.ts` |
 
 ## Accounts & model routing

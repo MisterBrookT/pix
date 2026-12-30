@@ -2,11 +2,9 @@
 // 4u.md is gone; its coordination lines live in prompts/meta.md; the reader daemon has its own round prompt (round.ts, prompt.md).
 // People are rows in foryou.db (people.ts, brook 12-01), not a file. See memoryHome. Lines of work have no card (their AGENTS.md).
 // Who reads what, fresh on every turn:
-//   a session on a line         index "About me" (lineMemory); its rules come from the folder's AGENTS.md, which Pi loads;
-//                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the index plus the people the new messages touch (memoryForPrompt)
-//   any other session           nothing; rules for every session live in AGENTS.md and skills, not here
-// brook 11-11: agents' memory changes (foryou remember, target brook) are asked right away in the session as a Save / Don't save
+//   a session                   nothing; rules for every session live in AGENTS.md and skills, not here
+// brook 11-11: agents' memory changes (foryou remember, target brook; scripts/4u.mjs remember) are asked right away in the session as a Save / Don't save
 // question (memory-ask.ts); people are written directly (people.ts, brook 12-01). Save writes and appends to memory.log. brook's own edits in the view apply at once.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -150,9 +148,4 @@ export function removeMemoryLine(dir: string, card: string, line: string, now = 
 	const ch = applyCardEdits(dir, [{ card, add: [], remove: [line] }], { now });
 	if (ch.length) logCardChanges(join(dir, "memory.log"), ch, now);
 	return ch.some(c => c.removed.length > 0);
-}
-
-/** What a line's owner session reads each turn: about brook. The line's own rules are its folder's AGENTS.md (Pi loads it). */
-export function lineMemory(dir: string, _lineId?: string): string {
-	return cut(readIndex(dir)).trim();
 }

@@ -22,6 +22,13 @@ flowchart LR
 
 These are rules for agents; the code does not enforce all of them.
 
+## The command
+
+`node ~/.pix/live/scripts/4u.mjs --help`: read and change the list, read the messages 4u judged important, propose a memory change.
+
+- `add` and `remember` work only in a run brook started himself: not from a subagent, another program, or a run a chat message, job or timer started. The session notes such a run in `direct-runs/`, and the command must run below that Pi.
+- `remember` writes nothing. The session shows brook the lines with the next tool result (Save / Don't save / his own words) and writes only on Save.
+
 ## When something is wrong
 
 - **It missed something, or the prompt changed:** `node scripts/foryou-replay.mjs <round id>` runs a past round again and writes nothing.

@@ -1,6 +1,6 @@
 # Resolve an old outside notice
 
-Outside senders cannot add or update 4u items. They can resolve an existing notice by its original source and key. Send new alerts to the [owning session](alerts.md).
+Outside senders cannot add or update 4u items. They can resolve an existing notice by its original source and key. Send new alerts to the [owning session](alerts.md). The command's other parts are for sessions ([4u](foryou.md)).
 
 ## CLI
 

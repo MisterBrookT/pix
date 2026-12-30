@@ -54,3 +54,10 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Why:** a full suite loads brook's Mac for up to an hour and needs it awake.
 - **Cost:** no culprit search. A test that skips itself off macOS runs only in an `@mac` file; `tests/scripts/nightly.test.mjs` checks that.
 - **Rollback:** revert the pull request; phi's Mac night still runs this suite until phi moves too.
+
+## 2026-12-30: a command for the 4u list, with the same guard
+
+- **Decision:** sessions read and change 4u with `scripts/4u.mjs`. The rule of 12-16 holds there: `add` and `remember` need a run started by brook's direct prompt, which the session records while it lasts. `remember` only files a request; the session asks brook and writes on Save.
+- **Why:** a tool's description is in every session's context; a command costs nothing until it is used.
+- **Cost:** the guard stops mistakes and other programs, not an agent that forges the record or writes `foryou.db` itself; all run as brook.
+- **Rollback:** revert the pull request; the data is unchanged.

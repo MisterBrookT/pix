@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 2026-12-30: reads the memory with readIndex; lineMemory was used by nothing but this test and is gone
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
@@ -21,10 +22,10 @@ function fixture() {
   return d;
 }
 
-test("no line cards (brook 11-08): lines/<id> is not a card name; a line session reads only about brook (its folder's AGENTS.md carries the line's rules)", () => {
+test("no line cards (brook 11-08): lines/<id> is not a card name; the memory is only about brook (its folder's AGENTS.md carries the line's rules)", () => {
   assert.equal(mem.cardName("lines/kestrel-launch"), undefined);
   assert.equal(mem.cardName("people/Oak"), undefined, "brook 12-01: people are table rows, not cards");
-  const text = mem.lineMemory(fixture(), "kestrel-launch");
+  const text = mem.readIndex(fixture());
   assert.match(text, /brook is a PhD student/);
   assert.doesNotMatch(text, /Oak wants charts named Kestrel|AAAI rebuttal/, "old line cards are not read");
 });

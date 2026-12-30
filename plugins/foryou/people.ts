@@ -144,7 +144,7 @@ function editBackground(bg: string, add: string[], remove: string[]): string {
 	return bg.replace(/\s+/g, " ").trim();
 }
 
-/** foryou remember target=person: written at once (brook 12-01). add = facts appended to the background, remove = text dropped from it. */
+/** foryou remember target=person and `people fact`: written at once (brook 12-01). add = facts appended to the background, remove = text dropped from it. */
 export function rememberPerson(p: { person?: string; aliases?: string[]; add?: string[]; remove?: string[] }, dir?: string): string {
 	const name = clean(p.person, 80);
 	if (!name) return "Nothing saved: target=person needs person=<name>.";

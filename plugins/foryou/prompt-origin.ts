@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { onHook } from "../shared/hooks.ts";
+import { isSubagent } from "./direct-run.ts";
 
 /** Typed by brook (interactive, or the phone composer over rpc) and not one of 4u's own automated prompts.
  *  Same rule as account/usage.ts classify() for a user prompt (tests/foryou/prompt-origin-classify.test.mjs keeps them equal);
@@ -21,8 +22,7 @@ export function promptOrigin(pi: ExtensionAPI) {
 		phone = typeof text === "string" ? { text, until: Date.now() + PHONE_INPUT_MS } : undefined;
 	});
 	pi.on("before_agent_start", e => {
-		const child = !!process.env.PI_SUBAGENT_CHILD || Number(process.env.PI_SUBAGENT_DEPTH) > 0;
-		direct = !child && e.messageType === "user" && pending !== undefined && pending === e.prompt;
+		direct = !isSubagent() && e.messageType === "user" && pending !== undefined && pending === e.prompt;
 		pending = undefined;
 	});
 	pi.on("agent_end", () => { direct = false; pending = undefined; });

@@ -25,7 +25,7 @@ export const FOUNDATIONS = /^(tests\/helpers\/hermetic\.mjs$|scripts\/(test-run|
  *  `git ls-files` must be here: tests/core/flow-docs-paths.test.mjs says so. */
 export const SMOKE = ["tests/core/flow-docs-paths.test.mjs", "tests/foryou/flow-fda-ask.test.mjs", "tests/scripts/outside-callers.test.mjs",
 	"tests/core/timers-named.test.mjs", "tests/core/flow-every-renderer.test.mjs", "tests/agents/flow-check-home.test.mjs", "tests/foryou/flow-one-writer.test.mjs",
-	"tests/scripts/follow.test.mjs", "tests/scripts/nightly.test.mjs", "tests/shared/config.test.mjs", "tests/shared/keyframes.test.mjs", "tests/subagents/flow-no-cap.test.mjs"];
+	"tests/scripts/follow.test.mjs", "tests/scripts/nightly.test.mjs", "tests/shared/config.test.mjs", "tests/shared/home-guard.test.mjs", "tests/shared/keyframes.test.mjs", "tests/subagents/flow-no-cap.test.mjs"];
 
 const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|new URL\(\s*)["'`]([^"'`\n]+)["'`]/g;
 /** The repo files one source file imports (relative and `#name` specifiers, resolved; bare packages left out). */

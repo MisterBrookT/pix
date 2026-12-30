@@ -5,7 +5,7 @@ import { hubPort, hubTokenPath } from "../shared/hub-address.ts";
 import { hubRequest } from "../shared/hub-request.ts";
 import { tmuxServer } from "../shared/tmux-server.ts";
 import { readFileSync } from "node:fs";
-import { startAsleep } from "./alert.ts";
+import { startAsleep } from "./wake.ts";
 import { livePiPid } from "./live-session-id.ts";
 import type { ChatHost } from "./index.ts";
 
@@ -17,8 +17,8 @@ async function groups() {
 	} catch { return []; }
 }
 
-export const host = (_pi: Pick<ExtensionAPI, "events">): ChatHost => ({
-	wake: startAsleep,
+export const host = (pi: Pick<ExtensionAPI, "events">): ChatHost => ({
+	wake: (name, root, now, launch) => startAsleep(name, root, now, { pi, launch }),
 	livePiPid: session => livePiPid(session, tmuxServer()),
 	groups,
 });

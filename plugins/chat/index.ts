@@ -286,8 +286,9 @@ export default function (pi: ExtensionAPI) {
       })();
       const details = p.action === "send" && sent ? { sent } : {};
       sent = undefined;
-      const started = woke ? await woke.catch(() => false) : undefined;
-      const out = started === false ? slept ? `Left in ${p.to}'s inbox. It is asleep and could not be woken now; it reads this when it wakes.` : `${text} (It was started in the last 10 min or has no folder, so it was not started again.)` : text;
+      let why = "";
+      const started = woke ? await woke.catch((e: Error) => { why = `: ${e.message}`; return false; }) : undefined;
+      const out = started === false ? slept ? `Left in ${p.to}'s inbox. It is asleep and could not be woken now${why}; it reads this when it wakes.` : why ? `${text} (It could not be started${why})` : `${text} (It was started in the last 10 min or has no folder, so it was not started again.)` : text;
       return { content: [{ type: "text", text: out }], details };
     },
   });

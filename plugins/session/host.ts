@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { hubTokenPath } from "../shared/hub-address.ts";
 import { hubRequest, type HubAnswer } from "../shared/hub-request.ts";
 import { tmuxServer } from "../shared/tmux-server.ts";
-import { startAsleep } from "../chat/alert.ts";
+import { startAsleep } from "../chat/wake.ts";
 import { chatRoot } from "../chat/chat.ts";
 import { deskNow } from "../agents/desk.ts";
 import { restart } from "./restart.ts";
@@ -21,11 +21,11 @@ export async function startByHub(o: NewSession, timeoutMs = 20_000): Promise<voi
 	if (r.status !== 202) throw new Error((r.body as { error?: string } | undefined)?.error ?? `Phi's server refused the start (${r.status}).`);
 }
 
-export const host = (_pi: Pick<ExtensionAPI, "events">): SessionHost => ({
+export const host = (pi: Pick<ExtensionAPI, "events">): SessionHost => ({
 	start: startByHub,
 	get tmux() { return tmuxServer(); },
 	hub: { tokenPath: hubTokenPath },
 	restart: (name, caller, force) => restart(name, caller, force),
 	desk: deskNow,
-	wake: name => startAsleep(name, chatRoot(), Date.now()),
+	wake: name => startAsleep(name, chatRoot(), Date.now(), { pi }),
 });

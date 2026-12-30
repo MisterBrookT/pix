@@ -17,6 +17,7 @@ import { readKnobs } from "../shared/config.ts";
 import { exceptionOf, full, inside, leadByFolder, real, type FolderException } from "../shared/folder-names.ts";
 import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
 import { hubRequest } from "../shared/hub-request.ts";
+import { endClaim } from "../shared/start-claim.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
@@ -160,7 +161,11 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		if (!deps.board || !deps.send) chat = await import("../chat/chat.ts").catch(() => undefined);
 		sync();
 	});
-	pi.on("session_shutdown", () => { stopInterval(TICK); });
+	pi.on("session_shutdown", (e: { reason?: string }) => {
+		stopInterval(TICK);
+		// A release change goes on in the same process (chat/index.ts), as a reload does.
+		if (me && /^[\w-]+$/.test(me)) endClaim(me, process.env.PHI_RESTARTING === "1" ? "reload" : e?.reason ?? "quit");
+	});
 	// A chat message from a tracked session that starts with "done:" closes it on the clock.
 	pi.on("message_end", (e) => {
 		const m = e.message as { role?: string; customType?: string; details?: { from?: string; text?: string } };
@@ -212,10 +217,11 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	};
 	/** Sends the task, and wakes the session when it sleeps; -> what to say about that. */
 	const hand = async (send: Send, from: string, name: string, task: string, live: boolean): Promise<string> => {
-		const wake = async () => await host().wake?.(name).catch(() => false);
+		let why = "";
+		const wake = async () => await host().wake?.(name).catch((e: Error) => { why = `: ${e.message}`; return false; });
 		send(from, name, task);
 		if (live) { chat?.wakeIfItFellAsleep(name, chat.chatRoot(), wake).unref(); return ""; }
-		return await wake() ? "; it was asleep and is waking up" : "; it is asleep and could not be woken now, so it reads this when it wakes";
+		return await wake() ? "; it was asleep and is waking up" : `; it is asleep and could not be woken now${why}, so it reads this when it wakes`;
 	};
 	const assign = async (raw?: string, rawTask?: string) => {
 		const name = raw?.trim(), task = rawTask?.trim();

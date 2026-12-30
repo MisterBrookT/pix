@@ -13,7 +13,7 @@ process.env.PI_CODING_AGENT_SESSION_DIR = sessions;
 mkdirSync(join(sessions, "project"), { recursive: true });
 const file = join(sessions, "project/date_s1.jsonl");
 writeFileSync(file, [{ type: "session", id: "s1", cwd: "/work" }, { type: "custom", customType: "phi-agent", data: { role: "meta" } }].map(e => JSON.stringify(e)).join("\n"));
-const { savedIdentity } = await import("../../plugins/session/restart.ts"), { kvSet } = await import("../../plugins/shared/phidb.ts");
+const { savedIdentity } = await import("../../plugins/session/saved.ts"), { kvSet } = await import("../../plugins/shared/phidb.ts");
 const alone = { role: "meta", parent: undefined, file, cwd: "/work" }, log = join(events, "session/s1.jsonl");
 
 test("a session is found without its event log; the log only adds the parent", async () => {

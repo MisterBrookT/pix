@@ -4,22 +4,17 @@ import { interval, stopInterval } from "../shared/timers.ts";
 import { setInjected } from "../shared/injected-context.ts";
 import { editorHasKeyboard } from "../shared/editor-focus.ts";
 /**
- * brook's flat 4u list in every session (brook 11-10, 12-05): the `foryou` tool (add, update, remove, list, remember), the
- * strip above the input and its keys. brook 12-14: there is no 4u session; meta sessions lead their areas and a prompt
+ * brook's flat 4u list in every session (brook 11-10, 12-05): the strip above the input and its
+ * keys. Sessions read and change it with scripts/4u.mjs (brook 12-30: no tool in every session's context). brook 12-14: there is no 4u session; meta sessions lead their areas and a prompt
  * from the list goes to one of them (route.ts). The daemon (daemon.ts) keeps reading mail and chats into the list.
  */
-import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
-import { memoryTarget } from "./proactive-memory.ts";
-import { rememberPerson } from "./people.ts";
 import { askMemoryEdit } from "./memory-ask.ts";
 import { trackDirectRun } from "./direct-run.ts";
-import { ADD_REFUSED } from "./db.ts";
 import { promptOrigin } from "./prompt-origin.ts";
-import { addItem, listText, removeItem, updateItem } from "./items.ts";
+import { removeItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { readOpen } from "./proactive-store.ts";
 import { dropLive, readLive } from "./live-strip.ts";
@@ -36,11 +31,9 @@ export const FOLD_KEY = "ctrl+\\";
 import { readFolded, toggleFolded } from "./for-you-list.ts";
 import { createLiveFocus, type LiveAction } from "./live-focus.ts";
 
-const TOOL = "foryou";
-
 export interface ForYouDeps { dir?: string; cardPollMs?: number }
 /** What the Phi app lends 4u (plugins/foryou/host.ts): the phone hub page, the strip text on the phone's screen, and the
- *  folding of Phi's own loop prompts. The list, the tool, the strip above the input and its keys are plain Pi and need none of it. */
+ *  folding of Phi's own loop prompts. The list, the strip above the input and its keys are plain Pi and need none of it. */
 export interface ForYouHost {
 	registerHub(): void;
 	loopMessage(text: string): { customType: string; content: string; display: boolean; details: unknown } | undefined;
@@ -61,68 +54,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const host = () => bridge.get();
 	bridge.bind(pi); bindStripHost(pi);
 	host().registerHub?.();
-	const isPerson = (target: unknown, person?: string) => String(target ?? "").toLowerCase() === "person" || (!target && !!person);
 	// brook 12-05 "it should be general": every TUI session draws the strip and handles its keys (showsStrip).
 	const showsStrip = (ctx: any) => ctx?.mode === "tui" && !!ctx?.hasUI;
 
-	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
-	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
-	const rememberFact = async (p: { target?: unknown; person?: string; aliases?: string[]; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
-		// brook 12-01: people are written directly to the people table, no Save / Don't save.
-		if (isPerson(p.target, p.person)) return say(rememberPerson(p, deps.dir));
-		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
-		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|person with person=<name>, and lines to add or remove).");
-		return say(await askMemoryEdit(ctx, { id, dir, by: sessionName(ctx), add, remove: rm, events: pi.events }));
-	};
-	// Record the session carrying out the user's request. Its name is also the default source.
+	// The session an item or a memory change came from; also an item's default source.
 	const sessionName = (ctx: any) => ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "";
 	const origin = promptOrigin(pi);
 	// scripts/4u.mjs: add and remember check this record; remember's question is asked here.
 	trackDirectRun(pi, { direct: origin.direct, name: sessionName, dir: deps.dir, ask: (a, ctx, by) => askMemoryEdit(ctx, { id: a.id, dir: memoryDirOf(deps.dir), by, add: a.add, remove: a.remove, events: pi.events }) });
-	const add = (p: { text?: string; source?: string; refs?: string[]; sourceKey?: string }, ctx?: any) => {
-		if (!origin.direct()) return say(ADD_REFUSED);
-		const by = sessionName(ctx);
-		const it = addItem({ text: p.text ?? "", source: p.source || by, refs: p.refs, sourceKey: p.sourceKey, by }, deps.dir, undefined, { kind: "direct-prompt" });
-		return say(it ? `Added ${it.id}.` : "add needs text (and a source when the session has no name).");
-	};
-	const update = (id?: string, text?: string) => say(id && updateItem(id, text ?? "", deps.dir) ? `Updated ${id}.` : `No item ${id}, or empty text.`);
-	const remove = (id?: string, why?: string) => say(id && removeItem(id, why ?? "", deps.dir) ? `Removed ${id}.` : `No item ${id}.`);
-	const memoryParams = {
-		target: Type.Optional(StringEnum(["brook", "person"] as const, { description: "remember: brook (facts about him and his preferences), person (with person=<name>)" })),
-		person: Type.Optional(Type.String({ description: "remember, target=person: the person's name" })),
-		aliases: Type.Optional(Type.Array(Type.String(), { description: "remember, target=person: other names, Feishu/WeChat ids" })),
-		add: Type.Optional(Type.Array(Type.String(), { description: "remember: short lasting facts to add" })),
-		remove: Type.Optional(Type.Array(Type.String(), { description: "remember: exact lines no longer true" })),
-	};
-	pi.registerTool({
-		name: TOOL,
-		label: "4u",
-		description: "brook's 4u list, shared by every session: one flat list of items (text + source). list: read it. add only when brook directly asked you in this run: text, source (default: this session's name), refs. update: id, text. remove: id, why. remember: brook/4u targets ask brook now (Save / Don't save) to add or remove memory lines; target=person writes the people table directly, no question (add = facts appended to the background, remove = text dropped from it, aliases = other names or ids).",
-		parameters: Type.Object({
-			action: StringEnum(["list", "add", "update", "remove", "remember"] as const),
-			id: Type.Optional(Type.String({ description: "update, remove: item id" })),
-			text: Type.Optional(Type.String({ description: "add, update: one short line, who + what" })),
-			source: Type.Optional(Type.String({ description: "add: where it came from (chat or mail name); default this session" })),
-			sourceKey: Type.Optional(Type.String({ description: "add: the source key, as in the item brook picked" })),
-			refs: Type.Optional(Type.Array(Type.String(), { description: "add: message ids" })),
-			why: Type.Optional(Type.String({ description: "remove: why (handled by brook, by a session, not his)" })),
-			...memoryParams,
-		}),
-		async execute(_id, p, _signal, _update, ctx) {
-			if (p.action === "list") return say(listText(deps.dir));
-			if (p.action === "remember") return rememberFact(p, ctx, _id);
-			if (p.action === "add") return add(p, ctx);
-			if (p.action === "update") return update(p.id, p.text);
-			return remove(p.id, p.why);
-		},
-	});
-	const apply = (ctx: any) => {
-		const active = new Set(pi.getActiveTools());
-		// foryou is in every session (brook 11-27).
-		active.add(TOOL);
-		active.delete("memory");
-		pi.setActiveTools([...active]);
-	};
 	// The strip is the only 4u UI (brook 11-10): a flat list above the input; Enter puts a row's text in the input, × removes it.
 	let savedDraft = "";
 	// The pick takes the input for now; an unsent draft comes back once he sends it.
@@ -252,7 +191,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.on("session_start", (_e, ctx) => {
 		bridge.bind(pi); bindStripHost(pi); host().registerHub?.();
 		onStripChange("foryou", () => { liveShown = ""; liveWidget(ctx); });
-		apply(ctx);
 		installLiveInput(ctx);
 		interval("foryou-card", () => check(ctx), deps.cardPollMs ?? CARD_POLL_MS, pi);
 	});
@@ -263,6 +201,5 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset();
 	});
-	pi.on("before_agent_start", (_event, ctx) => { apply(ctx); });
 	pi.on("input", (event, ctx) => { origin.input(event, ctx?.isIdle?.() ?? false); return { action: "continue" }; });
 }

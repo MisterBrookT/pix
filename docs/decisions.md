@@ -16,7 +16,7 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 
 ## 2026-12-16: only direct requests and intake from people add 4u items
 
-- **Decision:** a fresh ask from a person can be added by the 4u round. Otherwise, only the `foryou add` tool in a run started by brook's direct prompt may add an item. Health and other alerts go to their owning session if there is one. Line changes, the weekly review, and the Full Disk Access prompt no longer add items; old outside senders may resolve existing notices but not add them.
+- **Decision:** a fresh ask from a person can be added by the 4u round. Otherwise, only `4u.mjs add` (until 12-30 the `foryou` tool) in a run started by brook's direct prompt may add an item. Health and other alerts go to their owning session if there is one. Line changes, the weekly review, and the Full Disk Access prompt no longer add items; old outside senders may resolve existing notices but not add them.
 - **Why:** the list is for what brook wants to act on, not a feed of automated notices.
 - **Cost:** outside senders that used 4u for alerts must deliver them to an owner instead.
 
@@ -55,9 +55,9 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Cost:** no culprit search. A test that skips itself off macOS runs only in an `@mac` file; `tests/scripts/nightly.test.mjs` checks that.
 - **Rollback:** revert the pull request; phi's Mac night still runs this suite until phi moves too.
 
-## 2026-12-30: a command for the 4u list, with the same guard
+## 2026-12-30: a command for the 4u list instead of a tool, with the same guard
 
-- **Decision:** sessions read and change 4u with `scripts/4u.mjs`. The rule of 12-16 holds there: `add` and `remember` need a run started by brook's direct prompt, which the session records while it lasts. `remember` only files a request; the session asks brook and writes on Save.
+- **Decision:** the `foryou` tool is gone; sessions read and change 4u with `scripts/4u.mjs`, and facts about people with `people fact`. The rule of 12-16 holds there: `add` and `remember` need a run started by brook's direct prompt, which the session records while it lasts. `remember` only files a request; the session asks brook and writes on Save.
 - **Why:** a tool's description is in every session's context; a command costs nothing until it is used.
 - **Cost:** the guard stops mistakes and other programs, not an agent that forges the record or writes `foryou.db` itself; all run as brook.
 - **Rollback:** revert the pull request; the data is unchanged.

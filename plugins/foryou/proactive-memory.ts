@@ -4,7 +4,7 @@
 // Who reads what, fresh on every turn:
 //   the source-message judge    the index plus the people the new messages touch (memoryForPrompt)
 //   a session                   nothing; rules for every session live in AGENTS.md and skills, not here
-// brook 11-11: agents' memory changes (foryou remember, target brook; scripts/4u.mjs remember) are asked right away in the session as a Save / Don't save
+// brook 11-11: agents' memory changes (scripts/4u.mjs remember) are asked right away in the session as a Save / Don't save
 // question (memory-ask.ts); people are written directly (people.ts, brook 12-01). Save writes and appends to memory.log. brook's own edits in the view apply at once.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -19,15 +19,6 @@ export interface CardEdit { card: string; add: string[]; remove: string[] }
 const norm = (l: string) => l.trim().replace(/^[-*]\s*/, "").replace(/^\d{4}-\d{2}-\d{2}:\s*/, "").replace(/\s*\(from [^)]*\)$/, "");
 // Old generated sections of the index (people.md one-liners): cut when read.
 const OLD_GENERATED = ["## People (generated", "## Cards"];
-
-/**
- * The memory target from tool input: target=brook. brook 11-17: the old card= names are gone. target=person goes to
- * the people table (people.ts), not here.
- */
-export function memoryTarget(p: { target?: string }): string | undefined {
-	const t = String(p.target ?? "").trim().toLowerCase();
-	return t === "brook" ? "index" : undefined;
-}
 
 /** The one card name: "index" (SKILL.md). */
 export function cardName(raw: unknown): string | undefined {

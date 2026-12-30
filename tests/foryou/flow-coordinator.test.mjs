@@ -1,5 +1,5 @@
 // @area 4u @speed commit
-// The 4u coordinator gets one tool and a map of open loops, only in its own session.
+// brook 2026-12-30: 4u carries no tool in a session; what sessions need is scripts/4u.mjs.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -26,13 +26,13 @@ const ctx = id => ({ sessionManager: { getSessionId: () => id } });
 
 
 // brook 2026-12-21 (dev-loop): every release's upgrade check timed out on "the job tool call": foryou removed `job` from
-// the active tools before each turn (a leftover from line sessions), so no session could start a job. Rule: foryou adds
-// its own tool and leaves the job tool alone.
-test("foryou keeps the job tool active", async () => {
+// the active tools before each turn (a leftover from line sessions), so no session could start a job. Rule: foryou leaves
+// the active tools alone. It has no tool of its own since 12-30.
+test("foryou registers no tool and leaves the active tools as they are", async () => {
 	const pi = fakePi();
 	pi.registerTool({ name: "job" });
 	register(pi);
 	for (const h of pi.handlers.before_agent_start ?? []) await h({}, ctx("S1"));
-	assert.ok(pi.active.includes("foryou"), "foryou is added");
-	assert.ok(pi.active.includes("job"), "job stays");
+	assert.deepEqual([...pi.tools.keys()], ["job"]);
+	assert.deepEqual(pi.active, ["read", "bash", "job"]);
 });

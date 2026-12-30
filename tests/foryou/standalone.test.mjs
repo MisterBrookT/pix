@@ -1,6 +1,6 @@
 // @area 4u @speed commit
 // brook 2026-12-22 (task standalone-sessions): "decouple session tools from app using native Pi and optional lazy host via
-// shared/host-services.ts; no silently dropped features." 4u's list, its tool, the strip above the input and its keys are
+// shared/host-services.ts; no silently dropped features." 4u's list, the strip above the input and its keys are
 // plain Pi; the phone page, the phone's strip text, the event log mirror and the folded loop prompts are the Phi app's.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -10,6 +10,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import register from "../../plugins/foryou/index.ts";
+import { addItem } from "../../plugins/foryou/items.ts";
 import { promptOrigin } from "../../plugins/foryou/prompt-origin.ts";
 import { classify } from "../../plugins/account/usage.ts";
 
@@ -26,38 +27,30 @@ test("Pi loads foryou without the Phi app", async t => {
 	await loader.reload();
 	assert.deepEqual(loader.getExtensions().errors, []);
 	const [ext] = loader.getExtensions().extensions;
-	assert.ok(ext.tools.has("foryou"));
+	assert.equal(ext.tools.size, 0, "no tool (brook 12-30)");
+	assert.ok(ext.handlers.has("tool_result"));
 });
 
 function fake() {
 	const handlers = new Map(), events = createEventBus(), widgets = {}, sent = [], renderers = {};
-	let tool;
-	const pi = { events, on: (n, h) => handlers.set(n, [...(handlers.get(n) ?? []), h]), registerTool: v => { tool = v; }, registerShortcut() {}, registerCommand() {},
+	const pi = { events, on: (n, h) => handlers.set(n, [...(handlers.get(n) ?? []), h]), registerShortcut() {}, registerCommand() {},
 		registerMessageRenderer: (k, r) => { renderers[k] = r; }, getActiveTools: () => [], setActiveTools() {}, getSessionName: () => "learn",
 		sendMessage: (m, o) => sent.push([m, o]) };
-	return { pi, handlers, widgets, sent, renderers, tool: () => tool,
+	return { pi, handlers, widgets, sent, renderers,
 		fire: async (n, e, ctx) => { let r; for (const h of handlers.get(n) ?? []) { r = await h(e, ctx) ?? r; if (r?.action === "handled") break; } return r; } };
 }
 
-test("no host: the tool adds, lists, updates and removes; the strip draws through Pi's widget; loop prompts pass through unfolded", async t => {
+test("no host: the strip draws through Pi's widget; loop prompts pass through unfolded", async t => {
 	const dir = await mkdtemp(join(tmpdir(), "4u-plain-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const h = fake();
 	register(h.pi, { dir, cardPollMs: 60_000 });
 	const ctx = { mode: "tui", hasUI: true, isIdle: () => true, cwd: "/x", sessionManager: { getSessionId: () => "s1", getSessionName: () => "learn" },
 		ui: { setWidget: (k, v) => { h.widgets[k] = v; }, getEditorText: () => "", setEditorText() {}, notify() {}, onTerminalInput: () => () => {} } };
-	const run = async p => (await h.tool().execute("id", p, undefined, undefined, ctx)).content[0].text;
+	addItem({ text: "Ming wants the eval numbers", source: "feishu" }, dir, undefined, { kind: "direct-prompt" });
 	await h.fire("session_start", {}, ctx);
-	await h.fire("input", { source: "interactive", text: "add one" }, ctx);
-	await h.fire("before_agent_start", { messageType: "user", prompt: "add one" }, ctx);
-	const added = await run({ action: "add", text: "Ming wants the eval numbers", source: "feishu" });
-	const id = /Added (\w+)/.exec(added)?.[1];
-	assert.ok(id, added);
-	assert.match(await run({ action: "list" }), /Ming wants the eval numbers/);
-	assert.match(await run({ action: "update", id, text: "Ming wants the eval table" }), /Updated/);
 	await h.fire("agent_end", {}, ctx);
-	assert.match(await run({ action: "remove", id, why: "done" }), /Removed/);
-	assert.equal(await run({ action: "list" }), "(empty)");
+	assert.match(h.widgets["foryou-live"]().render(80).join("\n"), /4u 1/);
 	// Phi's own loop prompt is plain text here: nothing folds it, nothing swallows it.
 	const loop = "brook tapped \"Draft\" on loop a.\n\n(x)";
 	assert.deepEqual(await h.fire("input", { source: "extension", text: loop }, ctx), { action: "continue" });

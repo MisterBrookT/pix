@@ -1,5 +1,5 @@
 // brook 11-10 ("simple is greatest"): a 4u item is text, a source and maybe refs. Two things happen to it: brook
-// comments on it (Enter puts the text in the input) or it is removed (× or the foryou tool). No statuses, lines,
+// comments on it (Enter puts the text in the input) or it is removed (× or scripts/4u.mjs). No statuses, lines,
 // buttons, owners or levels. Stored in foryou.db items (title = the text).
 import { closeItem, db, getItem, insertItem, openItems, reopenItem, setTitle, type DbItem, type ItemOrigin } from "./db.ts";
 import { locked } from "../shared/index-db.ts";

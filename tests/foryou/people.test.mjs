@@ -1,5 +1,5 @@
 // @area 4u @speed pr
-// @passes-on-base date fix only (a new person gets the round day; the base fails only after 12-01)
+// @passes-on-base 2026-12-30: rememberPerson is called directly, the tool is gone; `people fact` itself is in people-cli.test.mjs
 // brook 2026-12-01: "Build a People store: table people in ~/.phi/proactive/foryou.db: id, name, aliases (other names,
 // Feishu/WeChat ids, for matching), background (short profile, 1-3 sentences), last_at + last_note (last connection),
 // updated_at. Expect 1000+ rows: index name/aliases. No approval step: 4u writes people directly ('no need to agree by
@@ -15,7 +15,6 @@ import * as P from "../../plugins/foryou/people.ts";
 import { db } from "../../plugins/foryou/db.ts";
 import { applyRound } from "../../plugins/foryou/round.ts";
 import { memoryForPrompt } from "../../plugins/foryou/proactive-memory.ts";
-import register from "../../plugins/foryou/index.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "fy-people-"));
 
@@ -83,20 +82,14 @@ test("a round updates last_at/last_note of known people and adds someone new who
 	assert.equal(P.listPeople(d).length, 3, "no duplicate on the next round");
 });
 
-test("foryou remember target=person writes the table at once: no Save / Don't save question", async () => {
-	const d = tmp(), tools = {};
-	const pi = { registerTool: x => { tools[x.name] = x; }, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {}, getActiveTools: () => [], setActiveTools() {}, on() {}, getSessionName: () => "4u", events: { on() { return () => {}; }, emit() {} } };
-	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, badge: () => {} });
-	let asked = 0;
-	const ctx = { hasUI: true, ui: { custom: async () => { asked++; return null; } } };
-	const run = p => tools.foryou.execute("x", { action: "remember", ...p }, undefined, undefined, ctx).then(r => r.content[0].text);
-	assert.match(await run({ target: "person", person: "Parker", add: ["Leads evals at Acme"], aliases: ["wxid_person99"] }), /^Saved person Parker/);
-	assert.match(await run({ target: "person", person: "wxid_person99", add: ["Prefers short updates"] }), /^Saved person Parker/);
-	assert.equal(asked, 0);
+test("rememberPerson (people fact) writes the table at once, no file", () => {
+	const d = tmp(), run = p => P.rememberPerson(p, d);
+	assert.match(run({ person: "Parker", add: ["Leads evals at Acme"], aliases: ["wxid_person99"] }), /^Saved person Parker/);
+	assert.match(run({ person: "wxid_person99", add: ["Prefers short updates"] }), /^Saved person Parker/);
 	const a = P.getPerson("Parker", d);
 	assert.equal(a.background, "Leads evals at Acme. Prefers short updates.");
 	assert.deepEqual(a.aliases, ["wxid_person99"]);
-	await run({ target: "person", person: "Parker", remove: ["Prefers short updates."] });
+	run({ person: "Parker", remove: ["Prefers short updates."] });
 	assert.equal(P.getPerson("Parker", d).background, "Leads evals at Acme.");
 	assert.ok(!existsSync(join(d, "memory", "people.md")), "no file");
 });

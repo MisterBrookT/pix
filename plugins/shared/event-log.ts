@@ -10,10 +10,10 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { ownHome } from "./phi-home.ts";
+import { ownHome, userPhi } from "./phi-home.ts";
 
 const V = 1;
-const oldRoot = () => join(homedir(), process.platform === "darwin" ? ".phi/state/events" : ".cache/mlkit/events");
+const oldRoot = () => process.platform === "darwin" ? join(userPhi(), "state/events") : join(homedir(), ".cache/mlkit/events");
 /** Where pix writes. */
 export const root = () => process.env.STATE_EVENTS || join(ownHome(), "state/events");
 const roots = () => process.env.STATE_EVENTS ? [root()] : [oldRoot(), root()];

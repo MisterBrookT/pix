@@ -33,8 +33,12 @@ function takeOver(path: string): boolean {
 	try { if (abandoned(path)) remove(path); return true; } finally { remove(guard); }
 }
 
+interface Renewal { fresh: () => boolean | Promise<boolean>; renew: () => Promise<void>; busy: string }
+/** The same, holding the locks at all `paths`. Everyone takes them in the same order, so two never wait for each other. */
+export const withRenewalLocks = ([path, ...more]: string[], o: Renewal): Promise<void> =>
+	withRenewalLock(path, more.length ? { ...o, renew: () => withRenewalLocks(more, o) } : o);
 /** Run `renew` holding the lock at `path`, unless the stored login is `fresh` by then (another process renewed it). */
-export async function withRenewalLock(path: string, o: { fresh: () => boolean | Promise<boolean>; renew: () => Promise<void>; busy: string }): Promise<void> {
+export async function withRenewalLock(path: string, o: Renewal): Promise<void> {
 	const owner = `${process.pid} ${randomUUID()}`, deadline = Date.now() + WAIT_MS;
 	while (!create(path, owner)) {
 		if (await o.fresh()) return;

@@ -196,6 +196,14 @@ export function kvDel(key: string, h = phiHome()): void {
 	whole(d, () => { del("main"); del("own"); });
 }
 
+/** dev-loop 12-21 ("one send"): several processes run the same health check; the first to claim the key sends, the rest see it taken.
+ * It must be new in both files, so a version that knows only one of them is kept out too. */
+export function claimOnce(key: string, now = Date.now()): boolean {
+	const d = writable(), put = (at: string) => d.prepare(`INSERT OR IGNORE INTO ${at}.kv(key,value,updated) VALUES(?,?,?)`).run(key, "1", now).changes === 1;
+	if (!both.has(d)) return put("main");
+	return whole(d, () => { const old = put("main"), own = put("own"); return old && own; });
+}
+
 /** The file that takes a new row of this kind. */
 const logAt = (d: DatabaseSync, kind: string) => both.has(d) && ownsKind(kind) ? "own" : "main";
 export function logAdd(kind: string, data: unknown, at = Date.now(), h?: string): void {

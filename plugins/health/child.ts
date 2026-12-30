@@ -2,12 +2,13 @@
 // a session for minutes). The child is detached, so a reload or exit does not cut it short, and it holds a SQLite lock the OS
 // frees if it dies, so one runs at a time across sessions.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { homedir, setPriority } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { kvGet, kvSet, logAdd, phiDbPath } from "../shared/phidb.ts";
+import { lockHomes } from "../shared/phi-home.ts";
+import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { quietly } from "../shared/stale.ts";
 
 const logProblem = (problem: string) => { logAdd("health", { at: new Date().toISOString(), problem }); };
@@ -24,12 +25,17 @@ export function runChild(o: { what: string; file: string; args: string[]; killMs
 	});
 }
 
-/** The one-at-a-time lock `name`, or undefined when another process has it. */
-function takeLock(name: string): DatabaseSync | undefined {
-	const db = new DatabaseSync(join(dirname(phiDbPath()), `${name}.lock.db`));
-	// The short wait matters: with none, workers starting together can refuse each other and nobody runs.
-	try { db.exec("PRAGMA busy_timeout=300; BEGIN EXCLUSIVE"); return db; }
-	catch (e) { db.close(); if (/locked/.test((e as Error).message)) return undefined; throw e; }
+/** The one-at-a-time lock `name`, in every home of phi-home.ts lockHomes; undefined when another process has one of them. */
+export function takeLock(name: string): { close(): void } | undefined {
+	const held: DatabaseSync[] = [], close = () => { for (const d of held.splice(0)) d.close(); };
+	for (const home of lockHomes()) {
+		mkdirSync(home, { recursive: true });
+		const db = new DatabaseSync(join(home, `${name}.lock.db`)); held.push(db);
+		// The short wait matters: with none, workers starting together can refuse each other and nobody runs.
+		try { db.exec("PRAGMA busy_timeout=300; BEGIN EXCLUSIVE"); }
+		catch (e) { close(); if (/locked/.test((e as Error).message)) return undefined; throw e; }
+	}
+	return { close };
 }
 /** Whether this process was started as `file` with `flag`. */
 const isWorker = (file: string, flag: string) => process.argv[2] === flag && !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(file);

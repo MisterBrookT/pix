@@ -26,7 +26,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `phi.db` kv `accounts-usage`, `accounts-health` | sqlite | the last quota reading and the last answer per account; Kaji reads them | `account/accounts.ts` |
 | Claude Code's credential (keychain, or `.credentials.json` in its folder) | json (Claude Code's) | a Claude login; we renew it in place and mark a dead one `loginEnded` | `pi-anthropic/claude-auth.ts` |
 | `phi.db` kv `alert-sent`, `alert-sent-at`, `alert-sent-run`, `alert-started` | sqlite | what was sent to each owner and when, and when a sleeping owner was started | `chat/alert.ts` |
-| `phi.db` kv `kept:<session>` | sqlite | messages a session has not saved yet; the row goes when it has them all | `shared/kept.ts` |
+| `pix.db` and `phi.db` kv `kept:<session>` | sqlite | messages a session has not saved yet; the row goes when it has them all | `shared/kept.ts` |
 | `phi.db` kv `health-old-versions` | sqlite | the sessions already named for running an old Pi, pix or phi | `health/old-versions.ts` |
 | `phi.db` kv `health-lost-messages` | sqlite | the lost-messages check: how far it looked, what waits, what was lost in 24 h | `health/lost-messages.ts` |
 | `phi.db` kv `session-accounts` | sqlite | account each session last ran on | `account/accounts.ts` |
@@ -68,7 +68,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `~/.phi/artifacts/images/` (`PHI_IMAGE_DIR`) | images | what `generate_image` made | `image-gen/index.ts` |
 | `~/.phi/runs/<id>.jsonl` | jsonl | a workflow run's log; only with workflows on | `agents/store.ts` |
 | `~/.phi/boards/<name>.json`, `.png` | json, image | a board's strokes and its picture | `board/hub.ts` |
-| `~/.phi/slots/heavy-<n>` | json | who holds a slot for a heavy command | `job/slots.ts` |
+| `~/.pi/agent/slots/heavy-<n>` | json | who holds a slot for a heavy command | `job/slots.ts` |
 | `phi-jobs/` in the temp folder | files | a pid and a json file per running job, removed when it ends | `job/memory.ts` |
 | `~/.pix/jobs/<session id>/<job>/` (`PIX_HOME`) | files | a job's command, pid, output and exit code; readable by you only; deleted 7 days after its result was told | `job/disk.ts`, `job/left.ts` |
 | `~/.pix/releases/<commit>/`, `~/.pix/deps/<hash>/` | folders | one folder per kept version, with the provider names it registers in `.providers` (`--back` refuses a version without one the config names); the dependencies that versions with the same `package-lock.json` share, deleted with the last of them | `scripts/update.mjs` |

@@ -20,7 +20,7 @@ import { hasPhi, ownHome, phiHome, pixHome, settingsHome } from "../plugins/shar
 import { fellBack, setStateMoved, stateDiffers, stateMoved, syncState } from "../plugins/shared/phidb.ts";
 import { runFiles } from "../plugins/shared/run-files.ts";
 
-export const FOLDERS = ["proactive", "boards", "avatars", "runs", "artifacts/images"];
+export const FOLDERS = ["proactive", "boards", "avatars", "runs", "artifacts/images", "slots"];
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 const stat = path => lstatSync(path, { throwIfNoEntry: false });
 const isFolder = path => !!stat(path)?.isDirectory(), isLink = path => !!stat(path)?.isSymbolicLink();

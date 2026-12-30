@@ -190,3 +190,19 @@ test("stale renewal locks are reclaimed and cleaned after successful renewal", a
 	assert.equal(await f.renewCount(), 1);
 	await assert.rejects(readFile(lock), { code: "ENOENT" });
 });
+
+// PLAN step 13, 2026-12-30: the lock moves from ~/.phi to ~/.pix. Until nothing older runs, a renewal holds it in both.
+test("a renewal waits for the lock in ~/.phi and for the one in ~/.pix, and holds both while it asks the server", async (t) => {
+	const f = await fixture(t), own = join(f.phi, "pix"), locks = [f.phi, own].map(d => join(d, "claude-renew-good.lock"));
+	await mkdir(own, { recursive: true });
+	const cred = join(f.profile, ".credentials.json"), expired = await readFile(cred, "utf8"), there = () => Promise.all(locks.map(l => readFile(l, "utf8").then(() => true, () => false)));
+	let held; f.reply = async () => { held = await there(); return [200, { access_token: "sk-ant-oat01-fixture-fresh", refresh_token: "r2", expires_in: 3600 }]; };
+	for (const [i, lock] of locks.entries()) {
+		await writeFile(cred, expired); await writeFile(lock, `${process.pid} another-version`);
+		const run = f.run(`await readClaudeToken(${JSON.stringify(f.profile)});`);
+		await new Promise(r => setTimeout(r, 1200)); // longer than a process needs to start and ask
+		assert.equal(await f.renewCount(), i, `asked the server while ${lock} was held`);
+		await rm(lock); await run;
+		assert.equal(await f.renewCount(), i + 1); assert.deepEqual(held, [true, true]); assert.deepEqual(await there(), [false, false]);
+	}
+});

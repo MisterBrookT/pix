@@ -24,9 +24,9 @@ export const hasPhi = (): boolean => elsewhere() || existsSync(phiHome());
 /** Where pix keeps its data: PIX_HOME, else ~/.pix. A PHI_HOME elsewhere (a test, a check run) keeps its copy inside itself: it must never
  * be copied over the data in the real ~/.pix. */
 export const ownHome = (): string => !process.env.PIX_HOME && elsewhere() ? notReal(join(process.env.PHI_HOME!, "pix"), ".pix") : pixHome();
-/** Where the locks are: login renewal, the health worker, sent alerts. Two versions with different locks could renew one login twice, so
- * they stay in ~/.phi until no session runs a version from before the move (PLAN.md step 13). */
-export const lockHome = (): string => hasPhi() ? phiHome() : ownHome();
+/** Where a lock is: login renewal, the health worker. Every one of these must be held, in this order. A version from before the move knows
+ * only ~/.phi, a later one will know only ~/.pix; who holds both keeps out both, so sessions need not change over together (PLAN.md step 13). */
+export const lockHomes = (): string[] => hasPhi() ? [phiHome(), ownHome()] : [ownHome()];
 const kind = (path: string) => { const s = lstatSync(path, { throwIfNoEntry: false }); return s && (s.isDirectory() ? "folder" : s.isSymbolicLink() ? "link" : "other"); };
 /** A whole folder of pix's (proactive, boards, ...): in ~/.phi until scripts/own-data.mjs swaps it, then in ~/.pix with a link at the
  * old path. So it is one folder for every version, and both paths work. */

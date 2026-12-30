@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2026-12-30: only the fixture changed, it makes the ~/.phi that a Phi host always has; the rule is unchanged
 // brook 2026-12-22 (via tools): "decouple account/providers/model-roles from app for native Pi loading and use ... preserve
 // routing and signed-in selection, no copied Phi modules, do not silently disable paths."
 // Rule: model-roles loads in plain Pi (no plugins/core, no state/), keeps models.yaml where Pi keeps its own files, and

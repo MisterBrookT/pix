@@ -4,8 +4,7 @@
 // many ask (docs/interface.md).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import registerChat from "../../plugins/chat/index.ts";
@@ -24,14 +23,7 @@ async function setup(t, { refuse, host = true } = {}) {
 	const root = process.env.PHI_CHAT_DIR = mkdtempSync(join(tmpdir(), "chat-sleep-")), asked = [], closed = [], started = [], s = { root, asked, closed, started };
 	const launch = async (cwd, id) => { started.push([cwd, id]); };
 	s.alert = a => deliverAlert({ to: "kaji", from: "health", ...a }, { root, launch });
-	const hub = createServer((req, res) => { let b = ""; req.on("data", d => { b += d; }).on("end", () => {
-		const end = req.url.endsWith("/action"); if (end) closed.push(JSON.parse(b).action);
-		res.writeHead(end ? 202 : 404, { "content-type": "application/json" }).end("{}");
-	}); });
-	await new Promise(ok => hub.listen(0, "127.0.0.1", ok));
-	process.env.PHI_REMOTE_PORT = String(hub.address().port);
-	process.env.PHI_REMOTE_TOKEN_PATH = join(root, "token"); writeFileSync(process.env.PHI_REMOTE_TOKEN_PATH, "x");
-	t.after(() => { hub.closeAllConnections(); hub.close(); dropClaim("id-kaji"); for (const k of ["PHI_CHAT_DIR", "PHI_REMOTE_PORT", "PHI_REMOTE_TOKEN_PATH"]) delete process.env[k]; });
+	t.after(() => { dropClaim("id-kaji"); delete process.env.PHI_CHAT_DIR; });
 	s.asleep = (name, session = `id-${name}`) => chat.join_({ name, cwd: `/w/${name}`, pid: process.pid, session, at: 0, status: "idle", doing: "" }, () => {}, root).close("asleep");
 	s.inbox = name => existsSync(join(root, name, "inbox")) ? readdirSync(join(root, name, "inbox")).length : 0;
 	s.session = name => {
@@ -42,7 +34,7 @@ async function setup(t, { refuse, host = true } = {}) {
 		const pi = { events, on: (e, f) => (handlers[e] ??= []).push(f), registerTool: x => { tools[x.name] = x; }, registerMessageRenderer() {}, appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
 			sendMessage: m => got.push(m), getSessionName: () => name };
 		events.on("phi:host:chat", q => { Object.assign(q, { wake, groups: async () => [] }); });
-		events.on("phi:host:session", q => { Object.assign(q, { wake, hub: { tokenPath: process.env.PHI_REMOTE_TOKEN_PATH } }); });
+		events.on("phi:host:session", q => { Object.assign(q, { wake, end: async o => { closed.push(o); } }); });
 		registerChat(pi); registerSession(pi);
 		const ctx = { cwd: `/w/${name}`, hasUI: true, sessionManager: { getSessionId: () => `id-${name}`, getEntries: () => entries }, ui: { setStatus() {}, notify() {} } };
 		const emit = async (e, x = {}) => { for (const f of handlers[e] ?? []) await f(x, ctx); };
@@ -115,7 +107,7 @@ test("session: a tracked session that sleeps stays open, assign wakes it, end cl
 	assert.match(text(await me.run("session", { action: "list" })), /kaji .*: asleep/);
 	await assert.rejects(me.run("session", { action: "start", name: "kaji", cwd: "/w/desk/x", brief: "b" }), /already named kaji/);
 	assert.match(text(await me.run("session", { action: "end", name: "kaji" })), /Ended kaji/);
-	assert.deepEqual(s.closed, ["close"]); assert.equal(chat.nameFree("kaji", "someone-else"), true);
+	assert.deepEqual(s.closed, [{ id: "id-kaji", name: "kaji" }]); assert.equal(chat.nameFree("kaji", "someone-else"), true);
 });
 
 test("closed on the page while it sleeps: its name is free and a message no longer starts it; one that runs is left alone", async t => {

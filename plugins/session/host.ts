@@ -1,30 +1,42 @@
 // Phi-only: loaded by the Phi host (never by plain Pi), which hands it to the session plugin on `phi:host:session`.
 // Everything here may import the Phi base (core/*) and the agents desk: tmux, the hub, restart.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { readFileSync } from "node:fs";
-import { hubTokenPath } from "../shared/hub-address.ts";
-import { hubRequest, type HubAnswer } from "../shared/hub-request.ts";
+import { ask } from "../shared/ask.ts";
+import { launchPi } from "../shared/launch.ts";
+import { startOnce } from "../shared/start-claim.ts";
 import { tmuxServer } from "../shared/tmux-server.ts";
 import { startAsleep } from "../chat/wake.ts";
 import { chatRoot } from "../chat/chat.ts";
+import { livePiPid } from "../chat/live-session-id.ts";
 import { deskNow } from "../agents/desk.ts";
 import { restart } from "./restart.ts";
 import type { NewSession, SessionHost } from "./index.ts";
 
-/** Phi's hub starts every new session, so its limit per folder holds for this one too; its refusal is told as it is. */
-export async function startByHub(o: NewSession, timeoutMs = 20_000): Promise<void> {
-	const ask = () => hubRequest("/api/launch", { token: readFileSync(process.env.PHI_REMOTE_TOKEN_PATH ?? hubTokenPath, "utf8").trim(), body: o, timeoutMs });
-	let r: HubAnswer;
-	// Asked again after a lost answer: the hub starts one session per id.
-	try { r = await ask().catch(ask); }
-	catch (e) { throw new Error(`Phi's server did not answer (${e instanceof Error ? e.message : String(e)}). Look at the board before you try again: the session may have started.`); }
-	if (r.status !== 202) throw new Error((r.body as { error?: string } | undefined)?.error ?? `Phi's server refused the start (${r.status}).`);
+type Bus = Pick<ExtensionAPI, "events">;
+
+/** A new session: this session's host starts it (its limit per folder then holds), else pix does, in tmux. */
+export async function startNew(pi: Bus, o: NewSession, launch: typeof launchPi = launchPi): Promise<void> {
+	const { id, path: cwd, name, tmuxName, prompt, parent, role } = o;
+	const asked = ask(pi, "session:start", { id, cwd, name, tmuxName, prompt, parent, role });
+	if (asked) { await asked; return; }
+	const env = { PHI_AGENT: role === "plain" ? "" : role, PI_SESSION_ID: parent };
+	if (!await startOnce(id, () => launch(cwd, { sessionId: id, name, tmuxName, prompt, env }))) throw new Error(`${name} is already starting.`);
+}
+
+/** Ask a session to stop. Pi saves and leaves on SIGTERM, as on a restart; a sleeping one has no process. */
+export async function endSession(pi: Bus, o: { id: string; name: string; pid?: number }): Promise<void> {
+	const asked = ask(pi, "session:end", { id: o.id, name: o.name });
+	if (asked) { await asked; return; }
+	if (!o.pid) return;
+	// The board's process must be the one tmux runs for this session: a process id can be used again.
+	if (await livePiPid(o.id, tmuxServer()) !== o.pid) throw new Error(`${o.name} (pid ${o.pid}) does not run in pix's tmux; close it yourself.`);
+	process.kill(o.pid, "SIGTERM");
 }
 
 export const host = (pi: Pick<ExtensionAPI, "events">): SessionHost => ({
-	start: startByHub,
+	start: o => startNew(pi, o),
 	get tmux() { return tmuxServer(); },
-	hub: { tokenPath: hubTokenPath },
+	end: o => endSession(pi, o),
 	restart: (name, caller, force) => restart(name, caller, force),
 	desk: deskNow,
 	wake: name => startAsleep(name, chatRoot(), Date.now(), { pi }),

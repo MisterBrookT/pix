@@ -2,15 +2,14 @@
 // the hub's usage poll; Kaji's readings from its ~/.helm/sessions cache, read by @brooktang/kaji-quota's rules), which account each
 // session last ran on (a record: one route, one account, brook 11-09; no per-session pick). Never any token: only ids, labels and percents.
 import { quiet, quietly } from "../shared/stale.ts";
-import type { HubContext, HubJob, HubPlugin, RelayRule } from "../shared/hub-plugin.ts";
+import type { HubJob, HubPlugin, RelayRule } from "../shared/hub-plugin.ts";
 import { createRequire } from "node:module";
 import { bindAccountHost } from "./store.ts";
 import { phiStore } from "./phi-host.ts";
 import { readAgyUsage } from "./agy.ts";
-import { agyBinary, agySignedIn, refreshAgyLogin, inventory, accountOfSession, preloadLoginStates, sessionAccounts } from "./accounts.ts";
+import { agyBinary, agySignedIn, refreshAgyLogin, inventory, accountOfSession, sessionAccounts } from "./accounts.ts";
 import { startCodexRenew } from "./codex-renew.ts";
 import { startClaudeRenew } from "./claude-renew.ts";
-import { accountNotice, type Notice, type NoticeRow } from "./account-notices.ts";
 import { checkFinished, notePoll, signinCancel, signinInput, signinStatus, startSignin, type SigninDeps } from "./signin.ts";
 
 const SIGNIN = /^\/api\/accounts\/signin\/([\w-]{1,64})$/, INPUT = /^\/api\/accounts\/signin\/([\w-]{1,64})\/input$/, CANCEL = /^\/api\/accounts\/signin\/([\w-]{1,64})\/cancel$/;
@@ -104,22 +103,10 @@ export function startLoginChecks(o: { deps?: SigninDeps; checkMs?: number; agyMs
 	return () => { clearInterval(checks); clearInterval(agy); };
 }
 
-/** The notices (account-notices.ts): the first look once the first readings are in, then as often as the usage is read. */
-const NOTICES_FIRST_MS = 90_000;
-export function startAccountNotices(rows: () => Promise<NoticeRow[]>, notify: (n: Notice) => void, o: { firstMs?: number; everyMs?: number } = {}): () => void {
-	const run = async () => { const n = accountNotice(await rows()); if (n) notify(n); };
-	const first = setTimeout(quietly(() => void quiet(run)), o.firstMs ?? NOTICES_FIRST_MS), timer = setInterval(quietly(() => void quiet(run)), o.everyMs ?? POLL_MS);
-	first.unref?.(); timer.unref?.();
-	return () => { clearTimeout(first); clearInterval(timer); };
-}
-
 // The public hub API (core/hub-plugin.ts): the hub service finds this file and loads these. The hub service has no Pi, so
 // it takes Phi's store here (store.ts); under a Phi session, host.ts hands the same one to the plugin.
 bindAccountHost(phiStore());
-let push: HubContext["notify"] | undefined;
-export const hub: HubPlugin = ctx => { push = m => { ctx.notify(m); }; return accountsHub()(ctx); };
-/** The logins are read before the rows, so the rows do not hold up the hub. */
-const pageRows = async () => { await preloadLoginStates(); return (await import("./account-page.ts")).accountPage().accounts; };
-/** The usage poll, the login checks, the daily Codex login renewal (codex-renew.ts), the 5-min Claude one (claude-renew.ts) and the notices (account-notices.ts), one job: the
- * hub API takes one per plugin. */
-export const job: HubJob = log => { const stops = [startUsagePoll(log), startLoginChecks(), startCodexRenew(log), startClaudeRenew(log), startAccountNotices(pageRows, n => push?.(n))]; return () => { for (const s of stops) s(); }; };
+export const hub: HubPlugin = accountsHub();
+/** The usage poll, the login checks, the daily Codex login renewal (codex-renew.ts) and the 5-min Claude one (claude-renew.ts), one job: the
+ * hub API takes one per plugin. The notices about logins are phi's (2026-12-30): two senders would tell each one twice. */
+export const job: HubJob = log => { const stops = [startUsagePoll(log), startLoginChecks(), startCodexRenew(log), startClaudeRenew(log)]; return () => { for (const s of stops) s(); }; };

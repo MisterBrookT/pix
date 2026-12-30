@@ -15,6 +15,7 @@ import { nameOfSession, send } from "../chat/chat.ts";
 import { hostBridge, needsHost } from "../shared/host-services.ts";
 import { interval } from "../shared/timers.ts";
 import { launchModelPinned, pickForRole, readRoleModels, withRoleApply } from "../shared/role-models.ts";
+import { onHook } from "../shared/hooks.ts";
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const ENTRY = "phi-agent";
@@ -54,7 +55,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	let current: Applied | undefined, last: ExtensionContext | undefined;
 	// Report the policy actually applied, not a fresh read of a possibly changed configuration.
 	let unresolved: string | undefined;
-	pi.events?.on("phi:role-tools:query", query => {
+	onHook(pi, "role-tools:query", query => {
 		if (!query || typeof query !== "object") return;
 		if (unresolved) Object.assign(query, { role: unresolved });
 		else if (current) Object.assign(query, { role: current.name, tools: current.role.tools?.slice() ?? null });

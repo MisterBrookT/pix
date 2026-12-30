@@ -18,7 +18,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlink
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
-import { QUESTION_OPEN } from "../../plugins/shared/ask-question.ts";
 
 const plain = { fg: (_c, t) => t, bold: t => t };
 /** A Mac TUI that answers the question component: Save / Don't save by label, or typed text. Records what was drawn. */
@@ -32,7 +31,7 @@ const tui = answer => {
 	}) } };
 	return { ctx, shown };
 };
-const bus = () => { const opened = []; return { opened, events: { on() { return () => {}; }, emit: (n, d) => { if (n === QUESTION_OPEN) opened.push(d); } } }; };
+const bus = () => { const opened = []; return { opened, events: { on() { return () => {}; }, emit: (n, d) => { if (n === "pix:question:open") opened.push(d); } } }; };
 
 const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-q-")); mkdirSync(join(d, "memory"));

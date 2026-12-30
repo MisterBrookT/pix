@@ -7,7 +7,7 @@ pix runs with official Pi alone. Another program, such as phi, may use pix throu
 `package.json` of the installed pix has:
 
 ```json
-"pixInterface": { "version": 1, "parts": { "board": ["hub", "web"] }, "commands": ["accounts"] }
+"pixInterface": { "version": 1, "parts": { "board": ["hub", "web"] }, "commands": ["accounts"], "api": { "session": ["sessionParents"] } }
 ```
 
 - `version` covers everything here. There is no second number in the output of a command.
@@ -34,7 +34,7 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 
 | Part | Files | Adds |
 |---|---|---|
-| `account` | hub | sign-in routes, usage readings, login renewal, notices |
+| `account` | hub | sign-in routes, usage readings, login renewal |
 | `agents` | hub, web | workflows and their runs |
 | `board` | hub, web | the drawing board |
 | `chat` | hub | messages between sessions |
@@ -44,6 +44,76 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 - `hub.ts` exports `hub` (called once with a `HubContext`), and may export `relay` (which requests may come from a phone) and `job` (background work; returns its stop).
 - `web.ts` exports `web`: `{ css, js }`, lists of page pieces.
 
+## Functions
+
+`plugins/<name>/api.ts`: plain functions for data that pix owns. They need no Pi and no server, and work in a session, a page server or a script. The caller never opens pix's files itself, so pix may move them. `package.json` lists them under `pixInterface.api`; one that is not listed is not there yet.
+
+| File | Function | Does |
+|---|---|---|
+| `plugins/session/api.ts` | `sessionParents()` | `{ parents: Record<id, id>, times: Record<id, ms> }`. A parent `""` = set to none |
+| | `updateSessionParents(fn)` | `fn({ parents, times })` returns the new pair, or `undefined` for no change. One write transaction, so nobody's change is lost; `fn` is synchronous and only computes |
+| `plugins/fast-mode/api.ts` | `fastFallbacks()` | `string[]`: the models (`provider/id`) that refused fast mode |
+| | `setFastFallbacks(keys)` | replaces the list |
+| `plugins/history/api.ts` | `searchText(query)` | `{ file, session, name, at, role, snippet }[]`, best first, one per session file; `undefined` when there is no index |
+
+Each takes an optional last argument `home`, for tests only.
+
+`cache-event`, `cache-daily` and `proc-usage` get no function: the two scripts that read them, `usage.mjs` and `cache-watch.mjs`, move to pix's `scripts/`.
+
+## Session hooks
+
+Events on `pi.events` inside one Pi session. Nobody has to answer: pix has a default for each.
+
+**Two names for a while.** The hooks marked "both" are also sent under their old name, `phi:` instead of `pix:`, with the same fields. The sender emits **the same object** under both names, `pix:` first. A receiver listens to both, remembers the objects it has seen (a `WeakSet`) and handles each once. So any mix of old and new versions works, and nothing is answered twice. The payload is always an object. After step 15 only `pix:` is left.
+
+pix tells (both):
+
+| Name | Fields | When |
+|---|---|---|
+| `pix:question:open` | `id`, `question`, `context?`, `options`, `questions?` | a question waits for the user |
+| `pix:question:close` | `id`, `answer?` | it was answered or dropped |
+| `pix:background-changed` | none | a job or helper started, changed or ended |
+| `pix:background-job-end` | `id`, `state` | a job ended |
+
+pix listens (both); the other side sends:
+
+| Name | Fields | Meaning |
+|---|---|---|
+| `pix:question:answer` | `id`, `answer` | an answer given elsewhere, as on a phone |
+| `pix:brook-input` | `text` | the prompt that follows was typed by the user |
+
+pix answers (both); the asker sends an object and pix fills it before `emit` returns:
+
+| Name | pix fills |
+|---|---|
+| `pix:busy:query` | per plugin name `{ busy?: string, due?: number }` |
+| `pix:background-state:query` | the fields of `BackgroundState` (`plugins/shared/background-state.ts`) |
+| `pix:auto-model:query` | `model?`, `thinking?` |
+| `pix:role-tools:query` | `role`, `tools?` (`null` = all) |
+| `pix:capability-actions:query` | adds to `actions` for the asked `capabilityId` |
+
+pix asks (both); the other side may fill in:
+
+| Name | Fields |
+|---|---|
+| `pix:services:query` | display only: `nativeComponent`, `registerMessageRenderer`, `setScreenPart`, `withSpecialistExposure`, `reportCallbackError`, `readConfig` (for `knobs.ui`) |
+
+pix asks someone to act (new names only):
+
+| Name | Fields besides `answer` | Resolves with | Without an answer pix |
+|---|---|---|---|
+| `pix:session:start` | `id`, `cwd`, `name`, `tmuxName`, `prompt`, `parent` (`""` = none), `role` | nothing | starts it in tmux |
+| `pix:session:wake` | `id`, `cwd`, `name` | nothing | starts it in tmux |
+| `pix:session:restart` | `id`, `cwd`, `name`, `parent`, `force`, `caller` | nothing | stops it and starts it in the same pane |
+| `pix:session:end` | `id`, `name` | nothing | asks the process to stop |
+| `pix:workflows:request` | `path`, `body?` | `{ status, body }` | says that workflows need the app |
+
+- `answer(promise)` means "I do it". Call it before the handler returns. The first call counts; it returns `false` when someone else has the job.
+- Answered means pix does nothing itself, also when the promise rejects: the error's text is shown to the user as it is. Trying a second way could start a session twice.
+- Who answers `start`, `wake` or `restart` takes the start claim itself; pix does not take it before asking. The claim is the file `~/.pi/agent/run/start-<session id>`: made with the exclusive flag, counted by its age (120 s), deleted when the start clearly fails and when the session ends.
+- `restart` may stay unanswered. pix then does it alone.
+- Outside a session (alerts, the release follower) there is nobody to ask, so pix always uses its default, with the claim.
+
 ## Not part of version 1
 
-`plugins/<name>/host.ts` and `config.ts`, and the events named `phi:*`. phi uses them today. They stay until both sides have moved to `pix:*` hooks, which will be added here.
+`plugins/<name>/host.ts` and `config.ts`, the events `phi:host:*`, and the fields `kvGet`, `kvSet`, `kvDel`, `logAdd`, `logRead`, `phiHome`, `singleInterval` and `stopSingle` of `phi:services:query`. phi still serves them for older pix versions; they go in step 15. A name that is not on this page is private.

@@ -2,7 +2,7 @@
 export default {
 	"entry": [
 		"plugins/*/index.ts",
-		"plugins/*/{hub,config,web}.ts",
+		"plugins/*/{hub,config,web,api}.ts",
 		"scripts/**/*.{mjs,ts}",
 		"tests/**/*.{mjs,ts}",
 		"plugins/*/host.ts"

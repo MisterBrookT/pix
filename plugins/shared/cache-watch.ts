@@ -1,6 +1,6 @@
 // Cache watch (brook 11-09): records when a session's system prompt or tool list changes mid-session, because each
 // change rewrites the prompt cache. A watch, never a gate: it reads the outgoing request and never changes or blocks it.
-// The daily check is scripts/cache-watch.mjs (svkit service `cache-watch`); it writes the one line the footer shows.
+// The daily check is scripts/cache-watch.mjs (mackit service `cache-watch`); it writes the one line the footer shows.
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dataDir as home, kvGet, kvSet, logAdd, logRead } from "../account/store.ts";

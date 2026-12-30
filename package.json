@@ -39,7 +39,12 @@
       "foryou": ["hub", "web"],
       "health": ["hub", "web"]
     },
-    "commands": ["accounts", "model-roles"]
+    "commands": ["accounts", "model-roles"],
+    "api": {
+      "fast-mode": ["fastFallbacks", "setFastFallbacks"],
+      "history": ["searchText"],
+      "session": ["sessionParents", "updateSessionParents"]
+    }
   },
   "pi": {
     "extensions": [

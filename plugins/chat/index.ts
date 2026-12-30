@@ -21,7 +21,8 @@ import { execFile } from "node:child_process";
 import { sleeping } from "../shared/busy.ts";
 import { folderName } from "../shared/folder-names.ts";
 import { activeBoard, asleepPeers, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, isAsleep, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, wakeIfItFellAsleep, type Note, type Peer } from "./chat.ts";
-import { BACKGROUND_CHANGED, backgroundState } from "../shared/background-state.ts";
+import { backgroundState } from "../shared/background-state.ts";
+import { onHook } from "../shared/hooks.ts";
 
 type Launch = (cwd: string, session?: string) => Promise<void>;
 /** What the Phi app lends chat (plugins/chat/host.ts): waking a session that is not running, the hub's groups. */
@@ -181,7 +182,7 @@ export default function (pi: ExtensionAPI) {
   // The local set is empty after a /reload and misses runs adopted after it, so the background plugin's count counts too.
   const bgBusy = () => { const b = backgroundState(pi); return subs.size > 0 || b.running > 0 || (b.subagents ?? 0) > 0; };
   const publish = () => { const s = working || bgBusy() ? "busy" : "idle"; if (room && me && boardStatus(me.name) !== s) room.update({ status: s }); };
-  pi.events?.on?.(BACKGROUND_CHANGED, () => publish());
+  onHook(pi, "background-changed", () => publish());
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
   pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });

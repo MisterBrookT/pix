@@ -1,11 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { emitHook } from "./hooks.ts";
 
-/** Session-local coordination via Pi's shared bus, not extension module globals. */
-export const BACKGROUND_STATE_QUERY = "phi:background-state:query";
-/** Emitted with { id, state } when a background job ends, so todo steps waiting on it can be refreshed. */
-export const BACKGROUND_JOB_END = "phi:background-job-end";
-/** Emitted when running jobs or their next health check change, so remote views can refresh. */
-export const BACKGROUND_CHANGED = "phi:background-changed";
 export interface BackgroundState {
 	running: number;
 	/** Of these, the jobs that go on while Pi restarts (job/disk.ts). */
@@ -28,6 +23,6 @@ export interface JobInfo { id: string; command: string; label: string; state: Jo
 
 export function backgroundState(pi: Pick<ExtensionAPI, "events">): BackgroundState {
 	const state: BackgroundState = { running: 0 };
-	pi.events.emit(BACKGROUND_STATE_QUERY, state);
+	emitHook(pi, "background-state:query", state);
 	return state;
 }

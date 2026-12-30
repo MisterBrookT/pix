@@ -30,6 +30,7 @@ import { quietSubagentAttention } from "./subagent-settings.ts";
 import { withFleetLine } from "./fleet-line.ts";
 import { registerChild } from "./child.ts";
 import { wakeAfterRestart } from "./wake-after-restart.ts";
+import { emitHook } from "../shared/hooks.ts";
 
 type RegisteredTool = Parameters<ExtensionAPI["registerTool"]>[0];
 
@@ -53,7 +54,7 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
   tool = simplifySubagent(tool, () => pi.getThinkingLevel(), selected => {
     if (!isAuto(selected)) return selected;
     const q: { model?: { provider: string; id: string } } = {};
-    pi.events.emit("phi:auto-model:query", q);
+    emitHook(pi, "auto-model:query", q);
     return q.model;
   }, id => {
     // brook 11-12: close drops a run from the open list; a running one is stopped too.

@@ -6,10 +6,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Editor, type EditorTheme, Key, matchesKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { trackQuestion } from "./open-questions.ts";
 import { brookOnline, offlineNote } from "./presence.ts";
+import { emitHook, onHook } from "./hooks.ts";
 
-export const QUESTION_OPEN = "phi:question:open";
-export const QUESTION_CLOSE = "phi:question:close";
-export const QUESTION_ANSWER = "phi:question:answer";
 export interface OptionWithDesc {
 	label: string;
 	description?: string;
@@ -94,7 +92,7 @@ export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: s
 	// Phone side (Phi Remote): the same question can be answered remotely; first answer wins.
 	let finish: ((value: { answer: string; wasCustom: boolean; index?: number } | null) => void) | undefined;
 	let remoteAnswer: { answer: string; wasCustom: boolean; index?: number } | undefined;
-	const offAnswer = pi.events.on(QUESTION_ANSWER, (data: unknown) => {
+	const offAnswer = onHook(pi, "question:answer", (data: unknown) => {
 		const a = data as { id?: string; answer?: string };
 		if (a?.id !== _toolCallId || typeof a.answer !== "string" || !a.answer.trim()) return;
 		const i = params.options.findIndex((o) => o.label === a.answer);
@@ -110,7 +108,7 @@ export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: s
 		finish?.(remoteAnswer);
 	};
 	const untrack = trackQuestion({ id: _toolCallId, session: sessionOf(ctx), question: params.question, ...(params.context ? { context: params.context } : {}), options: params.options, answer: take, cancel: () => { dismissed = true; finish?.(null); } });
-	pi.events.emit(QUESTION_OPEN, { id: _toolCallId, question: params.question, context: params.context, options: params.options });
+	emitHook(pi, "question:open", { id: _toolCallId, question: params.question, context: params.context, options: params.options });
 
 	// The working spinner above the picker animates ~12x/s; once it scrolls above the screen every frame forces a full redraw (flicker). Hide it while asking.
 	const quiet = hideSpinner(ctx);
@@ -217,7 +215,7 @@ export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: s
 	quiet();
 	offAnswer(); untrack();
 	// After a /reload the picker outlives its extension instance, whose bus is stale: closing must not throw.
-	try { pi.events.emit(QUESTION_CLOSE, { id: _toolCallId, answer: result?.answer }); } catch {}
+	try { emitHook(pi, "question:close", { id: _toolCallId, answer: result?.answer }); } catch {}
 	return { result, offline: false };
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Daily cache check (brook 11-09), run by mackit's `cache-watch` service. Reads what plugins/shared/cache-watch.ts records, prints one line,
 // and writes it to cache-watch.txt for the footer's health slot and the weekly 4u review.
-// Exit 1 when a session had more than 2 prompt changes that day or cache writes over 20% of its cache reads; else 0, and the line is cleared.
+// Exit 3 when a session had more than 2 prompt changes that day or cache writes over 20% of its cache reads; else 0, and the line is cleared.
 // Usage: node scripts/cache-watch.mjs [YYYY-MM-DD]
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -35,5 +35,5 @@ else {
 	const line = `cache: ${bad.join("; ")}`;
 	mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, line + "\n");
 	console.log(line);
-	process.exitCode = 1;
+	process.exitCode = 3; // not 1: Node ends with 1 when the script itself crashes
 }

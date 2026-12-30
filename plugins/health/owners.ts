@@ -1,4 +1,4 @@
-// Who gets each repo's issues and each health alert: ~/.phi/config/owners.json, the user's own list (this repo is public and names
+// Who gets each repo's issues and each health alert: ~/.pix/config/owners.json, the user's own list (this repo is public and names
 // no session). Example, with made-up names:
 //   { "lead": "main", "repos": { "app": "app-dev" }, "checks": { "disk": "ops" }, "skip": ["question"], "atOnce": 1 }
 // `repos`: the names in knobs.dev.repos. `checks`: runner.ts check ids; null = told to nobody. `lead`: everything not listed.
@@ -6,7 +6,7 @@
 // No list, one that cannot be read, or switched off: nothing is sent to anyone, and /health says so in red.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { phiHome } from "../shared/phi-home.ts";
+import { ownCopy } from "../shared/phi-home.ts";
 import { repoNames } from "./dev-repos.ts";
 
 export interface Owners { lead: string; repos: Record<string, string>; checks: Record<string, string | null>; skip: string[]; atOnce: number; asks: Record<string, string | null> }
@@ -31,7 +31,7 @@ function mustSend(v: unknown): void {
 }
 
 /** The list, or a NoOwners error that says what is wrong with it. */
-export function readOwners(file = join(phiHome(), "config/owners.json")): Owners {
+export function readOwners(file = ownCopy("config/owners.json")): Owners {
 	let raw: unknown;
 	try { raw = JSON.parse(readFileSync(file, "utf8")); }
 	catch (e) { throw new NoOwners((e as NodeJS.ErrnoException).code === "ENOENT" ? "owners.json is missing" : `owners.json cannot be read (${(e as Error).message.split("\n")[0]})`); }

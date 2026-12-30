@@ -1,4 +1,4 @@
-import { accountHost, dataDir, kvGet } from "./store.ts";
+import { accountHost, dataDir, kvGet, ownDir } from "./store.ts";
 // usage: record token usage per session, model and turn, tagged by what woke the run, and report which triggers burn most.
 // Recording only: nothing here changes coordination. Unknown stays "unknown"; missing counts stay absent, never 0.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -22,7 +22,9 @@ export function partOf(m: any): "hop" | "work" {
 }
 
 /** @public used by tests via jiti */
-export const file = () => join(dataDir(), "usage-turns.jsonl");
+export const file = () => join(ownDir(), "usage-turns.jsonl");
+/** Ours, and the one older versions write; a line is in one of them only. */
+const files = () => [...new Set([join(dataDir(), "usage-turns.jsonl"), file()])];
 
 const CUSTOM: Record<string, Trigger> = {
 	"phi-chat": "chat-note", "phi-chat-check": "wait-check", "phi-watchdog": "watchdog", "phi-resume": "reload-resume",
@@ -60,9 +62,8 @@ export function record(r: TurnRecord, path = file()): void {
 }
 
 /** @public used by tests via jiti */
-export function readFile(path = file(), since = 0): TurnRecord[] {
-	if (!existsSync(path)) return [];
-	return readFileSync(path, "utf8").split("\n").filter(Boolean).flatMap(l => { try { return [JSON.parse(l) as TurnRecord]; } catch { return []; } }).filter(r => Date.parse(r.at) >= since);
+export function readFile(path?: string, since = 0): TurnRecord[] {
+	return (path ? [path] : files()).filter(f => existsSync(f)).flatMap(f => readFileSync(f, "utf8").split("\n")).filter(Boolean).flatMap(l => { try { return [JSON.parse(l) as TurnRecord]; } catch { return []; } }).filter(r => Date.parse(r.at) >= since);
 }
 
 /** A session.turn event back into a TurnRecord ("hop" was stored as a flag: "part" is an envelope field). */
@@ -76,7 +77,7 @@ const keyOf = (r: TurnRecord) => `${r.at}|${r.session}|${r.turn}|${r.total ?? ""
 /** Every recorded turn since `since` (ms). Step 4 of docs/architecture-map.md: the event log (session.turn) is read
  * first, and the jsonl fills what the log does not have (older turns, or a session that has not reloaded yet).
  * USAGE_SOURCE=log reads the log only (the 7-day parity switch); =file reads the old file only (rollback). */
-export function read(path = file(), since = 0, r = accountHost().state?.root()): TurnRecord[] {
+export function read(path?: string, since = 0, r?: string): TurnRecord[] {
 	const mode = process.env.USAGE_SOURCE;
 	// Under node:test without its own STATE_EVENTS, never read the real log.
 	const state = accountHost().state;

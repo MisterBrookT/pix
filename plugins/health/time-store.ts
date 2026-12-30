@@ -1,5 +1,5 @@
 /**
- * /health agents index (was /pulse): one row per tool call (and per model gap) of ~/.pi/agent/sessions, in ~/.phi/history.db.
+ * /health agents index (was /pulse): one row per tool call (and per model gap) of ~/.pi/agent/sessions, in ~/.pix/history.db.
  * Duration = toolResult time - toolCall time (paired by id); model = toolResult -> next assistant message, under 600 s.
  * Incremental per file by byte offset, like history/store.ts; calls still waiting for their result are kept in
  * time_pending so a result in a later read still pairs.
@@ -9,16 +9,15 @@ import type { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { category, RULES, type Row } from "./time-classify.ts";
-import { locked, openIndex } from "../shared/index-db.ts";
-import { phiHome, userAgent } from "../shared/phi-home.ts";
+import { historyDb, locked, openIndex } from "../shared/index-db.ts";
+import { userAgent } from "../shared/phi-home.ts";
 
 const MODEL_MAX_S = 600, CALL_MAX_S = 3600;
 const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(userAgent(), "sessions");
-const dbPath = () => process.env.PHI_HISTORY_DB ?? join(phiHome(), "history.db");
 
 let db: DatabaseSync | undefined, opened = "";
 function open(): DatabaseSync {
-	const p = dbPath();
+	const p = historyDb();
 	if (db && opened === p) return db;
 	db?.close(); db = undefined;
 	db = openIndex(p, tables); opened = p;

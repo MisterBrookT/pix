@@ -1,14 +1,14 @@
 import { withSpecialistExposure } from "../shared/host-services.ts";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { extname, join } from "node:path";
+import { extname } from "node:path";
 import { Type } from "typebox";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { defineTool } from "@earendil-works/pi-coding-agent";
+import { ownFolder } from "../shared/phi-home.ts";
 import { generateImages, type Runner } from "./generate.ts";
 
 const MIME: Record<string, string> = { ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
-const imageOutDir = () => process.env.PHI_IMAGE_DIR ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "artifacts", "images");
+const imageOutDir = () => process.env.PHI_IMAGE_DIR ?? ownFolder("artifacts/images");
 
 export default function (pi: ExtensionAPI, run?: Runner) {
   pi.registerTool(withSpecialistExposure(pi, defineTool({

@@ -1,7 +1,7 @@
 // For other programs (docs/interface.md): search what was said in all sessions. Read-only; the history plugin fills the index.
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { historyDb } from "./store.ts";
+import { historyDb } from "../shared/index-db.ts";
 
 export interface TextHit { file: string; session: string; name: string; at: string; role: string; snippet: string }
 interface Row { file: string; at: string; role: string; text: string; session: string | null; name: string | null }

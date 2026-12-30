@@ -19,7 +19,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { inBoth, ownsKey, ownsKind } from "./own-keys.ts";
+import { inBoth, ownsKey, ownsKind, phiWritesToo } from "./own-keys.ts";
 import { hasPhi, homeRefusal, ownHome, phiHome } from "./phi-home.ts";
 
 /** The highest user_version this code may write: 0, which means version 1. */
@@ -76,6 +76,7 @@ function attach(db: DatabaseSync, own: string): void {
 	db.exec("PRAGMA own.synchronous=NORMAL");
 	db.function("owns_key", { deterministic: true }, k => Number(ownsKey(String(k))));
 	db.function("owns_kind", { deterministic: true }, k => Number(ownsKind(String(k))));
+	db.function("phi_too", { deterministic: true }, k => Number(phiWritesToo(String(k))));
 	both.add(db);
 	syncState(db);
 }
@@ -115,10 +116,30 @@ export function syncState(db = open()): void {
 /** What differs between the two places: keys, and slash command counts. Empty: equal. */
 export function stateDiffers(db = open()): string[] {
 	if (!both.has(db)) return [];
-	const keys = db.prepare(`SELECT key FROM (${DIFFERENT}) UNION SELECT key FROM (${GONE}) ORDER BY key`).all().map(r => String(r.key));
+	const now = moved(db), keys = db.prepare(`SELECT key FROM (${DIFFERENT}) UNION SELECT key FROM (${GONE}) ORDER BY key`).all().map(r => String(r.key)).filter(k => !now || !phiWritesToo(k));
 	const pairs = (from: string) => `SELECT name, day, count FROM ${from}.usage WHERE ${COUNTS}`;
 	const n = hasUsage(db) && db.prepare(`SELECT 1 FROM (${pairs("main")} EXCEPT ${pairs("own")}) UNION ALL SELECT 1 FROM (${pairs("own")} EXCEPT ${pairs("main")}) LIMIT 1`).get();
 	return n ? [...keys, "usage"] : keys;
+}
+export const stateMoved = (): boolean => { const d = open(); return !both.has(d) || moved(d); };
+/** PLAN step 12b, by scripts/own-data.mjs: from now on every process reads pix.db, or phi.db again. Both files are equal when it is set: `on`
+ * throws with the keys that differ; off, phi.db gets what pix.db has, because that is what was read. `also` runs in the same transaction. */
+export function setStateMoved(on: boolean, also: () => void): void {
+	const db = writable();
+	if (!both.has(db)) throw new Error("there is no ~/.phi: pix reads ~/.pix already");
+	whole(db, () => {
+		if (!moved(db)) {
+			syncState(db);
+			const keys = stateDiffers(db); if (keys.length) throw new Error(`these are not the same in both places: ${keys.join(", ")}`);
+		} else if (!on) {
+			const mine = "SELECT * FROM own.kv WHERE owns_key(key)";
+			db.exec(`DELETE FROM main.kv WHERE owns_key(key) AND NOT phi_too(key) AND key NOT IN (SELECT key FROM own.kv);
+				INSERT INTO main.kv(key,value,updated) ${mine} ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated WHERE NOT phi_too(main.kv.key) OR excluded.updated>main.kv.updated;
+				${USAGE()} DELETE FROM main.usage WHERE ${COUNTS}; INSERT INTO main.usage SELECT name, day, count FROM own.usage WHERE ${COUNTS};`);
+		}
+		also();
+		if (on) db.prepare(PUT("own")).run("moved", "true", Date.now()); else db.exec("DELETE FROM own.kv WHERE key='moved'");
+	});
 }
 export function closePhiDb() { for (const d of dbs.values()) try { d.close(); } catch { /* already closed */ } dbs.clear(); }
 
@@ -137,7 +158,11 @@ export function writable(h = phiHome()): DatabaseSync {
 
 const PUT = (at: string) => `INSERT INTO ${at}.kv(key,value,updated) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated`;
 export function kvGet<T = unknown>(key: string, fallback?: T, h = phiHome()): T {
-	try { const d = open(h), r = d.prepare(`SELECT value FROM ${ownsKey(key) && moved(d) ? "own" : "main"}.kv WHERE key=?`).get(key); return r ? JSON.parse(r.value as string) : fallback as T; } catch { return fallback as T; }
+	try {
+		const d = open(h), from = !ownsKey(key) || !moved(d) ? "main.kv" : phiWritesToo(key) ? "(SELECT * FROM own.kv UNION ALL SELECT * FROM main.kv)" : "own.kv";
+		const r = d.prepare(`SELECT value FROM ${from} WHERE key=? ORDER BY updated DESC LIMIT 1`).get(key);
+		return r ? JSON.parse(r.value as string) : fallback as T;
+	} catch { return fallback as T; }
 }
 /** Our key goes to both files, the new one last. */
 export function kvSet(key: string, value: unknown, h = phiHome()): void {

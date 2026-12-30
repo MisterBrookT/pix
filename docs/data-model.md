@@ -2,6 +2,11 @@
 
 Where each store is, what it holds and who writes it. Paths in the last column are under `plugins/`. phi's own docs/data-model.md covers phi.db, config.json and the rest. When you add a store, add a row.
 
+**Two places, while `~/.phi` exists.** pix's settings are written to `~/.pix/config.json` and `~/.phi/config.json`, its state to `~/.pix/pix.db` and `~/.phi/phi.db`; which key is pix's is in `shared/own-keys.ts`. Logs go to `pix.db` only, except the kinds an older version decides by. The tables below name the `~/.phi` place.
+- pix reads `~/.phi` until `node scripts/own-data.mjs switch`, then `~/.pix`: from then on edit `~/.pix/config.json`. The marks are `"moved": true` in that file and the key `moved` in `pix.db`.
+- Before a version that knows only `~/.phi` runs again: `node scripts/own-data.mjs unswitch`.
+- `node scripts/own-data.mjs check` names what differs. Without `~/.phi`, only `~/.pix` is used.
+
 ## 4u
 
 Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/config.json`.

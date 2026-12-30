@@ -5,11 +5,9 @@
 // - `run` tool: the same for a session whose role turns it on. Registered inactive (`defaultActive: false`), so a plain session's tools do
 //   not change; a role whose allowlist names `run` turns it on.
 // The `subagent` tool (pi-subagents) is not touched.
-import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { hubTokenPath } from "../shared/hub-address.ts";
-import { hubRequest } from "../shared/hub-request.ts";
+import { ask } from "../shared/ask.ts";
 
 export const OFF = "workflows are off (set agents.workflows to true in ~/.phi/config.json)";
 const RUN_ENTRY = "phi-run";
@@ -17,9 +15,11 @@ const RUN_ENTRY = "phi-run";
 interface RunView { id: string; status: string; at: string; reason?: string; goal?: string; ask?: { question: string; options: string[] }; results?: unknown; error?: string }
 type Body = RunView & { workflows?: { name: string; description: string }[] };
 export interface Hub { (path: string, body?: unknown): Promise<{ status: number; body: Body }> }
-/** The Phi hub's client. */
-export const hubClient = (o: { port?: number; token?: string } = {}): Hub => async (path, body) => {
-	const r = await hubRequest(path, { port: o.port, token: o.token ?? readFileSync(hubTokenPath, "utf8").trim(), body, timeoutMs: 10_000 });
+/** Workflows run in the Phi app: it is asked through this session (docs/interface.md, pix:workflows:request). */
+export const workflowClient = (pi: Pick<ExtensionAPI, "events">): Hub => async (path, body) => {
+	const asked = ask(pi, "workflows:request", { path, ...(body === undefined ? {} : { body }) });
+	if (!asked) throw new Error("workflows need the Phi app");
+	const r = await asked as { status: number; body?: unknown };
 	return { status: r.status, body: (r.body ?? {}) as Body };
 };
 

@@ -1,5 +1,5 @@
-// brook 12-17: the `session` tool starts a long-lived Pi session: its name, its role, the brief as the first prompt. Phi's
-// hub starts it (host.ts, POST /api/launch), as it does for the page and the phone, so its limit per folder holds for all. Parent: the starter; a desk has none; a
+// brook 12-17: the `session` tool starts a long-lived Pi session: its name, its role, the brief as the first prompt. The
+// session's host starts it when it answers (host.ts, pix:session:start), so its limit per folder holds for all; else pix does. Parent: the starter; a desk has none; a
 // meta goes under the desk. Each started session is open on the check clock until it sends this session a chat
 // message starting with "done:" or leaves the board.
 // brook 12-19: `assign` hands a task to a session already on the board (sent with chat's send) and tracks it the same
@@ -20,11 +20,11 @@ import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
 
-/** What phi's hub needs to start a session (POST /api/launch). `parent`: a session id, "" = none. */
+/** What a new session is. `parent`: a session id, "" = none. */
 export interface NewSession { path: string; id: string; name: string; tmuxName: string; prompt: string; parent: string; role: Role }
 /**
  * What the Phi app lends `session` (plugins/session/host.ts). Starting, ending and restarting a session are the Phi
- * app's: its tmux server (kept up by its hub), its hub's session list and its desk. Listing, assigning, dropping and the
+ * app's: its tmux server and its desk. Listing, assigning, dropping and the
  * check clock are plain Pi and need none of it.
  */
 export interface SessionHost {
@@ -40,7 +40,7 @@ export interface SessionHost {
 	/** Start a sleeping session, so that it reads its inbox. */
 	wake(name: string): Promise<boolean>;
 }
-const need = (what: string) => needsHost(`session ${what}`, "Phi's tmux server, hub and desk").replace(/\.$/, "");
+const need = (what: string) => needsHost(`session ${what}`, "Phi's tmux server and desk").replace(/\.$/, "");
 
 type Role = "plain" | "meta" | "desk";
 /** One record for started and assigned work (session entries, so it survives /reload). task: the brief's or task's first line. */

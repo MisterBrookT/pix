@@ -11,6 +11,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-agent-"));
+process.env.PHI_HOME ??= await mkdtemp(join(tmpdir(), "phi-session-home-"));
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { registerServices } from "../../plugins/remote/session/services.ts";

@@ -1,5 +1,5 @@
 // Phi-only: loaded by the Phi host (never by plain Pi), which hands it to the session plugin on `phi:host:session`.
-// Everything here may import the Phi base (core/*) and the agents desk: tmux, the hub, restart.
+// Everything here may import the Phi base (core/*) and the agents desk: tmux, restart.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { ask } from "../shared/ask.ts";
 import { launchPi } from "../shared/launch.ts";
@@ -37,7 +37,7 @@ export const host = (pi: Pick<ExtensionAPI, "events">): SessionHost => ({
 	start: o => startNew(pi, o),
 	get tmux() { return tmuxServer(); },
 	end: o => endSession(pi, o),
-	restart: (name, caller, force) => restart(name, caller, force),
+	restart: (name, caller, force) => restart(name, caller, force, { pi }),
 	desk: deskNow,
 	wake: name => startAsleep(name, chatRoot(), Date.now(), { pi }),
 });

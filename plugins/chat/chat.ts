@@ -24,6 +24,10 @@ export type Peer = { name: string; cwd: string; pid: number; session?: string; a
   chosen?: boolean;
   /** A subagent child: its parent's session id (PI_SUBAGENT_PARENT_SESSION). Shown as a count under the parent. */
   parent?: string;
+  /** Its role (desk, meta, ...) and the session that started it ("" = none, absent = an older pix, not known); who leads it now is sessions.ts. */
+  role?: string; lead?: string;
+  /** Busy only with jobs that go on by themselves, so a restart now ends nothing. Not said = a restart may end something. */
+  restartable?: boolean;
   /** activeBoard only: live subagent children of this session. */
   workers?: number;
   /** Set on an old name after a rename: mail and lookups go to this name. */

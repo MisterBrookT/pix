@@ -1,29 +1,30 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { real } from "../shared/folder-names.ts";
 import { launchPi, piCommand } from "../shared/launch.ts";
+import { ask } from "../shared/ask.ts";
+import { claimStart, dropClaim, endClaim, startOnce } from "../shared/start-claim.ts";
 import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
-import { noteRestart, sessionJobs, stateOf } from "../job/disk.ts";
+import { noteRestart } from "../job/disk.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 import { savedIdentity, type Identity } from "./saved.ts";
 
 const run = promisify(execFile);
 const WAIT = 30_000, POLL = 250, STOP = 30_000;
 const effects = "History, saved todos and running jobs survive; a job that waits for a heavy slot does not start. In-process workers stop, detached runs may continue. The open worker list and check timer reset; tracked sessions re-arm checks.";
-type Hub = (path: string) => Promise<{ status: number; body: unknown }>;
-type Row = Identity & { id: string; name: string; cwd: string; busy: boolean; stale?: boolean; asleep?: boolean };
-type Meta = Row & { pid: number; jobs?: number; jobList?: { id: string; state: string; label?: string }[]; subagents?: { runId?: string; agent?: string; running?: boolean; state?: string }[] };
-type Options = { socket?: string; hub?: Hub; timeoutMs?: number; saved?: (id: string) => Promise<Identity> };
+/** `pi`: this session's bus, to ask its host first. */
+type Options = { pi?: Pick<ExtensionAPI, "events">; socket?: string; timeoutMs?: number; saved?: (id: string) => Promise<Identity> };
 
 const alive = (pid: number) => {
 	if (!Number.isSafeInteger(pid) || pid <= 0) return false;
 	try { process.kill(pid, 0); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === "ESRCH") return false; throw e; }
 };
 
-type Peer = { name: string; session: string; pid: number; cwd: string; status: string; movedTo?: string; parent?: string };
-type Snapshot = { row?: Row; meta?: Meta };
+type Peer = { name: string; session: string; pid: number; cwd: string; status: string; movedTo?: string; parent?: string; restartable?: boolean };
 type Tmux = (...args: string[]) => Promise<string>;
 
 function validate(first: Peer, name: string, caller?: string) {
@@ -32,41 +33,17 @@ function validate(first: Peer, name: string, caller?: string) {
 	if (!caller || caller === id || first.pid === process.pid) throw new Error("Cannot restart your own session; ask another session.");
 }
 
-function verify(first: Peer, old: number, saved: Identity, { row, meta }: Snapshot) {
-	const { name, session: id, cwd } = first;
-	if (old && (!row || row.stale || !meta || meta.pid !== old || meta.id !== id || meta.cwd !== cwd || typeof meta.busy !== "boolean" || row.role !== saved.role)) throw new Error(`Cannot verify live ${name} with the hub; not stopping it.`);
-	if (!old && meta && alive(meta.pid)) throw new Error(`Hub still has a live Pi for ${id}.`);
-}
-
-/** How many of its running jobs go on by themselves across a restart (job/disk.ts). */
-const jobsThatGoOn = (id: string) => sessionJobs(id).filter(d => stateOf(d).is === "running").length;
-/** The jobs that a restart would end: more run than go on by themselves. */
-function endingJobs(meta: Meta): string | undefined {
-	const jobs = meta.jobList?.filter(j => j.state === "running").map(j => `${j.id} ${j.label ?? ""}`.trim());
-	return (jobs?.length ?? meta.jobs ?? 0) > jobsThatGoOn(meta.id) ? `jobs: ${jobs?.join(", ") || meta.jobs}` : undefined;
-}
-function work(meta: Meta, workers: string[], risks: string[]) {
-	const jobs = endingJobs(meta); if (jobs) risks.push(jobs);
-	for (const w of meta.subagents ?? []) if (w.running || w.state === "running") workers.push(w.runId ?? w.agent ?? "worker");
-	if (!Array.isArray(meta.jobList) || !Array.isArray(meta.subagents)) risks.push("job/worker state unknown");
-}
-
 function samePeer(first: Peer, current: Peer) {
 	return current.session === first.session && current.pid === first.pid && !current.movedTo && current.cwd === first.cwd;
 }
 
-/** The board also says busy while a job runs; a job that goes on is no reason to refuse. The hub's own busy still counts. */
-const busyOnBoard = (p: Peer) => p.status === "busy" && !jobsThatGoOn(p.session);
-
-function guard(first: Peer, current: Peer, old: number, { row, meta }: Snapshot, workers: string[], force: boolean) {
-	const { name } = first;
+/** Busy is a reason to refuse, unless the session says that only jobs that go on by themselves keep it busy. */
+function guard(first: Peer, current: Peer, old: number, workers: string[], force: boolean) {
 	const risks: string[] = [];
-	if (old && (row?.busy || meta?.busy)) risks.push("mid-turn");
-	if (old && meta) work(meta, workers, risks);
-	if (workers.length) risks.push(`workers: ${workers.join(", ")}`);
-	if (old && !risks.length && busyOnBoard(current)) risks.push("busy on chat board");
-	if (risks.length && !force) throw new Error(`${name}: ${risks.join("; ")}. Refused without force:true. ${effects}`);
-	if (!samePeer(first, current)) throw new Error(`${name} changed during restart; retry.`);
+	if (old && workers.length) risks.push(`workers: ${workers.join(", ")}`);
+	if (old && current.status === "busy" && !current.restartable) risks.push("mid-turn or a job that would end");
+	if (risks.length && !force) throw new Error(`${first.name}: ${risks.join("; ")}. Refused without force:true. ${effects}`);
+	if (!samePeer(first, current)) throw new Error(`${first.name} changed during restart; retry.`);
 	return risks;
 }
 
@@ -79,6 +56,7 @@ async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, se
 		const inspect = () => tmux("display-message", "-p", "-t", pane, "#{pane_pid} #{pane_dead}");
 		if ((await inspect()) !== `${old} 0`) throw new Error(`Pane ${pane} changed; not stopping it.`);
 		noteRestart(id, old);
+		const stopped = Date.now();
 		process.kill(old, "SIGTERM");
 		const end = Date.now() + STOP;
 		while (alive(old)) {
@@ -89,33 +67,27 @@ async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, se
 			}
 			await delay(POLL);
 		}
+		endClaim(id, "quit", undefined, stopped); // the claim of its own last start, when it left without dropping it
+		if (!claimStart(id)) throw new Error(`${name} stopped, and someone else is starting it now.`);
 		const command = piCommand({ session: sessionFile ?? id });
 		try { await tmux("respawn-pane", "-t", pane, "-c", cwd, "-e", "PHI_AGENT=", "-e", `PI_SESSION_ID=${parent}`, `exec ${command}`); }
-		catch { return false; }
+		catch { dropClaim(id); return false; } // the pane is gone: a new one is started
 	} finally {
 		try { await tmux("set-option", "-p", "-t", pane, ...(prior ? ["remain-on-exit", prior] : ["-u", "remain-on-exit"])); } catch {}
 	}
 	return true;
 }
 
-function matches(next: Row | undefined, expected: Identity, first: Peer, title?: string) {
-	return next && !next.stale && next.name === (title ?? first.name) && next.role === expected.role && next.parent === expected.parent && next.cwd === first.cwd;
-}
-
-function registered(m: Meta | undefined, p: Peer, name: string, id: string, old: number) {
-	return m?.id === id && m.pid !== old && alive(m.pid) && p.name === name && p.session === id && p.pid === m.pid;
-}
-
-async function confirm(snapshot: () => Promise<Snapshot>, peer: () => Promise<Peer>, first: Peer, expected: Identity, title: string | undefined, timeout: number) {
-	const { name, session: id, pid: old } = first;
-	const end = Date.now() + timeout;
-	let reason = "waiting for registration";
+/** Up again: a new live process has joined the board as this session, in this folder. */
+async function confirm(peer: () => Promise<Peer>, first: Peer, timeout: number) {
+	const { name, session: id, pid: old, cwd } = first, end = Date.now() + timeout;
+	let reason = "waiting for it to join the board";
 	do {
 		await delay(POLL);
 		try {
-			const { row: next, meta: m } = await snapshot(), p = await peer();
-			if (matches(next, expected, first, title) && registered(m, p, name, id, old)) return p.pid;
-			reason = `hub pid ${m?.pid}, name ${next?.name}, role ${next?.role}, parent ${next?.parent}, board pid ${p.pid}`;
+			const p = await peer();
+			if (p.name === name && p.session === id && real(p.cwd) === real(cwd) && p.pid !== old && p.status !== "gone" && p.status !== "asleep" && alive(p.pid)) return p.pid;
+			reason = `board pid ${p.pid}, status ${p.status}, session ${p.session}`;
 		} catch (e) { reason = String(e); }
 	} while (Date.now() < end);
 	throw new Error(`${name} restart not confirmed within ${timeout} ms: ${reason}. ${effects}`);
@@ -145,17 +117,6 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	const sessionFile = "file" in saved && typeof saved.file === "string" ? saved.file : undefined;
 	const launchCwd = "cwd" in saved && typeof saved.cwd === "string" ? saved.cwd : cwd;
 	await access(launchCwd);
-	const hub = options.hub ?? (await import("../agents/run.ts")).hubClient();
-	const snapshot = async () => {
-		const groups = await hub("/api/groups");
-		if (groups.status !== 200) throw new Error(`Hub groups: ${groups.status}`);
-		const row = (groups.body as { sessions: Row[] }).sessions.find(s => s.id === id);
-		if (!row) return {};
-		if (row.asleep) return { row }; // no process to ask
-		const detail = await hub(`/api/sessions/${id}`);
-		if (detail.status !== 200) throw new Error(`Hub session ${id}: ${detail.status}`);
-		return { row, meta: (detail.body as { meta: Meta }).meta };
-	};
 	const socket = options.socket ?? PHI_TMUX;
 	const tmux = async (...args: string[]) => (await run("tmux", ["-N", ...tmuxServer(socket), ...args], { timeout: STOP })).stdout.trim();
 	const old = first.status !== "gone" && alive(first.pid) ? first.pid : 0;
@@ -165,15 +126,16 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	if (board().some(p => p.session === id && p.pid !== old)) throw new Error(`Duplicate live session ${id}; not restarting.`);
 	const pane = await findPane(tmux, old, socket, name);
 	const tmuxName = pane ? await tmux("display-message", "-p", "-t", pane, "#{session_name}") : name;
-	const state = await snapshot();
-	verify(first, old, saved, state);
-	const parent = state.row ? state.row.parent : saved.parent;
+	const { parent } = saved; // the stored lead first (saved.ts)
 	const env = { PHI_AGENT: "", PI_SESSION_ID: parent ?? "" };
 	const workers = board().filter(p => p.parent === id).map(p => p.name);
-	const risks = guard(first, await peer(), old, state, workers, force);
-	const kept = pane && await replace(tmux, pane, { ...first, cwd: launchCwd }, env.PI_SESSION_ID, sessionFile);
-	if (!kept) await launchPi(launchCwd, { socket, session: sessionFile ?? id, name, tmuxName, env, ...(options.socket ? { run: async (args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
-	const pid = await confirm(snapshot, peer, first, { role: saved.role, parent }, state.row?.name, options.timeoutMs ?? WAIT);
+	const risks = guard(first, await peer(), old, workers, force);
+	const asked = ask(options.pi, "session:restart", { id, cwd: launchCwd, name, parent: env.PI_SESSION_ID, force, caller: caller ?? "" });
+	if (asked) await asked;
+	const kept = asked || pane && await replace(tmux, pane, { ...first, cwd: launchCwd }, env.PI_SESSION_ID, sessionFile);
+	const fresh = () => launchPi(launchCwd, { socket, session: sessionFile ?? id, name, tmuxName, env, ...(options.socket ? { run: async (args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
+	if (!kept && !await startOnce(id, fresh)) throw new Error(`${name} is already starting.`);
+	const pid = await confirm(peer, first, options.timeoutMs ?? WAIT);
 	return report(name, id, saved.role, parent, old, pid, risks);
 }
 

@@ -22,7 +22,7 @@ const ENTRY = "phi-agent";
 
 /**
  * What the Phi app lends agents (plugins/agents/host.ts). Roles (prompt, tools, model) are plain Pi and need none of it.
- * The desk (one session above the metas, claimed in phi.db and linked through the hub's board), workflows (`/run`, run in
+ * The desk (one session above the metas, claimed in phi.db and linked through the chat board), workflows (`/run`, run in
  * the hub) and the refusal to claim a role in the real ~/.phi from a check are the Phi app's.
  */
 export interface AgentsHost {
@@ -32,10 +32,10 @@ export interface AgentsHost {
 	homeRefusal(envRole?: string): string | undefined;
 	desk: {
 		now(): string | undefined; claimedAt(): number | undefined; claim(id: string): string | undefined; leave(id: string): void;
-		isLive(hub: Hub, id: string): Promise<boolean>; linkMetas(hub: Hub, desk: string): Promise<number>; linkUnderDesk(hub: Hub, me: string): Promise<boolean>;
+		isLive(id: string): boolean; linkMetas(desk: string): number; linkUnderDesk(me: string): boolean;
 	};
 }
-const NO_DESK = needsHost("the desk and meta roles' board", "the hub's session list and the desk claim");
+const NO_DESK = needsHost("the desk and meta roles' board", "the desk claim");
 const NO_WORKFLOWS = needsHost("/run workflows", "the hub that runs them");
 
 interface Applied { name: string; role: Role; prompt?: string; allTools?: string[] }
@@ -124,23 +124,23 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		const d = desk();
 		if (!d) { if (name === DESK || name === META) ctx.ui.notify(`agent ${name}: ${NO_DESK}; the role itself applies`, "warning"); return; }
 		if (was === DESK && name !== DESK) d.leave(id);
-		if (name === DESK) { d.claim(id); void d.linkMetas(hub, id).catch(warn); }
-		if (name === META) void d.linkUnderDesk(hub, id).catch(warn);
+		try {
+			if (name === DESK) { d.claim(id); d.linkMetas(id); }
+			if (name === META) d.linkUnderDesk(id);
+		} catch (e) { warn(e); }
 	};
 	// Still the desk: place what is not placed yet. Another session took the desk: brook 12-21, a desk is demoted only by a
-	// live claimant. A claimant not on the hub after the grace (a throwaway test session that exited) gets the desk taken
-	// back; a live one demotes this session to plain pi, loudly. Hub down or a fresh claim: wait for the next tick.
+	// live claimant. A claimant not on the board after the grace (a throwaway test session that exited) gets the desk taken
+	// back; a live one demotes this session to plain pi, loudly. A fresh claim: wait for the next tick.
 	const stillDesk = async (ctx: ExtensionContext) => {
 		const me = myId(ctx), d = desk();
 		if (current?.name !== DESK || !me || !d) return;
-		const now = d.now();
-		if (now === me) return void d.linkMetas(hub, me).catch(() => {}); // the next tick tries again
-		const live = now ? await d.isLive(hub, now).catch(() => undefined) : false;
-		if (live === undefined) return;
-		if (!live) {
+		const now = d.now(), place = () => { try { d.linkMetas(me); } catch { /* told when the desk was taken */ } };
+		if (now === me) return place(); // the next tick tries again
+		if (!now || !d.isLive(now)) {
 			if (now && Date.now() - (d.claimedAt() ?? 0) < grace) return;
 			d.claim(me);
-			void d.linkMetas(hub, me).catch(() => {});
+			place();
 			return ctx.ui.notify(`agent: the desk was ${now ? `claimed by ${now}, which is gone` : "empty"}; this session is the desk again`, "info");
 		}
 		await apply("pi", ctx);

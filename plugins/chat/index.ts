@@ -22,16 +22,16 @@ import { sleeping } from "../shared/busy.ts";
 import { folderName } from "../shared/folder-names.ts";
 import { activeBoard, asleepPeers, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, isAsleep, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, wakeIfItFellAsleep, type Note, type Peer } from "./chat.ts";
 import { backgroundState } from "../shared/background-state.ts";
-import { onHook } from "../shared/hooks.ts";
+import { emitHook, onHook } from "../shared/hooks.ts";
 
 type Launch = (cwd: string, session?: string) => Promise<void>;
-/** What the Phi app lends chat (plugins/chat/host.ts): waking a session that is not running, the hub's groups. */
+/** What the Phi app lends chat (plugins/chat/host.ts): waking a session that is not running, who leads whom. */
 export interface ChatHost {
 	/** Start a session that is asleep in its own folder (once per cooldown); `launch` is the test seam. */
 	wake(name: string, root: string, now: number, launch?: Launch): Promise<boolean>;
 	/** The pid of a live Pi in the host's tmux server for this session id. */
 	livePiPid(session: string): Promise<number | undefined>;
-	/** The hub's groups of sessions (GET /api/groups); none when it is not running. */
+	/** Each desk and meta with the sessions it leads (sessions.ts). */
 	groups(): Promise<{ id: string; members: string[] }[]>;
 }
 const NO_WAKE = needsHost("chat wake", "the tmux server that starts a session in its folder");
@@ -141,12 +141,16 @@ export default function (pi: ExtensionAPI) {
     const name = wanted && nameFree(wanted, sid) ? wanted : claimName(wanted ?? base, process.pid, undefined, sid);
     if (pi.getSessionName() !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
     const fam = new RegExp(`^${slug(folderName(ctx.cwd)).replace(/[.]/g, "\\.")}(-\\d+)?$`);
-    me = { name, cwd: ctx.cwd, pid: process.pid, session: sid, at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
+    me = { name, cwd: ctx.cwd, pid: process.pid, session: sid, at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...startedBy(sid), ...role(), ...(fam.test(name) ? {} : { chosen: true }) };
     room = join_(me, receive);
     title(ctx); passTitleOut();
     setTimeout(quietly(() => title(ctx)), 0);  // Pi writes "π - name - cwd" after extensions start
     clearInterval(timer); timer = interval("chat-board", () => publish(), TICK_MS, pi);
   });
+  /** The role the agents plugin gave this session; "pi" is no role. */
+  const role = (): { role?: string } => { const q: { role?: string } = {}; emitHook(pi, "role-tools:query", q); return q.role && q.role !== "pi" ? { role: q.role } : {}; };
+  /** Pi's bash and a session start name the starting session in PI_SESSION_ID. */
+  const startedBy = (own?: string): { lead: string } => { const id = process.env.PI_SESSION_ID?.trim(); return { lead: id && id !== own ? id : "" }; };
   // The terminal tab/pane title is the board name ("mango-2"), so Otty tabs match the board.
   // Pi rewrites the title on session_info_changed and some redraws; re-apply ours after it.
   const title = (ctx: ExtensionContext) => { if (me && ctx.hasUI) (ctx.ui as { setTitle?: (t: string) => void }).setTitle?.(me.name); };
@@ -181,11 +185,18 @@ export default function (pi: ExtensionAPI) {
   const subs = new Set<string>();
   // The local set is empty after a /reload and misses runs adopted after it, so the background plugin's count counts too.
   const bgBusy = () => { const b = backgroundState(pi); return subs.size > 0 || b.running > 0 || (b.subagents ?? 0) > 0; };
-  const publish = () => { const s = working || bgBusy() ? "busy" : "idle"; if (room && me && boardStatus(me.name) !== s) room.update({ status: s }); };
+  const publish = () => {
+    if (!room || !me) return;
+    const s = working || bgBusy() ? "busy" : "idle", r = role().role, b = backgroundState(pi);
+    const restartable = !working && !subs.size && !b.subagents && b.running <= (b.kept ?? 0);
+    if (boardStatus(me.name) === s && me.role === r && me.restartable === restartable) return;
+    me = { ...me, role: r, restartable };
+    room.update({ status: s, role: r, restartable });
+  };
   onHook(pi, "background-changed", () => publish());
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
-  pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });
+  pi.on("agent_start", (_e, ctx) => { working = true; publish(); title(ctx); });
   pi.on("agent_end", (_e, ctx) => { working = false; publish(); title(ctx); });
   pi.on("session_shutdown", (event: { reason?: string }) => {
     clearInterval(timer); timer = undefined;
@@ -210,7 +221,7 @@ export default function (pi: ExtensionAPI) {
   const show = (ps: Peer[]) => ps.map((p) =>
     `${p.name === me?.name ? "* " : "  "}${p.name}${p.session ? ` (${p.session})` : ""} [${p.status}]${p.workers ? ` +${p.workers} worker${p.workers > 1 ? "s" : ""}` : ""} ${p.cwd}\n    doing: ${p.doing || "-"}`).join("\n");
 
-  /** Groups from the hub (GET /api/groups); none when it is not running. */
+  /** Each desk and meta with the sessions it leads. */
   const hubGroups = async (): Promise<{ id: string; members: string[] }[]> => {
     try { return await host().groups?.() ?? []; } catch { return []; }
   };

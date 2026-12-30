@@ -1,12 +1,8 @@
 // Start Pi as a detached tmux session (brook 12-18: quitting Otty killed every pi, since each was a child of an Otty shell).
 // tmux owns the pi; a terminal only attaches. Otty tabs are phi's: this opens none.
 import { execFile, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import { hubTokenPath } from "./hub-address.ts";
-import { hubRequest } from "./hub-request.ts";
 import { quietly } from "./stale.ts";
 import { PHI_TMUX, tmuxServer } from "./tmux-server.ts";
 
@@ -36,14 +32,12 @@ const runTmux: RunTmux = args => new Promise((ok, bad) => {
 });
 const running = (socket: string) => new Promise<boolean>(done => execFile("tmux", ["-N", ...tmuxServer(socket), "show-options", "-g"], { timeout: 5000 }, quietly(e => { done(!e); })));
 
-/** The tmux server on `socket` is up. With phi, its hub starts it: macOS stops every process a terminal app is responsible for
- *  when that app quits, and a server we start here would be one. With only Pi we start it, with the options phi's hub sets. */
+/** The tmux server on `socket` is up, with the options phi's server sets. With phi it is there already: phi keeps it up, and a start
+ *  from inside a session goes through phi. Started here from a terminal app, macOS stops it when that app quits. */
 export async function ensureTmuxServer(socket = PHI_TMUX): Promise<void> {
 	if (await running(socket)) return;
-	if (!existsSync(hubTokenPath)) return runTmux([...tmuxServer(socket), "-f", "/dev/null", "start-server", ";", "set-option", "-g", "exit-empty", "off",
+	await runTmux([...tmuxServer(socket), "-f", "/dev/null", "start-server", ";", "set-option", "-g", "exit-empty", "off",
 		";", "set-option", "-s", "extended-keys", "on", ";", "set-option", "-s", "extended-keys-format", "csi-u", ";", "set-option", "-s", "terminal-features[9]", "xterm*:extkeys"]);
-	const r = await hubRequest("/api/tmux", { token: (await readFile(hubTokenPath, "utf8")).trim(), body: { socket }, timeoutMs: 10_000 });
-	if (!r.ok) throw new Error(`phi's hub could not start the ${socket} tmux server (${r.status})`);
 }
 
 /** Start Pi in `cwd`. A caller with its own `run` looks after the server itself. */

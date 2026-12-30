@@ -14,7 +14,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { testTmux } from "../helpers/tmux-socket.mjs";
-import { hubRequest } from "../../plugins/shared/hub-request.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 const hasTmux = (() => { try { execFileSync("tmux", ["-V"]); return true; } catch { return false; } })();
@@ -36,7 +35,10 @@ function world(t) {
 			port = Number(/port (\d+)/.exec(out)[1]);
 		},
 		kill() { hub.kill("SIGKILL"); },
-		api: (method, path, body) => hubRequest(path, { port, token, body: method === "POST" ? body ?? {} : undefined, timeoutMs: 30_000 }),
+		api: async (method, path, body) => {
+			const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(method === "POST" ? { body: JSON.stringify(body ?? {}) } : {}), signal: AbortSignal.timeout(30_000) });
+			return { status: r.status, body: await r.json().catch(() => undefined) };
+		},
 		/** Fake pi records: every session the hub started, in start order. */
 		started: () => readdirSync(fake).filter(f => f.endsWith(".json")).map(f => JSON.parse(readFileSync(join(fake, f), "utf8"))).sort((a, b) => a.pid - b.pid),
 		tmux: () => { try { return server.tmux("list-sessions", "-F", "#{session_name}").split("\n").filter(Boolean).sort(); } catch { return []; } },
@@ -169,9 +171,10 @@ test("/run in a real Pi session makes it the parent; that session exiting kills 
 	const w = world(t); await w.start();
 	const { piSession, say } = await import("../helpers/pi-session.mjs");
 	const registerAgents = (await import("../../plugins/agents/index.ts")).default;
-	const { hubClient } = await import("../../plugins/agents/run.ts");
+	// The host answers pix:workflows:request with the hub (phi plugins/remote/session/addon-hooks.ts).
+	const { workflowClient } = await import("../../plugins/agents/run.ts"), answer = pi => pi.events.on("pix:workflows:request", q => q.answer(w.api(q.body === undefined ? "GET" : "POST", q.path, q.body)));
 	const agents = (await import("./fixtures/roles.mjs")).default;
-	const parent = await piSession(t, () => say("ok"), { tools: [], extensions: [pi => registerAgents(pi, async () => agents, { hub: hubClient({ port: w.port, token }), on: () => true })] });
+	const parent = await piSession(t, () => say("ok"), { tools: [], extensions: [pi => { answer(pi); registerAgents(pi, async () => agents, { hub: workflowClient(pi), on: () => true }); }] });
 	await parent.session.prompt(`/run build "exit-proof"`);
 	const id = await until(async () => (await w.api("GET", "/api/agents/runs")).body[0]?.id, "the run");
 	const s1 = await startedFor(w, id, "t1");

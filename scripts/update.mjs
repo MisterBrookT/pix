@@ -273,15 +273,15 @@ function noStranded(home, dir) {
 	return dir;
 }
 
-/** A version from before PLAN step 14 reads what is in ~/.phi again when it finds rows gone there. So ~/.phi gets all of pix's data first. */
+/** A version from before PLAN step 14 reads what is in ~/.phi again when it finds rows gone there. So ~/.phi gets all of pix's data first,
+ *  whichever way that version comes: --back, an older commit by hand, or a revert on main that follow.mjs takes. */
 function giveOld(dir, force) {
 	let knows = false; try { knows = readFileSync(join(dir, "plugins/shared/phi-home.ts"), "utf8").includes("onlyOwn"); } catch { /* an older one */ }
-	if (knows || !hasPhi() || !onlyOwn()) return dir;
+	if (knows || !hasPhi() || !onlyOwn()) return;
 	const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "own-data.mjs"), "write-old"], { encoding: "utf8" });
 	if (r.status === 0) say(r.stdout.trim());
 	else if (force) say(`~/.phi did not get pix's newest data (${r.stderr.trim()}); going back all the same`);
-	else throw new Error(`${basename(dir)} needs pix's data in ~/.phi, and copying it failed: ${r.stderr.trim()}. With --force it goes back without`);
-	return dir;
+	else throw new Error(`${basename(dir)} needs pix's data in ~/.phi, and copying it failed: ${r.stderr.trim()}. \`--back <commit> --force\` goes without`);
 }
 
 /** Where --back goes: the kept version named, else the one before. */
@@ -318,6 +318,7 @@ export async function update(home, want, o = {}) {
 function finish(home, dir, how, o = {}) {
 	const unknown = unknownNames(dir);
 	if (unknown.length) throw new Error(`${basename(dir)} does not know ${unknown.join(", ")}, which your config names. First: node ${join(import.meta.dirname, "rename-config.mjs")} ${unknown[0].startsWith("pi-") ? "phi" : "pi"} --write`);
+	giveOld(dir, how.force);
 	const was = switchTo(home, dir, how);
 	say(`live: ${was ? `${basename(was)} -> ` : ""}${basename(dir)}`);
 	const d = (o.restartDaemon ?? restartDaemon)(home); if (d) say(d);
@@ -330,7 +331,7 @@ async function main(args) {
 	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] [--force] | --status`);
 	if (!flags.includes("--status")) {
 		const before = target(places(home).live);
-		await withLock(home, () => flags.includes("--back") ? finish(home, giveOld(flags.includes("--force") ? backTarget(home, words[0]) : noStranded(home, backTarget(home, words[0])), flags.includes("--force")), { back: true }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
+		await withLock(home, () => flags.includes("--back") ? finish(home, flags.includes("--force") ? backTarget(home, words[0]) : noStranded(home, backTarget(home, words[0])), { back: true, force: flags.includes("--force") }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
 		// After the lock: it can take minutes, and --back must stay possible meanwhile.
 		if (target(places(home).live) !== before) { const h = renewHub(home); if (h) say(h); }
 	}

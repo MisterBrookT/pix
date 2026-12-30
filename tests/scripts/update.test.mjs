@@ -130,6 +130,24 @@ test("--back to a version from before stop-old writes ~/.phi first; when that fa
 	writeFileSync(db, good); const r = go(v1); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /has all of pix's data again/); assert.equal(t.live(), v1);
 	assert.equal(JSON.parse(readFileSync(old, "utf8")).accounts.length, 2);
 });
+// tools 2026-12-30: "`update.mjs <old commit>`, and the follower taking a revert from main, put an older version live without write-old".
+test("an older commit by hand and a revert that the follower takes write ~/.phi first too; when that fails nothing is switched", async () => {
+	const t = setup(), phi = join(t.base, "phi"), old = join(phi, "config.json"), own = join(t.home, "config.json"), db = join(t.home, "pix.db"); mkdirSync(phi);
+	const knows = join(t.base, "repo/plugins/shared"), file = join(knows, "phi-home.ts"); mkdirSync(knows, { recursive: true });
+	writeFileSync(file, "before"); const v1 = t.commit(1); await update(t.home, undefined, t.o);
+	writeFileSync(file, "onlyOwn"); const v2 = t.commit(2); await update(t.home, undefined, t.o); writeFileSync(file, "before"); const revert = t.commit(3);
+	const env = { ...process.env, HOME: t.home, PIX_HOME: t.home, PHI_HOME: phi }, data = (...a) => execFileSync(process.execPath, [join(script, "../own-data.mjs"), ...a], { encoding: "utf8", env });
+	const code = `const u = await import(${JSON.stringify(script)}), { mkdirSync } = await import("node:fs"), { join } = await import("node:path"); await u.update(process.env.PIX_HOME, process.env.SHA, { repo: ${JSON.stringify(join(t.base, "repo"))}, install: d => mkdirSync(join(d, "node_modules")), check: async () => {}, restartDaemon: () => undefined });`;
+	const go = (sha, more) => spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...env, SHA: sha, ...more } }), n = () => JSON.parse(readFileSync(old, "utf8")).accounts.length;
+	const change = k => writeFileSync(own, JSON.stringify({ ...JSON.parse(readFileSync(own, "utf8")), accounts: Array.from({ length: k }, (_, i) => ({ id: `a${i}` })) }));
+	writeFileSync(old, JSON.stringify({ accounts: [{ id: "a0" }] })); data("switch"); data("stop-old"); change(2);
+	const good = readFileSync(db); writeFileSync(db, "broken"); for (const x of ["-wal", "-shm"]) rmSync(db + x, { force: true });
+	for (const sha of [v1, revert]) { const no = go(sha, { PIX_FOLLOW: "1" }); assert.notEqual(no.status, 0); assert.match(no.stderr, /needs pix's data in ~\/\.phi/); assert.equal(t.live(), v2); }
+	writeFileSync(db, good); assert.equal(n(), 1);
+	const hand = go(v1); assert.equal(hand.status, 0, hand.stderr); assert.equal(t.live(), v1); assert.equal(n(), 2, "by hand");
+	assert.equal(go(v2).status, 0); data("stop-old"); change(3); assert.equal(n(), 2);
+	const follow = go(revert, { PIX_FOLLOW: "1" }); assert.equal(follow.status, 0, follow.stderr); assert.equal(t.live(), revert); assert.equal(n(), 3, "a revert on main");
+});
 test("--back refuses a version that is not kept", () => { assert.throws(() => backTarget(setup().home, "abc"), /is not kept/); });
 
 test("a home reached through a link: the version in use is still recognised", async () => {

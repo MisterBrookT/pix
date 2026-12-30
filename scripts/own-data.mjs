@@ -8,7 +8,7 @@
 //   node scripts/own-data.mjs switch            pix reads its settings and state in ~/.pix from now on; both places are still written
 //   node scripts/own-data.mjs unswitch          reads ~/.phi again. Do this BEFORE a release from before release C runs again
 //   node scripts/own-data.mjs stop-old          pix writes nothing of its own in ~/.phi from now on (PLAN step 14)
-//   node scripts/own-data.mjs write-old         ~/.phi gets all that was written since, and is written again. `update.mjs --back` does it by itself
+//   node scripts/own-data.mjs write-old         ~/.phi gets all that was written since, and is written again. scripts/update.mjs does it by itself before a version that needs it goes live
 // A folder is not copied: about 20 processes have foryou.db open, and a copy would give two lists. Folder and link change places in one
 // step (renamex_np RENAME_SWAP), so at no moment is a path missing where a writer would make a second database. Open files stay open.
 // Stop the 4u daemon before `move proactive`, and start it after: it refuses while one runs.

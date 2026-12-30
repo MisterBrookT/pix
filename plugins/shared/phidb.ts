@@ -54,7 +54,8 @@ export function open(h = phiHome()): DatabaseSync {
 	const mine = h === phiHome(), alone = mine && !hasPhi(), own = join(ownHome(), "pix.db");
 	const p = alone ? own : phiDbPath(h), id = mine && !alone ? `${p} ${own}` : p, had = dbs.get(id);
 	if (had) return had;
-	mkdirSync(alone || !mine ? join(p, "..") : ownHome(), { recursive: true });
+	// Both: a PHI_HOME asked for by name may not be there yet. ~/.phi itself is never made here (hasPhi).
+	for (const dir of [join(p, ".."), ...(mine ? [ownHome()] : [])]) mkdirSync(dir, { recursive: true });
 	const db = new DatabaseSync(p);
 	try {
 		// busy_timeout first: several processes opening a new db at once must wait, not fail on the WAL switch.

@@ -130,6 +130,12 @@ test("without a ~/.phi everything is in ~/.pix, and nothing makes a ~/.phi", asy
 	assert.deepEqual(readdirSync(h.own).filter(f => !f.startsWith("pix.db")), ["config.json"]);
 });
 
+test("a PHI_HOME asked for by name that is not there yet is made, and used as phi's home", async () => {
+	const h = fresh(false), named = join(h.own, "../named"); h.env.PHI_HOME = named;
+	assert.deepEqual(await h.pix("db.kvSet('fast', 1); db.kvSet('kept:s', 2); out([db.kvGet('fast'), db.kvGet('kept:s'), db.stateDiffers()])"), [1, 2, []]);
+	assert.ok(existsSync(join(named, "phi.db")) && existsSync(join(h.own, "pix.db"))); assert.equal(existsSync(h.old), false);
+});
+
 const settings = (h, home, x) => writeFileSync(join(h[home], "config.json"), JSON.stringify(x));
 test("settings: pix's keys are copied, phi's are not, and an edit or an older version's write in the file we read follows", async () => {
 	const h = fresh(); settings(h, "old", { accounts: [{ id: "a" }], remote: { port: 1 }, knobs: { ui: {}, jobs: { heavySlots: 2 } } });

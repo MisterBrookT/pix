@@ -205,17 +205,23 @@ export function configEdited(): string | undefined {
 /** The problem with our keys in config.json, or undefined when they load. */
 export const configProblem = (h = phiHome()): string | undefined => load(h).error;
 
-/** The one code write of settings: a new account list (checked first), every other key as the file has it. */
-export function writeAccounts(accounts: AccountEntry[], h = phiHome()): void {
-	const write = () => {
+/** The one code write of settings: the account list `change` returns (checked first; undefined = no change), every other key as the file has
+ * it. `change` gets the list as saved now, is synchronous and only computes: the write lock is held. Returns the list as saved. */
+export function updateAccounts(change: (now: AccountEntry[]) => AccountEntry[] | undefined, h = phiHome()): AccountEntry[] {
+	const write = (): AccountEntry[] => {
 		const c = load(h);
-		if (c.error) throw new Error(`${c.error}; fix it, nothing was changed`);
-		const next = { ...c.file, accounts };
-		parseConfig(next);
+		if (c.error || !c.config) throw new Error(`${c.error}; fix it, nothing was changed`);
+		const now = c.config.accounts, accounts = change(structuredClone(now));
+		if (!accounts) return structuredClone(now);
+		const next = { ...c.file, accounts }, { accounts: saved } = parseConfig(next), ids = saved.map(a => a.id);
+		if (new Set(ids).size < ids.length) throw new Error("accounts: two have the same id; nothing was changed");
 		replaceJson(c.path, next);
+		return saved;
 	};
-	if (h !== phiHome()) { write(); return; }
+	if (h !== phiHome()) return write();
 	load(h); // syncs, if it must, before the lock
-	locked(writable(), write);
+	const saved = locked(writable(), write);
 	syncConfig();
+	return saved;
 }
+export const writeAccounts = (accounts: AccountEntry[], h = phiHome()): void => { updateAccounts(() => accounts, h); };

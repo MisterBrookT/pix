@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 // kv "cache-daily" ({"YYYY-MM-DD": {"<session id>": {"name","cacheRead","cacheWrite"}}}, last 14 days).
 // `h` = the Phi home (tests pass their own).
 /** The daily check's one line; absent when every session is fine. */
-const cacheLinePath = () => join(home(), "cache-watch.txt");
+export const cacheLinePath = () => join(home(), "cache-watch.txt");
 
 /** @public used by tests via jiti */
 export const dayOf = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

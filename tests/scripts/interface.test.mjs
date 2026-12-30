@@ -3,7 +3,8 @@
 // package.json `pixInterface` names, described in docs/interface.md. This is pix's half of the contract, and it runs without phi.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,4 +97,37 @@ test("a hook works with any mix of old and new names, and each object is handled
 test("the document names every hook in plugins/shared/hooks.ts", () => {
 	const type = /export type Hook = ([^;]+);/.exec(readFileSync(at("plugins/shared/hooks.ts"), "utf8"))[1];
 	for (const [, name] of type.matchAll(/"([^"]+)"/g)) assert.ok(doc.includes(`\`pix:${name}\``), name);
+});
+
+test("the account list: read, changed under one lock, every other setting kept; a wrong list or a broken file changes nothing", async () => {
+	const { accountList, updateAccountList } = await import(at("plugins/account/api.ts")), home = mkdtempSync(join(tmpdir(), "interface-accounts-")), file = join(home, "config.json");
+	const a = { id: "a", label: "A", provider: "claude", configDir: "/x/a" }, b = { id: "b", label: "B", provider: "codex", dir: "/x/b" }, read = () => JSON.parse(readFileSync(file, "utf8"));
+	writeFileSync(file, JSON.stringify({ remote: { theirs: 1 }, accounts: [a] }));
+	assert.deepEqual(accountList(home), [a]);
+	assert.deepEqual(updateAccountList(now => [...now, b], home), [a, b]);
+	assert.deepEqual(read(), { remote: { theirs: 1 }, accounts: [a, b] });
+	const was = readFileSync(file, "utf8");
+	assert.deepEqual(updateAccountList(now => { now.pop(); return undefined; }, home), [a, b]);
+	for (const wrong of [[{ label: "no id" }], [a, a], [{ ...a, provider: "other" }]]) assert.throws(() => updateAccountList(() => wrong, home), /accounts/);
+	assert.equal(readFileSync(file, "utf8"), was);
+	writeFileSync(file, "{ broken");
+	assert.throws(() => accountList(home), /config\.json/); assert.throws(() => updateAccountList(() => [], home), /nothing was changed/);
+	assert.equal(readFileSync(file, "utf8"), "{ broken");
+});
+
+test("two programs change the account list at once: neither change is lost", async () => {
+	const { accountList } = await import(at("plugins/account/api.ts")), add = id => new Promise(done => {
+		const code = `const { updateAccountList } = await import(${JSON.stringify(at("plugins/account/api.ts"))}); for (let i = 0; i < 10; i++) updateAccountList(now => [...now, { id: "${id}" + i, label: "x", provider: "claude", configDir: "/x/${id}" + i }]);`;
+		execFile(process.execPath, ["--input-type=module", "-e", code], (e, _out, err) => done(e ? err : ""));
+	});
+	assert.deepEqual(await Promise.all([add("p"), add("q"), add("r")]), ["", "", ""]);
+	const ids = accountList().map(x => x.id);
+	for (const p of ["p", "q", "r"]) for (let i = 0; i < 10; i++) assert.ok(ids.includes(p + i), p + i);
+});
+
+test("usage prints each process once, with its average and highest", async () => {
+	const { logAdd, closePhiDb } = await import(at("plugins/shared/phidb.ts")), row = (cpu, rss) => ({ pid: 7, name: "kaji", cpu, rss });
+	logAdd("proc-usage", row(10, 100)); logAdd("proc-usage", row(30, 300)); closePhiDb();
+	const out = execFileSync(process.execPath, [at("scripts/usage.mjs")], { encoding: "utf8" });
+	assert.equal(out.match(/ 20\.0%\s+30\.0%\s+200MB\s+300MB\s+2\s+kaji pid 7/g)?.length, 2, out);
 });

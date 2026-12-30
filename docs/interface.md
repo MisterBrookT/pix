@@ -50,15 +50,17 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 
 | File | Function | Does |
 |---|---|---|
+| `plugins/account/api.ts` | `accountList()` | the accounts, in order (`AccountEntry` in `plugins/account/store.ts`) |
+| | `updateAccountList(fn)` | `fn(accounts)` returns the new list, or `undefined` for no change; answers the list as saved. One write lock, every other setting stays; `fn` is synchronous and only computes |
 | `plugins/session/api.ts` | `sessionParents()` | `{ parents: Record<id, id>, times: Record<id, ms> }`. A parent `""` = set to none |
 | | `updateSessionParents(fn)` | `fn({ parents, times })` returns the new pair, or `undefined` for no change. One write transaction, so nobody's change is lost; `fn` is synchronous and only computes |
 | `plugins/fast-mode/api.ts` | `fastFallbacks()` | `string[]`: the models (`provider/id`) that refused fast mode |
 | | `setFastFallbacks(keys)` | replaces the list |
 | `plugins/history/api.ts` | `searchText(query)` | `{ file, session, name, at, role, snippet }[]`, best first, one per session file; `undefined` when there is no index |
 
-Each takes an optional last argument `home`, for tests only.
+Each takes an optional last argument `home`, for tests only. The account functions throw, with a text for people, when the settings file is broken or the new list is wrong; nothing is changed then.
 
-`cache-event`, `cache-daily` and `proc-usage` get no function: the two scripts that read them, `usage.mjs` and `cache-watch.mjs`, move to pix's `scripts/`.
+`cache-event`, `cache-daily` and `proc-usage` get no function: `scripts/usage.mjs` and `scripts/cache-watch.mjs` here print what they say.
 
 ## Session hooks
 

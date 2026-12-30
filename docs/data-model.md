@@ -50,7 +50,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `phi.db` kv `release-candidate`, `release-watch` | sqlite | phi's last release candidate and its watch result | phi's release job / `shared/release-status.ts` |
 | `phi.db` kv `health-warned-hour`, log `health` | sqlite | last hour warned, warning log | `health/rules.ts` |
 | `phi.db` kv `health-run-at` | sqlite | the last health run | `health/runner.ts` |
-| `phi.db` log `proc-usage` | sqlite | CPU and memory per session once a minute, kept 7 days; `npm --prefix ~/.phi/live run usage` prints it | `health/usage.ts` |
+| `phi.db` log `proc-usage` | sqlite | CPU and memory per session once a minute, kept 7 days; `npm --prefix ~/.pix/live run usage` prints it | `health/usage.ts` |
 | `phi.db` kv `nightly` | sqlite | phi's 04:00 job on the Mac: `head`, `at`, the Pi update (`bump`), `perf` | phi's 04:00 job / `health/runner.ts` |
 | `phi.db` kv `nightly:<owner/repo>` (lowercase) | sqlite | the repo's last night on GitHub, what was handed out, and whether the schedule is late | `health/github-nightly.ts` |
 | `phi.db` kv `health-nightly-issues`, `-at`, `-begun` | sqlite | the issue per red test file; the night last written and the one begun | `health/nightly-issues.ts` |

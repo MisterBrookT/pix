@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { userAgent } from "../shared/phi-home.ts";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { colorize, renderFitted } from "./render.ts";
@@ -42,7 +42,7 @@ type Mode = "off" | "final" | "streaming";
 /** Pi's own `markdown.mermaid` setting, read once per session. */
 function readMode(): Mode {
   try {
-    const raw = readFileSync(join(homedir(), ".pi/agent/settings.json"), "utf8");
+    const raw = readFileSync(join(userAgent(), "settings.json"), "utf8");
     const mode = JSON.parse(raw)?.markdown?.mermaid;
     return mode === "off" || mode === "final" ? mode : "streaming";
   } catch {

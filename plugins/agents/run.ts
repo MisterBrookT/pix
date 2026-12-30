@@ -54,7 +54,7 @@ export async function runAction(hub: Hub, a: Action, on: () => boolean | string)
 		if (a.action !== "start") return await onRun(hub, a);
 		const r = await hub("/api/agents/runs", { workflow: a.workflow, goal: a.goal, parent: a.parent, cwd: a.cwd, by: a.by });
 		return said(r, b => `Started ${b.id} (${b.at}). It runs in the hub; you get a note when it ends or needs you. /run status ${b.id}`);
-	} catch (e) { return { ok: false, text: `the hub did not answer: ${(e as Error).message}` }; }
+	} catch (e) { return { ok: false, text: `/run failed: ${(e as Error).message}` }; }
 }
 
 /** `/run` arguments -> an action. */

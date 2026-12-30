@@ -1,7 +1,7 @@
 // Optional role and workflow definitions come from the Pi agent directory. Only plain `pi` is built in.
+import { agentHome } from "../shared/phi-home.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { bool, obj, type ConfigPart } from "../shared/config-nodes.ts";
@@ -79,7 +79,7 @@ export type Workflows = Record<string, Workflow>;
 const BUILT_IN: Agents = { pi: {} };
 
 /** Pi's agent dir: where the external `agents.config.ts` and `workflows.config.ts` live (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`). */
-export const agentDir = (): string => process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
+export const agentDir = (): string => agentHome();
 
 /** An external config file that is there and wrong; the message names the file. */
 export class ConfigError extends Error { override name = "ConfigError"; }

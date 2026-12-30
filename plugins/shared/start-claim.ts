@@ -1,14 +1,13 @@
 // One start per session: whoever starts an existing session takes ~/.pi/agent/run/start-<session id> first. phi's server
 // follows the same rules in its own code; only the file is shared. It counts by age: a starter may exit right after the start.
 import { closeSync, mkdirSync, openSync, rmSync, statSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { agentHome } from "./phi-home.ts";
 
 export const CLAIM_MS = 120_000;
 const TAKE_MS = 10_000;
-const agentDir = () => process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
 /** `id` is the full session id, never a file or a short id: both sides must name the same file. */
-export const claimPath = (id: string, dir = agentDir()) => {
+export const claimPath = (id: string, dir = agentHome()) => {
 	if (!/^[\w-]+$/.test(id)) throw new Error(`Not a session id: ${id}`);
 	return join(dir, "run", `start-${id}`);
 };

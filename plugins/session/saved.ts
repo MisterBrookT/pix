@@ -13,7 +13,7 @@ export class NoSavedSession extends Error {}
 
 // A name match wins; else read only the first line of each file and match the header id (names can carry another id).
 export async function findSessionFile(id: string, sessionsDir?: string): Promise<string | undefined> {
-	const dir = sessionsDir ?? remoteSessionsDir;
+	const dir = sessionsDir ?? remoteSessionsDir();
 	const named = await sessionFileById(id, dir);
 	if (named) return named;
 	let subs: string[] = [];

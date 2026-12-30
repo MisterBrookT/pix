@@ -17,7 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { timesLog, writeRow } from "../plugins/update/times.ts";
-import { pixHome } from "../plugins/shared/phi-home.ts";
+import { hasPhi, onlyOwn, pixHome } from "../plugins/shared/phi-home.ts";
 import { dropStaleRunFiles, runFiles } from "../plugins/shared/run-files.ts";
 import { writeProbe } from "./newest-models.mjs";
 import { configFiles, namesIn } from "./rename-config.mjs";
@@ -273,6 +273,17 @@ function noStranded(home, dir) {
 	return dir;
 }
 
+/** A version from before PLAN step 14 reads what is in ~/.phi again when it finds rows gone there. So ~/.phi gets all of pix's data first. */
+function giveOld(dir, force) {
+	let knows = false; try { knows = readFileSync(join(dir, "plugins/shared/phi-home.ts"), "utf8").includes("onlyOwn"); } catch { /* an older one */ }
+	if (knows || !hasPhi() || !onlyOwn()) return dir;
+	const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "own-data.mjs"), "write-old"], { encoding: "utf8" });
+	if (r.status === 0) say(r.stdout.trim());
+	else if (force) say(`~/.phi did not get pix's newest data (${r.stderr.trim()}); going back all the same`);
+	else throw new Error(`${basename(dir)} needs pix's data in ~/.phi, and copying it failed: ${r.stderr.trim()}. With --force it goes back without`);
+	return dir;
+}
+
 /** Where --back goes: the kept version named, else the one before. */
 export function backTarget(home, want) {
 	const p = places(home);
@@ -319,7 +330,7 @@ async function main(args) {
 	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] [--force] | --status`);
 	if (!flags.includes("--status")) {
 		const before = target(places(home).live);
-		await withLock(home, () => flags.includes("--back") ? finish(home, flags.includes("--force") ? backTarget(home, words[0]) : noStranded(home, backTarget(home, words[0])), { back: true }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
+		await withLock(home, () => flags.includes("--back") ? finish(home, giveOld(flags.includes("--force") ? backTarget(home, words[0]) : noStranded(home, backTarget(home, words[0])), flags.includes("--force")), { back: true }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
 		// After the lock: it can take minutes, and --back must stay possible meanwhile.
 		if (target(places(home).live) !== before) { const h = renewHub(home); if (h) say(h); }
 	}

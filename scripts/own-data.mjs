@@ -7,6 +7,8 @@
 //   node scripts/own-data.mjs back <folder>     the way back
 //   node scripts/own-data.mjs switch            pix reads its settings and state in ~/.pix from now on; both places are still written
 //   node scripts/own-data.mjs unswitch          reads ~/.phi again. Do this BEFORE a release from before release C runs again
+//   node scripts/own-data.mjs stop-old          pix writes nothing of its own in ~/.phi from now on (PLAN step 14)
+//   node scripts/own-data.mjs write-old         ~/.phi gets all that was written since, and is written again. `update.mjs --back` does it by itself
 // A folder is not copied: about 20 processes have foryou.db open, and a copy would give two lists. Folder and link change places in one
 // step (renamex_np RENAME_SWAP), so at no moment is a path missing where a writer would make a second database. Open files stay open.
 // Stop the 4u daemon before `move proactive`, and start it after: it refuses while one runs.
@@ -15,12 +17,14 @@ import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, 
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
-import { configDiffers, readConfig, setSettingsMoved, syncConfig } from "../plugins/shared/config.ts";
-import { hasPhi, ownHome, phiHome, pixHome, settingsHome } from "../plugins/shared/phi-home.ts";
-import { fellBack, setStateMoved, stateDiffers, stateMoved, syncState } from "../plugins/shared/phidb.ts";
+import { configDiffers, readConfig, setSettingsMoved, setSettingsOnly, syncConfig } from "../plugins/shared/config.ts";
+import { hasPhi, onlyOwn, ownHome, phiHome, pixHome, settingsHome } from "../plugins/shared/phi-home.ts";
+import { fellBack, setStateMoved, setStateOnly, stateDiffers, stateMoved, stateOnlyOwn, syncState } from "../plugins/shared/phidb.ts";
 import { runFiles } from "../plugins/shared/run-files.ts";
 
 export const FOLDERS = ["proactive", "boards", "avatars", "runs", "artifacts/images", "slots"];
+/** Does the pix in this folder know the mark `only`? */
+export const knowsOnly = root => { try { return readFileSync(join(root, "plugins/shared/phi-home.ts"), "utf8").includes("onlyOwn"); } catch { return false; } };
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 const stat = path => lstatSync(path, { throwIfNoEntry: false });
 const isFolder = path => !!stat(path)?.isDirectory(), isLink = path => !!stat(path)?.isSymbolicLink();
@@ -110,8 +114,9 @@ export async function copyHistory() {
 /** What differs between the two places, and where the folders are. */
 export function check() {
 	readConfig(); syncConfig(); syncState();
+	const writes = onlyOwn() && stateOnlyOwn() ? "~/.pix" : onlyOwn() === stateOnlyOwn() ? "both" : "unclear: run stop-old or write-old again";
 	const at = name => { const { old, own } = places(name); return isFolder(old) ? "~/.phi" : isLink(old) && isFolder(own) ? "~/.pix" : existsSync(old) || existsSync(own) ? "unclear" : "nowhere"; };
-	return { settings: configDiffers(), state: stateDiffers(), folders: Object.fromEntries(FOLDERS.map(n => [n, at(n)])), history: existsSync(join(ownHome(), "history.db")) ? "~/.pix" : "~/.phi" };
+	return { writes, settings: configDiffers(), state: stateDiffers(), folders: Object.fromEntries(FOLDERS.map(n => [n, at(n)])), history: existsSync(join(ownHome(), "history.db")) ? "~/.pix" : "~/.phi" };
 }
 
 /** Every file this user's processes have open: {pid, inode, path}. */
@@ -167,9 +172,12 @@ function olderPix() {
 }
 /** phi's own processes have only phi.db open. Its helper programs in bin/ hold no pix code. Its server does (plugins/<name>/api.ts) and keeps the
  * copy it loaded first until it restarts, so it counts as new only when it started after ~/.pix/live last changed. */
-function phiOnly(pid, since) {
+function startOf(pid) {
 	const line = spawnSync("/bin/ps", ["-o", "lstart=,command=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).stdout?.trim() ?? "";
-	const started = Date.parse(`${line.slice(0, 24)} UTC`), command = line.slice(24).trim(), homes = [phiHome(), real(phiHome())];
+	return { started: Date.parse(`${line.slice(0, 24)} UTC`), command: line.slice(24).trim() };
+}
+function phiOnly(pid, since) {
+	const { started, command } = startOf(pid), homes = [phiHome(), real(phiHome())];
 	if (homes.some(h => command.startsWith(`${h}/bin/`))) return true;
 	return homes.some(h => command.includes(` ${h}/releases/`) || command.includes(` ${h}/live/`)) && started > since;
 }
@@ -189,11 +197,39 @@ export function readNew({ listed = accountsListed() } = {}) {
 export function readOld() {
 	if (!hasPhi()) throw new Error("there is no ~/.phi to go back to");
 	if (!stateMoved() && !settingsAreMoved() && !fellBack()) return "pix reads ~/.phi already, nothing to do";
+	if (stateOnlyOwn() || onlyOwn()) writeOld();
 	readConfig(); syncConfig();
 	setStateMoved(false, () => setSettingsMoved(false));
 	return "pix reads ~/.phi again, settings and state";
 }
+/** Who runs a pix that does not know the mark `only`: it would find rows gone in phi.db and read that file again. A session by its own record (it
+ * reloads in place); any other process that has pix.db open (4u's daemon, phi's server) keeps what it loaded, so it must have started after the last switch. */
+function beforeOnly() {
+	const live = join(pixHome(), "live"), files = runFiles(join(pixHome(), "run")), pids = new Set(files.map(f => f.pid));
+	const since = knowsOnly(live) ? lstatSync(live).mtimeMs : Infinity, paths = new Set([join(ownHome(), "pix.db"), join(real(ownHome()), "pix.db")]);
+	const others = [...new Set(openFiles().filter(h => paths.has(h.path)).map(h => h.pid))].filter(pid => pid !== process.pid && !pids.has(pid) && !(startOf(pid).started > since));
+	return [...files.filter(f => !f.record?.root || !knowsOnly(f.record.root)).map(f => `${f.record?.name ?? "a session"} (pid ${f.pid})`), ...others.map(pid => `pid ${pid} (${startOf(pid).command.slice(0, 80)})`)];
+}
+export function stopOld() {
+	if (!hasPhi()) return "there is no ~/.phi: pix writes only ~/.pix already, nothing to do";
+	if (stateOnlyOwn() && onlyOwn()) return "pix writes only ~/.pix already, nothing to do";
+	const older = [...olderPix(), ...beforeOnly()];
+	if (older.length) throw new Error(`these run a pix that does not know this step: ${older.join(", ")}. Restart them first; nothing was changed`);
+	readConfig(); syncConfig();
+	setStateOnly(true, () => setSettingsOnly(true));
+	return "pix writes only ~/.pix from now on; what it had in ~/.phi stays there as it is";
+}
+export function writeOld() {
+	if (!hasPhi()) throw new Error("there is no ~/.phi to write to");
+	if (!stateOnlyOwn() && !onlyOwn()) return "~/.phi is written already, nothing to do";
+	setStateOnly(false, () => setSettingsOnly(false));
+	syncConfig();
+	const keys = configDiffers();
+	return `~/.phi has all of pix's data again and is written${keys.length ? `. BUT ${keys.join(", ")} was changed by hand in ~/.phi/config.json and is not the same` : ""}`;
+}
 const COMMANDS = {
+	"stop-old": stopOld,
+	"write-old": writeOld,
 	switch: () => readNew(),
 	unswitch: readOld,
 	check: () => { const r = check(); if (r.settings.length || r.state.length) process.exitCode = 1; return JSON.stringify(r, null, 2); },

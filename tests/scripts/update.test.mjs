@@ -117,6 +117,19 @@ test("--back refuses a version that lacks a provider the config names, prints th
 	set(["{ broken", pi[1].replace("pi-anthropic", "phi-anthropic")]); assert.equal(back(t.home, v2).status, 0, "a broken config does not stop going back");
 });
 
+// PLAN step 14: a version that does not know the mark `only` reads ~/.phi again, so that file gets pix's data before the switch.
+test("--back to a version from before stop-old writes ~/.phi first; when that fails it does not go, unless --force", async () => {
+	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); t.commit(2); await update(t.home, undefined, t.o); const v2 = t.live();
+	const phi = join(t.base, "phi"), env = { HOME: t.home, PIX_HOME: t.home, PHI_HOME: phi, PATH: "/nowhere" }, own = join(t.home, "config.json"), old = join(phi, "config.json"); mkdirSync(phi);
+	const go = (...a) => spawnSync(process.execPath, [script, "--back", ...a], { encoding: "utf8", env }), data = (...a) => execFileSync(process.execPath, [join(script, "../own-data.mjs"), ...a], { encoding: "utf8", env: { ...env, PATH: process.env.PATH } });
+	writeFileSync(old, JSON.stringify({ accounts: [{ id: "a" }] })); data("switch"); data("stop-old");
+	const j = JSON.parse(readFileSync(own, "utf8")); writeFileSync(own, JSON.stringify({ ...j, accounts: [{ id: "a" }, { id: "b" }] })); assert.equal(JSON.parse(readFileSync(old, "utf8")).accounts.length, 1);
+	const db = join(t.home, "pix.db"), good = readFileSync(db); writeFileSync(db, "broken"); for (const x of ["-wal", "-shm"]) rmSync(db + x, { force: true });
+	const no = go(v1); assert.equal(no.status, 1, no.stdout); assert.match(no.stderr, /needs pix's data in ~\/\.phi/); assert.equal(t.live(), v2);
+	assert.equal(go(v1, "--force").status, 0); assert.equal(t.live(), v1); assert.equal(go(v2, "--force").status, 0);
+	writeFileSync(db, good); const r = go(v1); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /has all of pix's data again/); assert.equal(t.live(), v1);
+	assert.equal(JSON.parse(readFileSync(old, "utf8")).accounts.length, 2);
+});
 test("--back refuses a version that is not kept", () => { assert.throws(() => backTarget(setup().home, "abc"), /is not kept/); });
 
 test("a home reached through a link: the version in use is still recognised", async () => {

@@ -4,7 +4,7 @@
 // Rule: model-roles loads in plain Pi (no plugins/core, no state/), keeps models.yaml where Pi keeps its own files, and
 // under Phi (PHI_HOME unset) takes the host's phi home so ~/.phi/models.yaml stays the file.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,7 +42,7 @@ test("plain Pi keeps models.yaml in its agent dir, never in ~/.phi", async t => 
 test("under Phi with PHI_HOME unset, the host's phi home is the one models.yaml", async t => {
 	const dir = await mkdtemp(join(tmpdir(), "pi-roles-host-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	const env = { ...process.env, PI_CODING_AGENT_DIR: join(dir, "agent"), HOME: dir }; delete env.PHI_HOME;
+	const env = { ...process.env, PI_CODING_AGENT_DIR: join(dir, "agent"), HOME: dir }; delete env.PHI_HOME; await mkdir(join(dir, ".phi"));
 	const js = `const m = await import(${JSON.stringify(join(root, "plugins/shared/role-models.ts"))});
 		const { default: roles } = await import(${JSON.stringify(join(root, "plugins/model-roles/index.ts"))});
 		const handlers = new Map();

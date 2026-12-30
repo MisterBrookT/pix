@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import type * as Yaml from "yaml";
 import { familyVersion, resolveModel } from "./models.ts";
 import { currentKey, sameProvider } from "./provider-ids.ts";
+import { phiHome, settingsHome } from "./phi-home.ts";
 
 // Where models.yaml and its stamps live: PHI_HOME when set, else the Phi host's home (hostServices(pi).phiHome, bound by the
 // plugin entry through bindRoleHome so a Phi session with PHI_HOME unset keeps ~/.phi/models.yaml), else Pi's agent dir
@@ -18,7 +19,7 @@ const bound = () => (globalThis as { [HOME_KEY]?: HomeFn })[HOME_KEY];
 export const bindRoleHome = (home: HomeFn | undefined): void => { (globalThis as { [HOME_KEY]?: HomeFn })[HOME_KEY] = home; };
 // Pi's agent dir is PI_CODING_AGENT_DIR, else ~/.pi/agent (what getAgentDir() returns); not imported, so startup loads no Pi SDK here.
 const agentDir = (): string => process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
-const roleHome = (): string => process.env.PHI_HOME ?? bound()?.() ?? agentDir();
+const roleHome = (): string => { const h = process.env.PHI_HOME ?? bound()?.(); return !h ? agentDir() : h === phiHome() ? settingsHome() : h; };
 
 export const DEFAULT_MODELS_YAML = `# Ordered models by role. Each entry is provider/id, optionally followed by :effort.
 # provider/family (pi-anthropic/opus) is the newest version of that family; provider/id pins one version.

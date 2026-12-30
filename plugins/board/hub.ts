@@ -1,11 +1,11 @@
-// The board's hub side (brook 12-12, plugins/board/README.md): each board is ~/.phi/boards/<name>.json (its strokes) and
+// The board's hub side (brook 12-12, plugins/board/README.md): each board is ~/.pix/boards/<name>.json (its strokes) and
 // <name>.png (what it looks like, for a terminal agent). Pages save here and hear each other's changes as `board` events.
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, renameSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { ownFolder } from "../shared/phi-home.ts";
 import type { HubPlugin, RelayRule } from "../shared/hub-plugin.ts";
 
-export const boardsDir = () => join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "boards");
+export const boardsDir = () => ownFolder("boards");
 const NAME = "[A-Za-z0-9_-]{1,60}";
 const one = new RegExp(`^/api/board/(${NAME})$`), stroke = new RegExp(`^/api/board/(${NAME})/stroke$`);
 

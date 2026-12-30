@@ -5,10 +5,21 @@
 //   user_version 0 means version 1. A higher number: read, but do not write. Changes only add (a table, a column, a key).
 //   Open: busy_timeout first, then WAL, then synchronous=NORMAL. Change a map: BEGIN IMMEDIATE on the one connection from
 //   writable(), with this file's kvSet. Claim a key: INSERT OR IGNORE.
+//
+// pix's own copy, $PIX_HOME/pix.db (2026-12-30, "pix knows nothing of phi"): same tables, attached to the same connection as `own`.
+//   State (kv, usage): one transaction writes both, so they cannot drift apart. Reads take phi.db, until kv `moved` = true in pix.db says
+//     that pix.db is the one to read; then phi.db is still written, so an older version can come back.
+//   Logs: a row is written to pix.db only. copied('log') is the last id of phi.db that is in pix.db too; a read takes pix.db and phi.db's
+//     rows after that id, so none is missing and none comes twice.
+//   A version from before this writes phi.db alone. That is seen at once, because reads take phi.db, and syncState() brings it over
+//     (a deleted key too) when the next process opens the file, at each health run, and once more before `moved` is set.
+//   No ~/.phi: pix.db is the only file, with `moved` set from the start.
+//   Every write transaction locks phi.db first, then pix.db (BEGIN IMMEDIATE takes them in that order), so two never wait for each other.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { homeRefusal, phiHome } from "./phi-home.ts";
+import { ownsKey, ownsKind } from "./own-keys.ts";
+import { hasPhi, homeRefusal, ownHome, phiHome } from "./phi-home.ts";
 
 /** The highest user_version this code may write: 0, which means version 1. */
 const USER_VERSION = 0;
@@ -28,11 +39,18 @@ export function useWal(db: DatabaseSync) {
 	catch (e) { if (i > 50) throw e; const t = Date.now() + 20; while (Date.now() < t) { /* brief wait */ } }
 }
 
-/** The one connection to phi.db per process, for reads (writes: writable()). h = the Phi home; tests pass their own. */
+const TABLES = (own = "") => `CREATE TABLE IF NOT EXISTS ${own}kv(key TEXT PRIMARY KEY, value TEXT, updated INTEGER);
+	CREATE TABLE IF NOT EXISTS ${own}log(id INTEGER PRIMARY KEY, at INTEGER, kind TEXT, data TEXT);
+	CREATE INDEX IF NOT EXISTS ${own}log_kind_at ON log(kind, at);`;
+const USAGE = (own = "") => `CREATE TABLE IF NOT EXISTS ${own}usage(name TEXT, day TEXT, count INTEGER, PRIMARY KEY(name, day));`;
+const both = new WeakSet<DatabaseSync>(); // connections with pix.db attached
+
+/** The one connection per process, for reads (writes: writable()). h = the Phi home. Another one than this process's (tests) is only that file. */
 export function open(h = phiHome()): DatabaseSync {
-	const p = phiDbPath(h), had = dbs.get(p);
+	const mine = h === phiHome(), alone = mine && !hasPhi(), own = join(ownHome(), "pix.db");
+	const p = alone ? own : phiDbPath(h), id = mine && !alone ? `${p} ${own}` : p, had = dbs.get(id);
 	if (had) return had;
-	mkdirSync(h, { recursive: true });
+	mkdirSync(alone || !mine ? join(p, "..") : ownHome(), { recursive: true });
 	const db = new DatabaseSync(p);
 	try {
 		// busy_timeout first: several processes opening a new db at once must wait, not fail on the WAL switch.
@@ -42,13 +60,62 @@ export function open(h = phiHome()): DatabaseSync {
 			// NORMAL: with FULL every commit fsyncs while it holds the write lock, and waiters starve on a slow disk. A crash of
 			// the app loses nothing; a power cut may lose the last commits, never the file.
 			db.exec("PRAGMA synchronous=NORMAL");
-			db.exec(`CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT, updated INTEGER);
-		CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, at INTEGER, kind TEXT, data TEXT);
-		CREATE INDEX IF NOT EXISTS log_kind_at ON log(kind, at);`);
+			db.exec(TABLES());
+			if (alone) { db.exec(USAGE()); db.prepare("INSERT OR IGNORE INTO kv(key,value,updated) VALUES('moved','true',?)").run(Date.now()); }
+			else if (mine) attach(db, own);
 		}
 	} catch (e) { db.close(); throw e; }
-	dbs.set(p, db);
+	dbs.set(id, db);
 	return db;
+}
+function attach(db: DatabaseSync, own: string): void {
+	const file = new DatabaseSync(own); // WAL is set on its own connection: the retry in useWal is for one file
+	try { file.exec(`PRAGMA busy_timeout=${BUSY_MS}`); useWal(file); file.exec(`${TABLES()}${USAGE()}CREATE TABLE IF NOT EXISTS copied(path TEXT PRIMARY KEY, upto INTEGER);`); } finally { file.close(); }
+	db.prepare("ATTACH ? AS own").run(own);
+	db.exec("PRAGMA own.synchronous=NORMAL");
+	db.function("owns_key", { deterministic: true }, k => Number(ownsKey(String(k))));
+	db.function("owns_kind", { deterministic: true }, k => Number(ownsKind(String(k))));
+	both.add(db);
+	syncState(db);
+}
+
+/** Does pix read its own copy? Asked at each read: another process may set it. */
+const moved = (db: DatabaseSync): boolean => both.has(db) && db.prepare("SELECT value FROM own.kv WHERE key='moved'").get()?.value === "true";
+/** All of `work` in one write transaction on both files, or in the one that is open already. */
+function whole<T>(db: DatabaseSync, work: () => T): T {
+	if (db.isTransaction) return work();
+	db.exec("BEGIN IMMEDIATE");
+	try { const r = work(); db.exec("COMMIT"); return r; } catch (e) { if (db.isTransaction) db.exec("ROLLBACK"); throw e; }
+}
+
+const DIFFERENT = `SELECT key, value, updated FROM main.kv WHERE owns_key(key) EXCEPT SELECT key, value, updated FROM own.kv`;
+const GONE = `SELECT key FROM own.kv WHERE owns_key(key) EXCEPT SELECT key FROM main.kv`;
+const LOG_END = "coalesce((SELECT upto FROM own.copied WHERE path='log'), 0)";
+const NEW_ROWS = `FROM main.log WHERE id>${LOG_END} AND owns_kind(kind)`;
+const COUNTS = "name LIKE '/%'"; // slash commands are pix's; `phone:` rows are phi's
+const hasUsage = (db: DatabaseSync) => !!db.prepare("SELECT 1 FROM main.sqlite_master WHERE name='usage'").get();
+/** Bring what is only in phi.db to pix.db: rows, changes and deletions. One transaction, so a crash leaves nothing half done, and of many
+ * processes the first does the work. State stops here once `moved` is set: then pix.db is the newer one. */
+export function syncState(db = open()): void {
+	if (!both.has(db) || userVersion(db) > USER_VERSION) return;
+	const any = (sql: string) => !!db.prepare(`SELECT 1 FROM (${sql}) LIMIT 1`).get();
+	const state = () => !moved(db) && (any(DIFFERENT) || any(GONE)), logs = () => any(`SELECT 1 ${NEW_ROWS}`), counts = () => !moved(db) && hasUsage(db);
+	if (!state() && !logs() && !counts()) return; // most starts: no lock
+	whole(db, () => {
+		if (state()) db.exec(`DELETE FROM own.kv WHERE key IN (${GONE});
+			INSERT INTO own.kv(key,value,updated) SELECT * FROM (${DIFFERENT}) WHERE true ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated;`);
+		if (logs()) db.exec(`INSERT INTO own.log(at,kind,data) SELECT at, kind, data ${NEW_ROWS} ORDER BY id;`);
+		db.exec("INSERT INTO own.copied(path,upto) SELECT 'log', coalesce(max(id),0) FROM main.log WHERE true ON CONFLICT(path) DO UPDATE SET upto=max(upto, excluded.upto);");
+		if (counts()) db.exec(`DELETE FROM own.usage WHERE ${COUNTS}; INSERT INTO own.usage SELECT name, day, count FROM main.usage WHERE ${COUNTS};`);
+	});
+}
+/** What differs between the two places: keys, and slash command counts. Empty: equal. */
+export function stateDiffers(db = open()): string[] {
+	if (!both.has(db)) return [];
+	const keys = db.prepare(`SELECT key FROM (${DIFFERENT}) UNION SELECT key FROM (${GONE}) ORDER BY key`).all().map(r => String(r.key));
+	const pairs = (from: string) => `SELECT name, day, count FROM ${from}.usage WHERE ${COUNTS}`;
+	const n = hasUsage(db) && db.prepare(`SELECT 1 FROM (${pairs("main")} EXCEPT ${pairs("own")}) UNION ALL SELECT 1 FROM (${pairs("own")} EXCEPT ${pairs("main")}) LIMIT 1`).get();
+	return n ? [...keys, "usage"] : keys;
 }
 export function closePhiDb() { for (const d of dbs.values()) try { d.close(); } catch { /* already closed */ } dbs.clear(); }
 
@@ -65,24 +132,65 @@ export function writable(h = phiHome()): DatabaseSync {
 	return current(h);
 }
 
+const PUT = (at: string) => `INSERT INTO ${at}.kv(key,value,updated) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated`;
 export function kvGet<T = unknown>(key: string, fallback?: T, h = phiHome()): T {
-	try { const r = open(h).prepare("SELECT value FROM kv WHERE key=?").get(key); return r ? JSON.parse(r.value as string) : fallback as T; } catch { return fallback as T; }
+	try { const d = open(h), r = d.prepare(`SELECT value FROM ${ownsKey(key) && moved(d) ? "own" : "main"}.kv WHERE key=?`).get(key); return r ? JSON.parse(r.value as string) : fallback as T; } catch { return fallback as T; }
 }
+/** Our key goes to both files, the new one last. */
 export function kvSet(key: string, value: unknown, h = phiHome()): void {
-	writable(h).prepare("INSERT INTO kv(key,value,updated) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated").run(key, JSON.stringify(value), Date.now());
+	const d = writable(h), row = [key, JSON.stringify(value), Date.now()] as const;
+	if (!ownsKey(key) || !both.has(d)) { d.prepare(PUT("main")).run(...row); return; }
+	whole(d, () => { d.prepare(PUT("main")).run(...row); d.prepare(PUT("own")).run(...row); });
 }
-export function kvDel(key: string, h = phiHome()): void { writable(h).prepare("DELETE FROM kv WHERE key=?").run(key); }
+export function kvDel(key: string, h = phiHome()): void {
+	const d = writable(h), del = (at: string) => d.prepare(`DELETE FROM ${at}.kv WHERE key=?`).run(key);
+	if (!ownsKey(key) || !both.has(d)) { del("main"); return; }
+	whole(d, () => { del("main"); del("own"); });
+}
 
+/** The file that takes a new row of this kind. */
+const logAt = (d: DatabaseSync, kind: string) => both.has(d) && ownsKind(kind) ? "own" : "main";
 export function logAdd(kind: string, data: unknown, at = Date.now(), h?: string): void {
-	current(h).prepare("INSERT INTO log(at,kind,data) VALUES(?,?,?)").run(at, kind, JSON.stringify(data));
+	const d = current(h);
+	d.prepare(`INSERT INTO ${logAt(d, kind)}.log(at,kind,data) VALUES(?,?,?)`).run(at, kind, JSON.stringify(data));
 }
 export function logRead<T = unknown>(kind: string, since = 0, h?: string): { at: number; data: T }[] {
-	try { return open(h).prepare("SELECT at, data FROM log WHERE kind=? AND at>=? ORDER BY id").all(kind, since).map(r => ({ at: r.at as number, data: JSON.parse(r.data as string) })); } catch { return []; }
+	const rows = (from: string, more = "") => `SELECT at, data, id, '${from}' AS place FROM ${from}.log WHERE kind=$kind AND at>=$since${more}`;
+	try {
+		const d = open(h), joined = logAt(d, kind) === "own";
+		const sql = joined ? `${rows("own")} UNION ALL ${rows("main", ` AND id>${LOG_END}`)} ORDER BY at, place DESC, id` : `${rows("main")} ORDER BY id`;
+		return d.prepare(sql).all({ $kind: kind, $since: since }).map(r => ({ at: r.at as number, data: JSON.parse(r.data as string) }));
+	} catch { return []; }
 }
+/** Keep the last `n` rows of a kind. */
+export function logKeep(kind: string, n: number): void {
+	const d = writable(), log = `${logAt(d, kind)}.log`;
+	d.prepare(`DELETE FROM ${log} WHERE kind=? AND id NOT IN (SELECT id FROM ${log} WHERE kind=? ORDER BY id DESC LIMIT ?)`).run(kind, kind, n);
+}
+const places = (d: DatabaseSync) => both.has(d) ? ["main", "own"] : ["main"];
+/** SQLite gives the id of a deleted last row again, so `copied` never stays above phi.db's last id. */
+const lowerEnd = (d: DatabaseSync) => { if (both.has(d)) d.exec("UPDATE own.copied SET upto=min(upto, (SELECT coalesce(max(id),0) FROM main.log)) WHERE path='log'"); };
 /** Drop old rows: 90 days, or the kind's own time. */
 export function prune(now = Date.now(), h?: string): void {
-	const d = current(h); d.prepare("DELETE FROM log WHERE at<?").run(now - LOG_KEEP_MS);
-	for (const [k, ms] of Object.entries(LOG_KEEP_KIND_MS)) d.prepare("DELETE FROM log WHERE kind=? AND at<?").run(k, now - ms);
+	const d = current(h);
+	for (const at of places(d)) {
+		d.prepare(`DELETE FROM ${at}.log WHERE at<?`).run(now - LOG_KEEP_MS);
+		for (const [k, ms] of Object.entries(LOG_KEEP_KIND_MS)) d.prepare(`DELETE FROM ${at}.log WHERE kind=? AND at<?`).run(k, now - ms);
+	}
+	lowerEnd(d);
 }
 /** Drop every row of a kind (tests and resets). */
-export function logClear(kind: string, h?: string): void { current(h).prepare("DELETE FROM log WHERE kind=?").run(kind); }
+export function logClear(kind: string, h?: string): void { const d = current(h); for (const at of places(d)) d.prepare(`DELETE FROM ${at}.log WHERE kind=?`).run(kind); lowerEnd(d); }
+
+/** One more use of a slash command on `day`. */
+export function usageAdd(name: string, day: string, h?: string): void {
+	const d = writable(h);
+	d.exec(USAGE());
+	whole(d, () => { for (const at of name.startsWith("/") ? places(d) : ["main"]) d.prepare(`INSERT INTO ${at}.usage(name,day,count) VALUES(?,?,1) ON CONFLICT(name,day) DO UPDATE SET count=count+1`).run(name, day); });
+}
+export function usageSince(day: string, h?: string): { name: string; count: number }[] {
+	const d = open(h), old = hasUsage(d);
+	const from = moved(d) ? `(SELECT * FROM own.usage${old ? ` UNION ALL SELECT * FROM main.usage WHERE NOT ${COUNTS}` : ""})` : "main.usage";
+	if (!old && !moved(d)) return []; // nothing counted yet
+	return d.prepare(`SELECT name, SUM(count) AS count FROM ${from} WHERE day>=? GROUP BY name ORDER BY count DESC, name`).all(day).map(r => ({ name: String(r.name), count: Number(r.count) }));
+}

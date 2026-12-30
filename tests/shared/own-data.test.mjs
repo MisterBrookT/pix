@@ -1,0 +1,227 @@
+// @area tools @speed pr
+// brook 2026-12-30 ("pix knows nothing of phi", PLAN.md steps 10 to 12): "Build pix's own data home and try it, and its rollback, on a
+// COPY of the data." One release that is safe to roll back: state is in both places, logs once, folders move with a link left behind.
+import "../helpers/hermetic.mjs";
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { promisify } from "node:util";
+import { ownsKey, ownsKind, PHI_KEYS } from "../../plugins/shared/own-keys.ts";
+
+const run = promisify(execFile), url = p => new URL(p, import.meta.url).href, SCRIPT = new URL("../../scripts/own-data.mjs", import.meta.url).pathname;
+const IMPORTS = `const db = await import(${JSON.stringify(url("../../plugins/shared/phidb.ts"))}), conf = await import(${JSON.stringify(url("../../plugins/shared/config.ts"))}), homes = await import(${JSON.stringify(url("../../plugins/shared/phi-home.ts"))}), out = x => console.log(JSON.stringify(x));`;
+/** A home of its own, with a ~/.phi unless told otherwise. */
+function fresh(phi = true) {
+	const home = mkdtempSync(join(tmpdir(), "own-")), env = { ...process.env, HOME: home, PHI_HOME: join(home, ".phi"), PIX_HOME: join(home, ".pix"), PI_CODING_AGENT_DIR: join(home, ".pi/agent") };
+	delete env.STATE_EVENTS; if (phi) mkdirSync(join(home, ".phi"));
+	const old = join(home, ".phi"), own = join(home, ".pix");
+	return {
+		old, own, env,
+		/** Run code in a process of its own, as a session would. */
+		pix: async code => { const o = (await run(process.execPath, ["--input-type=module", "-e", IMPORTS + code], { env, timeout: 60_000 })).stdout.trim(); return o ? JSON.parse(o.split("\n").at(-1)) : undefined; },
+		script: async (...args) => { try { return { ok: true, text: (await run(process.execPath, [SCRIPT, ...args], { env, timeout: 60_000 })).stdout }; } catch (e) { return { ok: false, text: e.stderr || e.stdout }; } },
+		json: path => JSON.parse(readFileSync(join(home, path), "utf8")),
+	};
+}
+const sql = (file, text, ...args) => { const d = new DatabaseSync(file); try { d.exec("PRAGMA busy_timeout=5000"); const s = d.prepare(text); return /^\s*select/i.test(text) ? s.all(...args).map(r => ({ ...r })) : s.run(...args); } finally { d.close(); } };
+/** What a version from before this does: it knows phi.db only. */
+function oldPix(h) {
+	const file = join(h.old, "phi.db"), d = new DatabaseSync(file);
+	d.exec("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT, updated INTEGER); CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, at INTEGER, kind TEXT, data TEXT)"); d.close();
+	return {
+		set: (k, v) => sql(file, "INSERT OR REPLACE INTO kv VALUES(?,?,?)", k, JSON.stringify(v), 5), del: k => sql(file, "DELETE FROM kv WHERE key=?", k),
+		log: (kind, n, at = Date.now()) => sql(file, "INSERT INTO log(at,kind,data) VALUES(?,?,?)", at, kind, JSON.stringify({ n })), kv: () => sql(file, "SELECT key, value FROM kv ORDER BY key"),
+	};
+}
+const own = h => sql(join(h.own, "pix.db"), "SELECT key, value FROM kv ORDER BY key").map(r => r.key);
+
+test("the first start copies pix's rows and leaves phi's and the claims; a second one changes nothing", async () => {
+	const h = fresh(), was = oldPix(h);
+	for (const k of ["route", "health-memory", "talk:a", "release-good", "alert-claim:x", "kept:s", "tools"]) was.set(k, { k });
+	was.log("route-event", 1); was.log("session-tool", 2);
+	const before = was.kv(), read = "out([db.kvGet('route'), db.logRead('route-event').length, db.stateDiffers()])";
+	for (let i = 0; i < 2; i++) assert.deepEqual(await h.pix(read), [{ k: "route" }, 1, []]);
+	assert.deepEqual(own(h), ["health-memory", "route", "talk:a"]); assert.deepEqual(was.kv(), before, "the old place is untouched");
+	assert.deepEqual(sql(join(h.own, "pix.db"), "SELECT kind FROM log").map(r => r.kind), ["route-event"]);
+});
+
+test("state is written to both places; a write and a deletion by an older version are picked up", async () => {
+	const h = fresh(), was = oldPix(h);
+	await h.pix("db.kvSet('fast', 1); db.kvSet('strip', 1); db.kvSet('kept:s', [1])");
+	assert.deepEqual(was.kv().map(r => r.key), ["fast", "kept:s", "strip"]); assert.deepEqual(own(h), ["fast", "strip"]);
+	was.set("fast", 2); was.del("strip");
+	assert.deepEqual(await h.pix("out([db.kvGet('fast'), db.kvGet('strip', 'gone'), db.stateDiffers()])"), [2, "gone", []]);
+	assert.deepEqual(own(h), ["fast"]);
+	await h.pix("db.kvDel('fast')"); assert.deepEqual([was.kv().map(r => r.key), own(h)], [["kept:s"], []]);
+});
+
+test("a new log row is in one place; reads join both, in time order, none twice, also while an older version writes", async () => {
+	const h = fresh(), was = oldPix(h), read = "db.logRead('route-event').map(r => r.data.n)";
+	was.log("route-event", 1, 1);
+	assert.deepEqual(await h.pix(`db.logAdd('route-event', { n: 2 }, 2); out(${read})`), [1, 2]);
+	was.log("route-event", 3, 3); was.log("route-event", 0, 0);
+	assert.deepEqual(await h.pix(`out(${read})`), [0, 1, 2, 3]);
+	assert.equal(sql(join(h.old, "phi.db"), "SELECT count(*) AS n FROM log")[0].n, 3);
+});
+
+test("a row the older version adds while this process is open is read at once", async () => {
+	const h = fresh(); oldPix(h);
+	assert.deepEqual(await h.pix(`db.logAdd('route-event', { n: 1 }, 1); const { DatabaseSync } = await import("node:sqlite"); const d = new DatabaseSync(${JSON.stringify(join(h.old, "phi.db"))}); d.exec("INSERT INTO log(at,kind,data) VALUES(2,'route-event','{\\"n\\":2}')"); d.exec("INSERT INTO kv VALUES('fast','7',1)"); out([db.logRead('route-event').map(r => r.data.n), db.kvGet('fast')])`), [[1, 2], 7]);
+});
+
+test("8 processes at the first start: each row once, all writes kept, both places equal", async () => {
+	const h = fresh(), was = oldPix(h);
+	for (let i = 0; i < 200; i++) { was.set(`talk:${i}`, i); was.log("cache-event", i); }
+	await Promise.all(Array.from({ length: 8 }, (_, i) => h.pix(`for (let n = 0; n < 20; n++) { db.kvSet('talk:p${i}-' + n, n); db.logAdd('cache-event', { n: '${i}-' + n }); }`)));
+	assert.deepEqual(await h.pix("const rows = db.logRead('cache-event').map(r => String(r.data.n)); out([rows.length, new Set(rows).size, db.stateDiffers()])"), [360, 360, []]);
+	assert.equal(own(h).length, 360);
+});
+
+test("killed in the middle of the copy: the next start does it whole", async () => {
+	const h = fresh(), was = oldPix(h);
+	for (let i = 0; i < 20_000; i++) if (i < 50) was.set(`talk:${i}`, i);
+	{ const d = new DatabaseSync(join(h.old, "phi.db")); d.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<150000) INSERT INTO log(at,kind,data) SELECT i, 'cache-event', '{\"n\":1}' FROM n"); d.close(); }
+	const p = spawn(process.execPath, ["--input-type=module", "-e", `${IMPORTS} console.log("start"); db.open();`], { env: h.env, stdio: ["ignore", "pipe", "ignore"] });
+	await new Promise(done => p.stdout.once("data", done)); const over = new Promise(done => p.once("exit", done));
+	setTimeout(() => p.kill("SIGKILL"), 60); await over;
+	assert.deepEqual(await h.pix("out([db.logRead('cache-event').length, db.stateDiffers()])"), [150_000, []]);
+	assert.equal(sql(join(h.own, "pix.db"), "SELECT count(*) AS n FROM log")[0].n, 150_000);
+});
+
+test("with the marker pix.db is read, and phi.db is still written for a version that comes back", async () => {
+	const h = fresh(), was = oldPix(h); was.set("fast", 1); await h.pix("db.open()");
+	sql(join(h.own, "pix.db"), "INSERT INTO kv VALUES('moved','true',1)"); was.set("fast", "stale");
+	assert.equal(await h.pix("out(db.kvGet('fast'))"), 1);
+	await h.pix("db.kvSet('fast', 3)"); assert.deepEqual(was.kv(), [{ key: "fast", value: "3" }]);
+});
+
+test("without a ~/.phi everything is in ~/.pix, and nothing makes a ~/.phi", async () => {
+	const h = fresh(false);
+	assert.deepEqual(await h.pix(`db.kvSet('fast', 1); db.kvSet('kept:s', 2); db.logAdd('route-event', { n: 1 }); conf.writeAccounts([{ id: 'a' }]);
+		out([db.kvGet('fast'), db.kvGet('kept:s'), db.logRead('route-event').length, conf.readConfig().accounts.map(a => a.id), homes.lockHome() === ${JSON.stringify(h.own)}, homes.ownFolder('boards') === ${JSON.stringify(join(h.own, "boards"))}])`), [1, 2, 1, ["a"], true, true]);
+	assert.equal(existsSync(h.old), false);
+	assert.deepEqual(readdirSync(h.own).filter(f => !f.startsWith("pix.db")), ["config.json"]);
+});
+
+const settings = (h, home, x) => writeFileSync(join(h[home], "config.json"), JSON.stringify(x));
+test("settings: pix's keys are copied, phi's are not, and an edit or an older version's write in the file we read follows", async () => {
+	const h = fresh(); settings(h, "old", { accounts: [{ id: "a" }], remote: { port: 1 }, knobs: { ui: {}, jobs: { heavySlots: 2 } } });
+	const read = "conf.readConfig(); out([conf.readConfig().accounts.map(a => a.id), conf.configEdited() ?? ''])";
+	assert.deepEqual(await h.pix(read), [["a"], ""]);
+	const { copied, ...copy } = h.json(".pix/config.json"); assert.ok(copied); assert.deepEqual(copy, { accounts: [{ id: "a" }], knobs: { jobs: { heavySlots: 2 } } });
+	settings(h, "old", { accounts: [{ id: "b" }], remote: { port: 1 } });
+	assert.deepEqual(await h.pix(read), [["b"], ""]); assert.deepEqual(h.json(".pix/config.json").accounts, [{ id: "b" }]); assert.equal(h.json(".pix/config.json").knobs, undefined);
+	await h.pix("conf.writeAccounts([{ id: 'c' }])");
+	for (const f of [".phi", ".pix"]) assert.deepEqual(h.json(`${f}/config.json`).accounts.map(a => a.id), ["c"]);
+	assert.deepEqual(h.json(".phi/config.json").remote, { port: 1 });
+});
+
+test("settings: a hand edit in the file nobody reads is named with the right file and never overwritten", async () => {
+	const h = fresh(); settings(h, "old", { accounts: [{ id: "a" }] }); await h.pix("conf.readConfig()");
+	settings(h, "own", { ...h.json(".pix/config.json"), accounts: [{ id: "mine" }] });
+	const said = await h.pix("conf.writeAccounts([{ id: 'b' }]); out(conf.configEdited())");
+	assert.match(said, /^accounts differs in \S+\.pix\/config\.json, .*\.phi\/config\.json/); assert.deepEqual(h.json(".pix/config.json").accounts, [{ id: "mine" }]);
+	// The other way round once the marker is set.
+	const g = fresh(); settings(g, "old", { accounts: [{ id: "a" }], remote: {} }); await g.pix("conf.readConfig()");
+	settings(g, "own", { ...g.json(".pix/config.json"), moved: true, accounts: [{ id: "new" }] });
+	assert.deepEqual(await g.pix("out([conf.readConfig().accounts[0].id, conf.configEdited() ?? ''])"), ["new", ""]);
+	assert.deepEqual(g.json(".phi/config.json"), { remote: {}, accounts: [{ id: "new" }] }, "a right edit goes to the old file too");
+	settings(g, "old", { accounts: [{ id: "wrong" }], remote: {} });
+	assert.match(await g.pix("conf.readConfig(); out(conf.configEdited())"), /^accounts differs in \S+\.phi\/config\.json/); assert.equal(g.json(".phi/config.json").accounts[0].id, "wrong");
+});
+
+const DAEMON = join(import.meta.dirname, "../../plugins/foryou/db.ts");
+// A connection from before the first swap ("kept") and a new one every turn. Every error is counted by connection and step; an open that
+// failed is tried once more.
+const WRITER = `const { DatabaseSync } = await import("node:sqlite"); const file = process.argv[2]; let saved = 0, stop = false; const errors = {}; process.on("SIGTERM", () => { stop = true; });
+	const step = (name, f) => { try { return f(); } catch (e) { const k = name + " " + (e.errcode ?? e.message); errors[k] = (errors[k] ?? 0) + 1; throw e; } };
+	const open = who => step(who + " open", () => { const d = new DatabaseSync(file); try { d.exec("PRAGMA busy_timeout=8000"); d.prepare("SELECT count(*) FROM sqlite_master").get(); return d; } catch (e) { d.close(); throw e; } });
+	const use = (who, d) => { try { step(who + " read", () => d.prepare("SELECT count(*) FROM items").get()); step(who + " write", () => { d.exec("BEGIN IMMEDIATE"); d.exec("INSERT INTO items VALUES(1)"); }); step(who + " commit", () => d.exec("COMMIT")); saved++; } catch { try { d.exec("ROLLBACK"); } catch {} } };
+	const kept = open("kept"); use("kept", kept); console.log("ready");
+	while (!stop) { use("kept", kept); let d; try { d = open("new"); } catch { try { d = open("again"); } catch {} } if (d) { use("new", d); d.close(); } await new Promise(r => setTimeout(r, 1)); }
+	kept.close(); console.log(JSON.stringify({ saved, errors }));`;
+/** `n` writers on one foryou.db; end() -> what each saved and every error. */
+async function writers(h, n) {
+	const db = join(h.old, "proactive/foryou.db"), code = join(h.old, "writer.mjs"); mkdirSync(join(h.old, "proactive")); writeFileSync(code, WRITER);
+	{ const d = new DatabaseSync(db); d.exec("PRAGMA journal_mode=WAL; CREATE TABLE items(n)"); d.close(); }
+	const all = Array.from({ length: n }, () => { const p = spawn(process.execPath, [code, db], { stdio: ["ignore", "pipe", "inherit"] }); let text = ""; p.stdout.on("data", d => { text += d; }); return { p, ready: new Promise(r => p.stdout.once("data", r)), end: new Promise(r => p.once("close", () => r(JSON.parse(text.trim().split("\n").at(-1))))) }; });
+	await Promise.all(all.map(w => w.ready));
+	return { db, end: () => { for (const w of all) w.p.kill("SIGTERM"); return Promise.all(all.map(w => w.end)); } };
+}
+test("a folder moves and comes back while 4 processes write its database: open connections see nothing, only an open can fail, and once", async () => {
+	const h = fresh(); mkdirSync(join(h.own, "proactive"), { recursive: true }); writeFileSync(join(h.own, "proactive/daemon.log"), "");
+	const w = await writers(h, 4), inode = lstatSync(w.db).ino, folder = lstatSync(join(h.old, "proactive")).ino, m = `const s = await import(${JSON.stringify(SCRIPT)});`;
+	for (const [what, real, linked] of [["move", h.own, h.old], ["back", h.old, h.own], ["move", h.own, h.old]]) {
+		await h.pix(`${m} out(s.${what}("proactive"))`);
+		assert.equal(lstatSync(join(real, "proactive")).ino, folder); assert.equal(readlinkSync(join(linked, "proactive")), join(real, "proactive"));
+		assert.match(await h.pix(`${m} out(s.${what}("proactive"))`), /nothing to do/, "twice changes nothing");
+	}
+	const ends = await w.end();
+	for (const k of ends.flatMap(e => Object.keys(e.errors))) assert.match(k, /^new open (1802|14)$/, "no read, write or commit failed, no open connection, no second open");
+	for (const at of [h.old, h.own]) {
+		const file = join(at, "proactive/foryou.db"); assert.equal(lstatSync(file).ino, inode);
+		assert.equal(sql(file, "SELECT count(*) AS n FROM items")[0].n, ends.reduce((n, e) => n + e.saved, 0)); assert.equal(sql(file, "SELECT * FROM pragma_quick_check")[0].quick_check, "ok");
+	}
+	assert.equal(readdirSync(h.own).filter(f => f.startsWith("proactive.before-")).length, 1, "the leftover log is set aside");
+});
+
+test("4u's open is tried again after an I/O error, and after no other error", async () => {
+	// The first statement finds the folder gone: SQLite's own error 1802. The folder is back for the next try.
+	const code = (h, fail) => `const { DatabaseSync } = await import("node:sqlite"), fs = await import("node:fs"); const dir = ${JSON.stringify(join(h.old, "proactive"))}, exec = DatabaseSync.prototype.exec, seen = []; let n = 0;
+		DatabaseSync.prototype.exec = function (s) { if (n++) return exec.call(this, s); try { ${fail} } catch (e) { seen.push(e.errcode); throw e; } };
+		const store = await import(${JSON.stringify(DAEMON)}); let error = 0; try { store.db(dir).prepare("SELECT count(*) FROM items").get(); } catch (e) { error = e.errcode; } out([seen, error]);`;
+	const h = fresh(); mkdirSync(join(h.old, "proactive"));
+	assert.deepEqual(await h.pix(code(h, `fs.renameSync(dir, dir + "-x"); try { exec.call(this, s); } finally { fs.renameSync(dir + "-x", dir); }`)), [[1802], 0]);
+	const g = fresh(); mkdirSync(join(g.old, "proactive"));
+	assert.deepEqual(await g.pix(code(g, `exec.call(this, "SELECT * FROM nothing");`)), [[1], 1]);
+});
+
+test("move proactive: refuses while the daemon runs or somebody writes; then checks rows and that all have one file open", async () => {
+	const h = fresh(), db = join(h.old, "proactive/foryou.db"), code = join(h.old, "plugins/foryou/daemon.ts"); mkdirSync(join(h.old, "proactive")); mkdirSync(join(h.old, "plugins/foryou"), { recursive: true });
+	{ const d = new DatabaseSync(db); d.exec("PRAGMA journal_mode=WAL; CREATE TABLE items(n); INSERT INTO items VALUES(1),(2)"); d.close(); }
+	writeFileSync(code, `import { DatabaseSync } from "node:sqlite"; const d = new DatabaseSync(process.argv[2]); d.prepare("SELECT * FROM items").all(); console.log("ready"); setTimeout(() => d.close(), 60_000);`);
+	const p = spawn(process.execPath, [code, db], { stdio: ["ignore", "pipe", "inherit"] }), over = new Promise(r => p.once("exit", r)); await new Promise(r => p.stdout.once("data", r));
+	const still = () => assert.ok(lstatSync(join(h.old, "proactive")).isDirectory(), "nothing moved");
+	const r = await h.script("move", "proactive"); assert.equal(r.ok, false); assert.match(r.text, new RegExp(`daemon runs \\(pid ${p.pid}\\)`)); still(); p.kill(); await over;
+	const d = new DatabaseSync(db); d.exec("BEGIN IMMEDIATE; INSERT INTO items VALUES(3)");
+	const busy = await h.script("move", "proactive"); assert.equal(busy.ok, false); assert.match(busy.text, /is writing to foryou\.db/); still(); d.exec("COMMIT");
+	const ok = await h.script("move", "proactive"); assert.ok(ok.ok, ok.text); assert.match(ok.text, /"items":3/); assert.match(ok.text, /quick_check: ok/); assert.match(ok.text, /processes have it open, all the same file/);
+	d.exec("INSERT INTO items VALUES(4)"); d.close(); assert.equal(sql(join(h.own, "proactive/foryou.db"), "SELECT count(*) AS n FROM items")[0].n, 4, "the open connection goes on");
+	assert.ok((await h.script("back", "proactive")).ok); still();
+});
+
+test("a folder does not move onto data, or when it is another link", async () => {
+	const h = fresh(); mkdirSync(join(h.old, "boards")); mkdirSync(join(h.own, "boards"), { recursive: true }); writeFileSync(join(h.own, "boards/x.json"), "{}");
+	const r = await h.script("move", "boards"); assert.equal(r.ok, false); assert.match(r.text, /holds data already/); assert.ok(lstatSync(join(h.old, "boards")).isDirectory());
+	assert.equal((await h.script("back", "artifacts/images")).ok, false); assert.equal((await h.script("move", "etc")).ok, false);
+});
+
+test("history.db: copied whole once, and used from then on", async () => {
+	const h = fresh(), ask = `const i = await import(${JSON.stringify(url("../../plugins/shared/index-db.ts"))}); out(i.historyDb())`, old = join(h.old, "history.db");
+	{ const d = new DatabaseSync(old); d.exec("PRAGMA journal_mode=WAL; CREATE TABLE docs(a); INSERT INTO docs VALUES(1),(2)"); d.close(); }
+	assert.equal(await h.pix(ask), old);
+	assert.match((await h.script("history")).text, /docs 2/); assert.equal(await h.pix(ask), join(h.own, "history.db"));
+	assert.match((await h.script("history")).text, /nothing to do/); assert.deepEqual(readdirSync(h.own).filter(f => f.includes("tmp")), []);
+});
+
+test("events: pix writes in its own folder and reads both; a line in both counts once", async () => {
+	const h = fresh(), code = `const e = await import(${JSON.stringify(url("../../plugins/shared/event-log.ts"))});`, at = join(h.env.HOME, process.platform === "darwin" ? ".phi/state/events" : ".cache/mlkit/events", "loop");
+	await h.pix(`${code} e.emit("loop", "x", "note", { ts: 2 })`);
+	const line = readFileSync(join(h.own, "state/events/loop/x.jsonl"), "utf8"); mkdirSync(at, { recursive: true });
+	writeFileSync(join(at, "x.jsonl"), line + JSON.stringify({ v: 1, ts: 1, id: "old", event: "note" }) + "\n"); writeFileSync(join(at, "y.jsonl"), "");
+	assert.deepEqual(await h.pix(`${code} out([e.read("loop", "x").map(r => r.ts), e.subjects("loop")])`), [[1, 2], ["x", "y"]]);
+});
+
+test("every kv key and log kind the code names has an owner", async () => {
+	const root = new URL("../../", import.meta.url).pathname, unknown = [];
+	const { stdout } = await run("git", ["ls-files", "plugins", "scripts"], { cwd: root });
+	for (const f of stdout.split("\n").filter(p => /\.(ts|mjs)$/.test(p) && existsSync(join(root, p)))) for (const m of readFileSync(join(root, f), "utf8").matchAll(/\b(kv(?:Get|Set|Del|Update)|log(?:Add|Read))(?:<[^(]*>)?\((["`])([^"`$]+)/g)) {
+		const known = m[1].startsWith("kv") ? ownsKey(m[3]) || PHI_KEYS.includes(m[3]) || m[3].startsWith("kept:") : ownsKind(m[3]);
+		if (!known) unknown.push(`${f}: ${m[1]} ${m[3]}`);
+	}
+	assert.deepEqual(unknown, []);
+});

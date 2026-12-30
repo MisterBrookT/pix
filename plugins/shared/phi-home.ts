@@ -1,5 +1,5 @@
 // Where the shared Phi data lives: PHI_HOME, else ~/.phi (tests get a temp HOME and PHI_HOME from tests/helpers/hermetic.mjs).
-import { realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -17,6 +17,40 @@ export const userPhi = (home = homedir()): string => notReal(join(home, ".phi"),
 export const userAgent = (home = homedir()): string => notReal(join(home, ".pi/agent"), ".pi/agent");
 /** pix's own folder (versions, jobs): PIX_HOME, else ~/.pix. */
 export const pixHome = (env: NodeJS.ProcessEnv = process.env): string => notReal(env.PIX_HOME || join(homedir(), ".pix"), ".pix");
+const elsewhere = (): boolean => !!process.env.PHI_HOME && canonical(process.env.PHI_HOME) !== canonical(join(homedir(), ".phi"));
+/** Is there a ~/.phi, or a PHI_HOME asked for by name? Without one pix uses only its own folder, and never makes one. */
+export const hasPhi = (): boolean => elsewhere() || existsSync(phiHome());
+/** Where pix keeps its data: PIX_HOME, else ~/.pix. A PHI_HOME elsewhere (a test, a check run) keeps its copy inside itself: it must never
+ * be copied over the data in the real ~/.pix. */
+export const ownHome = (): string => !process.env.PIX_HOME && elsewhere() ? notReal(join(process.env.PHI_HOME!, "pix"), ".pix") : pixHome();
+/** Where the locks are: login renewal, the health worker, sent alerts. Two versions with different locks could renew one login twice, so
+ * they stay in ~/.phi until no session runs a version from before the move (PLAN.md step 13). */
+export const lockHome = (): string => hasPhi() ? phiHome() : ownHome();
+const kind = (path: string) => { const s = lstatSync(path, { throwIfNoEntry: false }); return s && (s.isDirectory() ? "folder" : s.isSymbolicLink() ? "link" : "other"); };
+/** A whole folder of pix's (proactive, boards, ...): in ~/.phi until scripts/own-data.mjs swaps it, then in ~/.pix with a link at the
+ * old path. So it is one folder for every version, and both paths work. */
+export function ownFolder(name: string, phi = phiHome()): string {
+	const old = join(phi, name), own = join(ownHome(), name);
+	return existsSync(phi) && (kind(old) === "folder" || kind(own) !== "folder") ? old : own;
+}
+/** A file that was copied or linked into ~/.pix (history.db, config/owners.json): that one as soon as it is there. */
+export function ownCopy(name: string): string {
+	const own = join(ownHome(), name);
+	return !hasPhi() || existsSync(own) ? own : join(phiHome(), name);
+}
+let marker = { file: "", stamp: "", moved: false };
+/** Does pix read its settings in ~/.pix? `"moved": true` in ~/.pix/config.json says so; without a ~/.phi always. */
+function settingsMoved(): boolean {
+	if (!hasPhi()) return true;
+	const file = join(ownHome(), "config.json"), st = statSync(file, { throwIfNoEntry: false }), stamp = st ? `${st.mtimeMs} ${st.size} ${st.ino}` : "";
+	if (marker.file !== file || marker.stamp !== stamp) {
+		// Unreadable: what it was before. The config check names the error.
+		try { marker = { file, stamp, moved: !!st && (JSON.parse(readFileSync(file, "utf8")) as { moved?: unknown }).moved === true }; } catch { return marker.file === file && marker.moved; }
+	}
+	return marker.moved;
+}
+/** The home of the settings pix reads now. */
+export const settingsHome = (): string => settingsMoved() ? ownHome() : phiHome();
 /** Pi's agent folder: PI_CODING_AGENT_DIR, else ~/.pi/agent. */
 export const agentHome = (env: NodeJS.ProcessEnv = process.env, home = homedir()): string => notReal(env.PI_CODING_AGENT_DIR || join(home, ".pi/agent"), ".pi/agent");
 

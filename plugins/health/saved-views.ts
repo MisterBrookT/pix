@@ -6,7 +6,7 @@ import { agentsTexts, realSources, usage, view, type HealthParts } from "./home.
 import { reportTexts } from "./report.ts";
 import { parseArgs, type Span } from "./time-report.ts";
 import type { Section } from "./view.ts";
-import { kvGet, kvSet, logAdd, logRead, writable } from "../shared/phidb.ts";
+import { kvGet, kvSet, logAdd, logKeep, logRead } from "../shared/phidb.ts";
 
 const KEEP = 3, HOUR = 3_600_000, SPANS: Span[] = ["month", "week", "day"], RHYTHM_DAYS = [7, 14, 30, 90];
 const kind = (name: string) => `health-view/${name}`;
@@ -18,7 +18,7 @@ export const savedAt = () => last("")?.at ?? 0;
 
 export function save(name: string, sections: Section[], at = Date.now()): void {
 	logAdd(kind(name), sections, at);
-	writable().prepare("DELETE FROM log WHERE kind=? AND id NOT IN (SELECT id FROM log WHERE kind=? ORDER BY id DESC LIMIT ?)").run(kind(name), kind(name), KEEP);
+	logKeep(kind(name), KEEP);
 }
 
 const two = (n: number) => String(n).padStart(2, "0");

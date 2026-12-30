@@ -179,6 +179,15 @@ test("4u's open is tried again after an I/O error, and after no other error", as
 	const g = fresh(); mkdirSync(join(g.old, "proactive"));
 	assert.deepEqual(await g.pix(code(g, `exec.call(this, "SELECT * FROM nothing");`)), [[1], 1]);
 });
+// lead 2026-12-30: "also retry error 14 (SQLITE_CANTOPEN), in foryou/db.ts only, same waits, same limit of about 1 s".
+test("4u's open is tried again when the file cannot be opened (14), for about 1 s, then the error is thrown", async () => {
+	// A folder at the file's path gives SQLite's own error 14. `gone`: after how many waits it is taken away.
+	const code = (h, gone) => `const fs = await import("node:fs"), dir = ${JSON.stringify(join(h.old, "proactive"))}, waits = [], wait = Atomics.wait; fs.mkdirSync(dir + "/foryou.db", { recursive: true });
+		Atomics.wait = (a, i, v, ms) => { waits.push(ms); if (waits.length === ${gone}) fs.rmdirSync(dir + "/foryou.db"); return wait(a, i, v, 1); };
+		const store = await import(${JSON.stringify(DAEMON)}); let error = 0; try { store.db(dir).prepare("SELECT count(*) FROM items").get(); } catch (e) { error = e.errcode; } out([waits, error]);`;
+	const h = fresh(); assert.deepEqual(await h.pix(code(h, 2)), [[20, 80], 0]);
+	const g = fresh(); assert.deepEqual(await g.pix(code(g, 99)), [[20, 80, 200, 300, 400], 14]);
+});
 
 test("move proactive: refuses while the daemon runs or somebody writes; then checks rows and that all have one file open", async () => {
 	const h = fresh(), db = join(h.old, "proactive/foryou.db"), code = join(h.old, "plugins/foryou/daemon.ts"); mkdirSync(join(h.old, "proactive")); mkdirSync(join(h.old, "plugins/foryou"), { recursive: true });

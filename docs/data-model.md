@@ -4,7 +4,8 @@ Where each store is, what it holds and who writes it. Paths in the last column a
 
 **Two places, while `~/.phi` exists.** pix's settings are written to `~/.pix/config.json` and `~/.phi/config.json`, its state to `~/.pix/pix.db` and `~/.phi/phi.db`; which key is pix's is in `shared/own-keys.ts`. Logs go to `pix.db` only, except the kinds an older version decides by. The tables below name the `~/.phi` place.
 - pix reads `~/.phi` until `node scripts/own-data.mjs switch`, then `~/.pix`: from then on edit `~/.pix/config.json`. The marks are `"moved": true` in that file and the key `moved` in `pix.db`.
-- Before a version that knows only `~/.phi` runs again: `node scripts/own-data.mjs unswitch`.
+- Before a version that knows only `~/.phi` runs again: `node scripts/own-data.mjs unswitch`. If that was forgotten: the next new version sees the newer rows in `~/.phi`, reads `~/.phi` again (it has everything), and `/health` says so.
+- `models.yaml` and its stamps are one file, in `~/.phi`, for every version.
 - `node scripts/own-data.mjs check` names what differs. Without `~/.phi`, only `~/.pix` is used.
 
 ## 4u

@@ -110,7 +110,7 @@ pix asks someone to act (new names only):
 
 - `answer(promise)` means "I do it". Call it before the handler returns. The first call counts; it returns `false` when someone else has the job.
 - Answered means pix does nothing itself, also when the promise rejects: the error's text is shown to the user as it is. Trying a second way could start a session twice.
-- Who answers `start`, `wake` or `restart` takes the start claim itself; pix does not take it before asking. The rules: `~/.pi/agent/run/start-<session id>`, `plugins/shared/start-claim.ts`.
+- Who answers `start`, `wake` or `restart` takes the start claim itself; pix does not take it before asking. The claim is the file `~/.pi/agent/run/start-<session id>`: made with the exclusive flag, counted by its age (120 s), deleted when the start clearly fails and when the session ends.
 - `restart` may stay unanswered. pix then does it alone.
 - Outside a session (alerts, the release follower) there is nobody to ask, so pix always uses its default, with the claim.
 

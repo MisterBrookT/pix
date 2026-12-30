@@ -342,14 +342,14 @@ test("/reload keeps a running job: the new instance gets its result and quiet ch
 		return { handlers, messages, call, ctx, status: () => statuses.get("phi-background"), wake: () => once(events, "wake", { signal: AbortSignal.timeout(10000) }).then(([m]) => m) };
 	};
 	const g = await gate(t);
-	const a = make();
+	const a = make(), requested = g.request(); // listen first: the job can ask before the reload is done
 	await a.call({ action: "start", command: g.command });
 	await a.handlers.get("session_shutdown")({ reason: "reload" }, a.ctx);
 	const b = make();
 	t.after(() => b.handlers.get("session_shutdown")({ reason: "quit" }, b.ctx));
 	assert.match(text(await b.call({ action: "output" })), /Job 1: running/, "the job is still running after reload");
 	assert.match(b.status() ?? "", /1 job/);
-	const res = await g.request();
+	const res = await requested;
 	const woke = b.wake();
 	res.end("done after reload");
 	const msg = await woke;

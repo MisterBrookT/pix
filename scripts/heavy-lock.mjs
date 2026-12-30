@@ -15,14 +15,15 @@ export const LOCK = process.env.PHI_HEAVY_LOCK ?? join(ownFolder("slots"), "test
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 const holder = path => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return undefined; } };
 /** No live owner: its pid is gone, or the file stayed unreadable for 2 s (a writer that died mid-write). */
-const stale = path => { const h = holder(path); if (h) return !alive(h.pid); try { return Date.now() - statSync(path).mtimeMs > 2000; } catch { return true; } };
+export const stale = path => { const h = holder(path); if (h) return !alive(h.pid); try { return Date.now() - statSync(path).mtimeMs > 2000; } catch { return false; /* released just now: the next try takes it. Removing it here could remove the next owner's */ } };
 
 /** Take the lock once if free or stale. -> true when `pid` now holds it. */
 export function tryLock(what, { path = LOCK, pid = process.pid } = {}) {
-	mkdirSync(dirname(path), { recursive: true });
+	// ELOOP: scripts/own-data.mjs moves the folder back just now, and for a moment the link leads to itself. Look again later.
+	try { mkdirSync(dirname(path), { recursive: true }); } catch (e) { if (e.code === "ELOOP") return false; throw e; }
 	for (let tries = 0; tries < 2; tries++) {
 		try { const fd = openSync(path, "wx"); writeSync(fd, JSON.stringify({ pid, session: process.env.PI_SESSION_NAME ?? "", cmd: what, at: Date.now() })); closeSync(fd); return true; }
-		catch (e) { if (e.code !== "EEXIST") throw e; }
+		catch (e) { if (e.code === "ELOOP") return false; if (e.code !== "EEXIST") throw e; }
 		if (!stale(path)) return false;
 		rmSync(path, { force: true });
 	}

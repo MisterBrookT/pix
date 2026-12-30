@@ -3,7 +3,7 @@
 // always reaches the same session. A session that is not running gets the alert in its chat inbox and is started, so
 // nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
-import { kvGet, kvSet, writable } from "../shared/phidb.ts";
+import { claimOnce, kvGet, kvSet } from "../shared/phidb.ts";
 import { chatRoot, find, isLive, send, wakeIfItFellAsleep } from "./chat.ts";
 import { startAsleep, type WakeLaunch } from "./wake.ts";
 
@@ -70,12 +70,6 @@ function recordSent(id: string, text: string, run: string, now: number) {
 	kvSet(SENT_META, { ...kvGet<Record<string, unknown>>(SENT_META, {}), [id]: { pid: process.pid, session: process.env.PI_SESSION_ID ?? "", at: now } });
 	kvSet(SENT_AT, { ...kvGet<Record<string, number>>(SENT_AT, {}), [id]: now });
 	if (run) kvSet(SENT_RUN, { ...kvGet<Record<string, string>>(SENT_RUN, {}), [id]: run });
-}
-
-/** dev-loop 12-21 ("one send"): several processes run the same health check; the first to insert the key sends, the rest
- * see it taken. One atomic INSERT OR IGNORE on phi.db kv; the key carries the text and the run (or reminder window). */
-function claimOnce(key: string, now: number): boolean {
-	return writable().prepare("INSERT OR IGNORE INTO kv(key,value,updated) VALUES(?,?,?)").run(key, "1", now).changes === 1;
 }
 
 const str = (v: unknown) => typeof v === "string" ? v.trim() : "";

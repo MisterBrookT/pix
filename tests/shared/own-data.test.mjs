@@ -45,18 +45,18 @@ test("the first start copies pix's rows and leaves phi's and the claims; a secon
 	was.log("route-event", 1); was.log("session-tool", 2);
 	const before = was.kv(), read = "out([db.kvGet('route'), db.logRead('route-event').length, db.stateDiffers()])";
 	for (let i = 0; i < 2; i++) assert.deepEqual(await h.pix(read), [{ k: "route" }, 1, []]);
-	assert.deepEqual(own(h), ["health-memory", "route", "talk:a"]); assert.deepEqual(was.kv(), before, "the old place is untouched");
+	assert.deepEqual(own(h), ["health-memory", "kept:s", "route", "talk:a"]); assert.deepEqual(was.kv(), before, "the old place is untouched");
 	assert.deepEqual(sql(join(h.own, "pix.db"), "SELECT kind FROM log").map(r => r.kind), ["route-event"]);
 });
 
 test("state is written to both places; a write and a deletion by an older version are picked up", async () => {
 	const h = fresh(), was = oldPix(h);
 	await h.pix("db.kvSet('fast', 1); db.kvSet('strip', 1); db.kvSet('kept:s', [1])");
-	assert.deepEqual(was.kv().map(r => r.key), ["fast", "kept:s", "strip"]); assert.deepEqual(own(h), ["fast", "strip"]);
+	assert.deepEqual(was.kv().map(r => r.key), ["fast", "kept:s", "strip"]); assert.deepEqual(own(h), ["fast", "kept:s", "strip"]);
 	was.set("fast", 2); was.del("strip");
 	assert.deepEqual(await h.pix("out([db.kvGet('fast'), db.kvGet('strip', 'gone'), db.stateDiffers()])"), [2, "gone", []]);
-	assert.deepEqual(own(h), ["fast"]);
-	await h.pix("db.kvDel('fast')"); assert.deepEqual([was.kv().map(r => r.key), own(h)], [["kept:s"], []]);
+	assert.deepEqual(own(h), ["fast", "kept:s"]);
+	await h.pix("db.kvDel('fast')"); assert.deepEqual([was.kv().map(r => r.key), own(h)], [["kept:s"], ["kept:s"]]);
 });
 
 test("a new log row is in one place; reads join both, in time order, none twice, also while an older version writes", async () => {
@@ -115,6 +115,40 @@ test("killed in the middle of the copy: the next start does it whole", async () 
 	assert.equal(sql(join(h.own, "pix.db"), "SELECT count(*) AS n FROM log")[0].n, 150_000);
 });
 
+// PLAN step 13: a version from before it claims in phi.db alone, one from after step 14 in pix.db alone. This one keeps out both, and is kept out by both.
+test("a claim holds in both files: against an older version, a later one, and 8 processes at once", async () => {
+	const h = fresh(), was = oldPix(h), claim = k => h.pix(`out(db.claimOnce(${JSON.stringify(k)}, 5))`);
+	was.set("alert-claim:old", 1); await h.pix("db.open()"); sql(join(h.own, "pix.db"), "INSERT INTO kv VALUES('alert-claim:later','1',5)");
+	assert.deepEqual([await claim("alert-claim:old"), await claim("alert-claim:later"), await claim("alert-claim:new"), await claim("alert-claim:new")], [false, false, true, false]);
+	const has = f => sql(f, "SELECT key FROM kv WHERE key LIKE 'alert-claim:%' ORDER BY key").map(r => r.key.slice(12));
+	assert.deepEqual([has(join(h.old, "phi.db")), has(join(h.own, "pix.db"))], [["later", "new", "old"], ["later", "new", "old"]]);
+	assert.equal((await Promise.all(Array.from({ length: 8 }, () => claim("alert-claim:many")))).filter(Boolean).length, 1);
+	const alone = fresh(false); assert.deepEqual(await alone.pix("out([db.claimOnce('alert-claim:a'), db.claimOnce('alert-claim:a')])"), [true, false]); assert.equal(existsSync(alone.old), false);
+});
+
+test("after the switch, messages an older session keeps are read, and do not make pix read ~/.phi again", async () => {
+	const h = fresh(), was = oldPix(h); was.set("kept:early", [1]); was.set("fast", 1);
+	await h.pix("db.open()"); sql(join(h.own, "pix.db"), "DELETE FROM kv WHERE key LIKE 'kept:%'"); // as the versions before left it
+	sql(join(h.own, "pix.db"), "INSERT INTO kv VALUES('moved','true',1)");
+	was.set("kept:late", [2]); sql(join(h.old, "phi.db"), "UPDATE kv SET updated=? WHERE key='kept:late'", Date.now());
+	assert.deepEqual(await h.pix("out([db.kvGet('kept:early'), db.kvGet('kept:late'), db.stateMoved(), db.fellBack(), db.stateDiffers()])"), [[1], [2], true, false, []]);
+	await h.pix("db.kvSet('kept:late', [2, 3])"); assert.deepEqual([await h.pix("out(db.kvGet('kept:late'))"), was.kv().find(r => r.key === "kept:late").value], [[2, 3], "[2,3]"]);
+	await h.pix("db.kvDel('kept:late'); db.kvDel('kept:early')"); assert.deepEqual(await h.pix("out([db.kvGet('kept:late', 0), db.kvGet('kept:early', 0)])"), [0, 0]);
+});
+
+test("the health worker's lock is held in both homes, and either one held elsewhere keeps it out", async () => {
+	const h = fresh(), take = `const { takeLock } = await import(${JSON.stringify(url("../../plugins/health/child.ts"))}); const l = takeLock("health-try");`;
+	const free = dir => { const d = new DatabaseSync(join(dir, "health-try.lock.db")); try { d.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE"); return true; } catch { return false; } finally { d.close(); } };
+	assert.equal(await h.pix(`${take} out(!!l); l.close();`), true);
+	for (const dir of [h.old, h.own]) {
+		const d = new DatabaseSync(join(dir, "health-try.lock.db")); d.exec("BEGIN EXCLUSIVE");
+		assert.equal(await h.pix(`${take} out(!!l);`), false, dir); d.close();
+	}
+	const p = spawn(process.execPath, ["--input-type=module", "-e", `${IMPORTS} ${take} console.log("held"); setInterval(() => {}, 1000);`], { env: h.env, stdio: ["ignore", "pipe", "ignore"] });
+	await new Promise(done => p.stdout.once("data", done)); assert.deepEqual([free(h.old), free(h.own)], [false, false]);
+	const over = new Promise(done => p.once("exit", done)); p.kill("SIGKILL"); await over; assert.deepEqual([free(h.old), free(h.own)], [true, true]);
+});
+
 test("with the marker pix.db is read, and phi.db is still written for a version that comes back", async () => {
 	const h = fresh(), was = oldPix(h); was.set("fast", 1); await h.pix("db.open()");
 	sql(join(h.own, "pix.db"), "INSERT INTO kv VALUES('moved','true',1)"); sql(join(h.old, "phi.db"), "UPDATE kv SET value='0', updated=1 WHERE key='fast'");
@@ -125,7 +159,7 @@ test("with the marker pix.db is read, and phi.db is still written for a version 
 test("without a ~/.phi everything is in ~/.pix, and nothing makes a ~/.phi", async () => {
 	const h = fresh(false);
 	assert.deepEqual(await h.pix(`db.kvSet('fast', 1); db.kvSet('kept:s', 2); db.logAdd('route-event', { n: 1 }); conf.writeAccounts([{ id: 'a' }]);
-		out([db.kvGet('fast'), db.kvGet('kept:s'), db.logRead('route-event').length, conf.readConfig().accounts.map(a => a.id), homes.lockHome() === ${JSON.stringify(h.own)}, homes.ownFolder('boards') === ${JSON.stringify(join(h.own, "boards"))}])`), [1, 2, 1, ["a"], true, true]);
+		out([db.kvGet('fast'), db.kvGet('kept:s'), db.logRead('route-event').length, conf.readConfig().accounts.map(a => a.id), homes.lockHomes().join() === ${JSON.stringify(h.own)}, homes.ownFolder('boards') === ${JSON.stringify(join(h.own, "boards"))}])`), [1, 2, 1, ["a"], true, true]);
 	assert.equal(existsSync(h.old), false);
 	assert.deepEqual(readdirSync(h.own).filter(f => !f.startsWith("pix.db")), ["config.json"]);
 });

@@ -3,10 +3,11 @@
 const KEYS = new Set(["account-check", "account-poll", "accounts-health", "accounts-usage", "agy-login", "agy-usage", "alert-sender", "alert-sent", "alert-sent-at",
 	"alert-sent-run", "alert-started", "brook-last-message", "build-refusal-seen", "build-scan", "build-scan-at", "cache-daily", "claude-renew", "codex-renew", "desk",
 	"fast", "fast-fallbacks", "network-failures-open", "route", "session-accounts", "session-parents", "session-parent-times", "strip"]);
-const KEY_STARTS = ["health-", "nightly:", "pr-owner:", "talk:"];
-// Not here: the claims `alert-claim:` and `kept:`. They stay in one place, the old one, until step 13 (phi-home.ts lockHome).
-/** pix's, but phi writes them too, in phi.db alone: once pix reads pix.db, the newer row of the two counts. */
-export const phiWritesToo = (key: string): boolean => key === "brook-last-message" || key.startsWith("pr-owner:") || key.startsWith("talk:");
+const KEY_STARTS = ["health-", "kept:", "nightly:", "pr-owner:", "talk:"];
+// Not here: the claims `alert-claim:`, which must be new in both files (phidb.ts claimOnce).
+/** pix's, but phi writes them too, in phi.db alone: once pix reads pix.db, the newer row of the two counts. `kept:` is here because a session
+ * on a version from before step 13 writes it there alone; a message that is in the session already is never sent again (kept.ts). */
+export const phiWritesToo = (key: string): boolean => key === "brook-last-message" || key.startsWith("kept:") || key.startsWith("pr-owner:") || key.startsWith("talk:");
 /** phi writes these; pix reads them in phi.db. */
 export const PHI_KEYS = ["nightly", "release-candidate", "release-watch", "release-fetch-fails", "release-refusal", "release-rolled-back", "release-upgrade-broken", "release-checked", "relay-deploy-failed"];
 const KINDS = new Set(["agy-request", "cache-event", "health", "network-failure", "proc-usage", "route-event", "thinking-retry"]);

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { agentHome } from "../shared/phi-home.ts";
 
 /**
  * brook 11-10: the tracker alone wakes the agent. pi-subagents' "Subagent needs attention" notices and its
@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 const DAY_MS = 86_400_000;
 /** @public used by tests via jiti */
 export function subagentConfigPath(): string {
-	return join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "extensions", "subagent", "config.json");
+	return join(agentHome(), "extensions", "subagent", "config.json");
 }
 export function quietSubagentAttention(path = subagentConfigPath()): void {
 	let c: Record<string, any> = {};

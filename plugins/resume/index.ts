@@ -4,13 +4,13 @@
 import { quietly } from "../shared/host-services.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { userAgent } from "../shared/phi-home.ts";
 
 export const MSG = "phi-resume";
 const RESUME_MS = 30 * 60_000;
 export const RESUME_TEXT = "You were reloaded mid-turn. Continue your last task from where it stopped: check what already finished (files, jobs, chat), then carry on. If it was already done, say so in one line.";
-const resumeDir = () => process.env.PHI_RESUME_DIR ?? join(homedir(), ".pi/agent/phi-resume");
+const resumeDir = () => process.env.PHI_RESUME_DIR ?? join(userAgent(), "phi-resume");
 const markerPath = (id: string) => join(resumeDir(), `${id.replace(/[^\w.-]/g, "_")}.json`);
 
 /** The session `id` was stopped mid-turn: its next start continues the turn. */

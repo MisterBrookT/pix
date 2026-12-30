@@ -3,7 +3,7 @@
 // Rule: in a test process both refuse to be the real one, with the right command in the error. A normal process is not affected.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -38,6 +38,7 @@ test("the writers a test reaches first refuse too: account, chat, 4u, health and
 		account: 'const { nativeStore } = await import("ROOT/plugins/account/native-store.ts"); nativeStore.dir();',
 		chat: 'const { chatRoot } = await import("ROOT/plugins/chat/chat.ts"); chatRoot();',
 		"4u": 'const { paths } = await import("ROOT/plugins/foryou/proactive.ts"); paths();',
+		"start claim": 'const { claimStart } = await import("ROOT/plugins/shared/start-claim.ts"); claimStart("a-test");',
 		jobs: 'const { jobsRoot } = await import("ROOT/plugins/job/disk.ts"); jobsRoot();',
 		update: 'const { default: update } = await import("ROOT/plugins/update/index.ts"); update({});',
 		health: 'const { fileWarned } = await import("ROOT/plugins/health/rules.ts"); fileWarned();',
@@ -57,4 +58,16 @@ test("the runner's check finds a package script, a workflow step and a script th
 	assert.deepEqual(withoutPreload(dir).map(l => l.split(":")[0]), ["package.json", ".github/workflows/w.yml", "scripts/bad.mjs"]);
 	assert.deepEqual(withoutPreload(root), [], "this repo");
 	assert.match(readFileSync(join(root, "scripts/test.mjs"), "utf8"), /withoutPreload\(root\)/, "asked before every run");
+});
+
+// 2026-12-30: a test run without the preload deleted phi's real token, and 20 sessions lost phi. Its path was put together by hand,
+// so the guard above never saw it. These six go with the move of pix's data (PLAN steps 10-12); add none.
+const BY_HAND = ["plugins/agents/store.ts", "plugins/board/hub.ts", "plugins/history/store.ts", "plugins/image-gen/index.ts", "plugins/shared/event-log.ts", "plugins/shared/role-models.ts"];
+test("no plugin puts a path under ~/.phi, ~/.pix or ~/.pi together itself: only phi-home.ts does, with the guard", () => {
+	const byHand = /(?:homedir\(\)|env\.HOME)[^;\n]*["'`/]\.(?:phi|pix|pi)\b/, own = "plugins/shared/phi-home.ts";
+	assert.match('join(homedir(), ".pi/agent/phi-remote/token")', byHand); assert.doesNotMatch('join(homedir(), ".pip")', byHand);
+	// git's list: phi's plugins may be linked in here, and those are phi's.
+	const files = execFileSync("git", ["ls-files", "plugins"], { cwd: root, encoding: "utf8" }).split("\n").filter(f => /\.(ts|mjs)$/.test(f) && f !== own);
+	assert.ok(files.length > 100);
+	assert.deepEqual(files.filter(f => byHand.test(readFileSync(join(root, f), "utf8"))).sort(), BY_HAND);
 });

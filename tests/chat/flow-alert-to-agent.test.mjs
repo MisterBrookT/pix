@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "alert-home-"));
-const { deliverAlert, AlertError, START_COOLDOWN_MS, REMIND_MS } = await import("../../plugins/chat/alert.ts");
+const { deliverAlert, AlertError, REMIND_MS } = await import("../../plugins/chat/alert.ts"), { START_COOLDOWN_MS } = await import("../../plugins/chat/wake.ts"), { dropClaim } = await import("../../plugins/shared/start-claim.ts");
 
 const room = (peers) => { const root = mkdtempSync(join(tmpdir(), "alert-chat-")); for (const p of peers) { mkdirSync(join(root, p.name, "inbox"), { recursive: true }); writeFileSync(join(root, p.name, "me.json"), JSON.stringify({ at: 1, ...p })); } return root; };
 const inbox = (root, name) => readdirSync(join(root, name, "inbox")).sort().map(f => JSON.parse(readFileSync(join(root, name, "inbox", f), "utf8")));
@@ -58,6 +58,7 @@ test("an asleep owner gets it in its inbox and is started in its folder on its o
 	await deliverAlert({ to: "kestrel", from: "mlinfra", key: "merge-gate:kestrel main", text: "CI red" }, { root, launch, now: t + 1000 });
 	assert.deepEqual(starts, [["/w/kestrel", "s-k"]], "a burst starts it once");
 	assert.equal(inbox(root, "kestrel").length, 2, "both wait in the inbox");
+	dropClaim("s-k"); // that session ended since: its start claim goes with it
 	await deliverAlert({ to: "kestrel", from: "mlinfra", key: "merge-gate:kestrel main", text: "CI red again" }, { root, launch, now: t + START_COOLDOWN_MS + 1 });
 	assert.equal(starts.length, 2, "after the cooldown it is started again");
 });

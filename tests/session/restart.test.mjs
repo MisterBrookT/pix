@@ -1,7 +1,7 @@
 // @area tools @speed commit
 import assert from "node:assert/strict";
 import test from "node:test";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { realpathSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,6 @@ import { testTmux } from "../helpers/tmux-socket.mjs";
 const root = realpathSync(mkdtempSync(join(tmpdir(), "phi-restart-")));
 for (const k of ["HOME", "PHI_HOME", "PI_CODING_AGENT_DIR", "PHI_CHAT_DIR"]) { process.env[k] = join(root, k.toLowerCase()); mkdirSync(process.env[k]); }
 const { restart } = await import("../../plugins/session/restart.ts");
-const { jobsRoot } = await import("../../plugins/job/disk.ts");
 process.env.PATH = `${root}:${process.env.PATH}`;
 process.env.SHELL = "/bin/sh";
 const { socket, tmux } = testTmux(test); // stops the server when the file is done
@@ -40,55 +39,39 @@ test("restart resumes by saved file path when header cwd is a symlink", { skip: 
 	mkdirSync(dir);
 	const file = join(dir, "me.json"), peer = () => JSON.parse(readFileSync(file, "utf8"));
 	const identity = { role: "meta", parent: "lead" };
-	const row = { id, name, cwd, ...identity, busy: false };
-	let activity = {}, frozen;
-	const hub = async path => {
-		const pid = frozen ?? peer().pid;
-		if (!pid) return { status: 200, body: { sessions: [] } };
-		if (path === "/api/groups") return { status: 200, body: { sessions: [row] } };
-		assert.equal(path, `/api/sessions/${id}`);
-		return { status: 200, body: { meta: { ...row, pid, jobList: [], subagents: [], ...activity } } };
-	};
 	const sessions = join(process.env.PI_CODING_AGENT_DIR, "sessions", "project");
 	mkdirSync(sessions, { recursive: true });
 	process.env.PI_CODING_AGENT_SESSION_DIR = join(sessions, "..");
 	const role = value => ({ type: "custom", customType: "phi-agent", data: { role: value } });
 	const sessionPath = join(sessions, `date_${id}.jsonl`);
 	writeFileSync(sessionPath, [{ type: "session", id, cwd }, role("desk"), role("meta")].map(e => JSON.stringify(e)).join("\n"));
-	const opts = { socket, hub, timeoutMs, saved: async () => ({ ...identity, file: sessionPath, cwd }) };
+	const opts = { socket, timeoutMs, saved: async () => ({ ...identity, file: sessionPath, cwd }) };
 	tmux("new-session", "-d", "-s", "unrelated", "-c", cwd, "-e", "PHI_AGENT=desk", "node", join(root, "pi"), "--session", id);
 	const original = pane();
 	for (let i = 0; i < 100; i++) { try { if (peer().pid) break; } catch { await delay(50); } }
 	const old = peer().pid;
 	await assert.rejects(restart(name, id, true, opts), /own session/);
-	for (const [state, reason] of [[{ busy: true }, /mid-turn/], [{ jobList: [{ id: "j1", state: "running" }] }, /j1/], [{ subagents: [{ runId: "w1", running: true }] }, /w1/]]) {
-		activity = state;
-		await assert.rejects(restart(name, caller, false, opts), reason);
-		assert.equal(peer().pid, old);
-	}
+	const board = more => writeFileSync(file, JSON.stringify({ ...peer(), ...more }));
+	// Busy without a word on why (a turn, a job that would end, an older pix) refuses, also when a job of its own goes on.
+	board({ status: "busy" }); await assert.rejects(restart(name, caller, false, opts), /mid-turn or a job/);
+	board({ restartable: false }); await assert.rejects(restart(name, caller, false, opts), /mid-turn or a job/);
+	const helper = join(process.env.PHI_CHAT_DIR, "w1"); mkdirSync(helper);
+	writeFileSync(join(helper, "me.json"), JSON.stringify({ name: "w1", session: "id-w1", parent: id, pid: process.pid, status: "busy" }));
+	board({ status: "idle" }); await assert.rejects(restart(name, caller, false, opts), /workers: w1/);
+	assert.equal(peer().pid, old);
 	assert.match(await restart(name, caller, true, opts), /Forced: workers: w1/);
+	rmSync(helper, { recursive: true });
 	assert.equal(pane(), original);
 	assert.notEqual(peer().pid, old);
 	assert.equal(peer().envRole, "");
 	assert.equal(peer().envParent, identity.parent);
 	assert.equal(peer().session, id);
-	// The board says busy while a job runs. Only a job that goes on by itself lets the restart through.
-	const busy = () => writeFileSync(file, JSON.stringify({ ...peer(), status: "busy" }));
-	activity = {}; busy();
-	await assert.rejects(restart(name, caller, false, opts), /busy on chat board/);
-	const sleeper = spawn("sleep", ["60"], { stdio: "ignore" }), job = join(jobsRoot(), id, "1-x"); test.after(() => { sleeper.kill(); });
-	mkdirSync(job, { recursive: true });
-	writeFileSync(join(job, "job.json"), JSON.stringify({ id: "1", command: "sleep 60", cwd, started: Date.now(), began: Date.now() + 1000 })); // Linux: `ps` can give a start more than a second too early
-	writeFileSync(join(job, "pid"), `${sleeper.pid} \n`);
-	activity = { jobList: [{ id: "1", state: "running" }] };
+	// Only jobs that go on by themselves: the restart goes through, right after the last one (its start claim is no hurdle).
+	board({ status: "busy", restartable: true });
 	const beforeJob = peer().pid;
 	assert.doesNotMatch(await restart(name, caller, false, opts), /Forced/);
 	assert.notEqual(peer().pid, beforeJob);
-	activity = {};
-	frozen = peer().pid;
-	await assert.rejects(restart(name, caller, false, { ...opts, timeoutMs: 500 }), /not confirmed/);
 	assert.equal(pane(), original);
-	frozen = undefined;
 	for (const [dead, status] of [["stopped", "gone"], ["asleep", "asleep"]]) {
 	const deadDir = join(process.env.PHI_CHAT_DIR, dead);
 	mkdirSync(deadDir);
@@ -96,13 +79,7 @@ test("restart resumes by saved file path when header cwd is a symlink", { skip: 
 	const deadSessionPath = join(sessions, `date_id-${dead}.jsonl`);
 	writeFileSync(deadSessionPath, JSON.stringify({ type: "session", id: `id-${dead}`, cwd: symlinkCwd }));
 	writeFileSync(deadFile, JSON.stringify({ name: dead, cwd: symlinkCwd, session: `id-${dead}`, pid: 0, status }));
-	const resumed = async path => {
-		const m = JSON.parse(readFileSync(deadFile, "utf8"));
-		const item = { ...row, name: dead, id: m.session, cwd: symlinkCwd, pid: m.pid };
-		if (path !== "/api/groups") return m.pid ? { status: 200, body: { meta: item } } : { status: 404, body: { error: "this session is asleep" } };
-		return { status: 200, body: { sessions: m.pid ? [item] : status === "asleep" ? [{ ...item, asleep: true }] : [] } };
-	};
-	assert.match(await restart(dead, caller, false, { ...opts, hub: resumed, saved: async () => ({ ...identity, file: deadSessionPath, cwd: symlinkCwd }) }), new RegExp(`Resumed ${dead}`));
+	assert.match(await restart(dead, caller, false, { ...opts, saved: async () => ({ ...identity, file: deadSessionPath, cwd: symlinkCwd }) }), new RegExp(`Resumed ${dead}`));
 	}
 });
 
@@ -114,11 +91,16 @@ test("restart launches a replacement when the old pane disappears after exit", {
 	writeFileSync(sessionPath, JSON.stringify({ type: "session", id, cwd }));
 	writeFileSync(file, JSON.stringify({ name, cwd, session: id, pid: 0, status: "gone" }));
 	const peer = () => JSON.parse(readFileSync(file, "utf8"));
-	const hub = async path => {
-		const p = peer().pid, item = { id, name, cwd, role: "meta", parent: "lead", busy: false, pid: p, jobList: [], subagents: [] };
-		return { status: 200, body: path === "/api/groups" ? { sessions: p ? [item] : [] } : { meta: item } };
-	};
-	const out = await restart(name, caller, false, { socket, hub, timeoutMs, saved: async () => ({ role: "meta", parent: "lead", file: sessionPath, cwd }) });
+	const out = await restart(name, caller, false, { socket, timeoutMs, saved: async () => ({ role: "meta", parent: "lead", file: sessionPath, cwd }) });
 	assert.match(out, /Resumed vanished/);
 	assert.equal(peer().session, id);
+});
+
+test("the host may take the restart: pix then stops and starts nothing itself", { skip: !available }, async () => {
+	const name = "hosted", id = "id-hosted", dir = join(process.env.PHI_CHAT_DIR, name), file = join(dir, "me.json"), asked = [];
+	mkdirSync(dir);
+	const write = pid => writeFileSync(file, JSON.stringify({ name, cwd, session: id, pid, status: pid ? "idle" : "gone" })); write(0);
+	const events = { emit(what, { answer, ...o }) { asked.push([what, o]); answer((async () => write(process.pid))()); } };
+	assert.match(await restart(name, caller, false, { pi: { events }, socket, timeoutMs, saved: async () => ({ parent: "lead", file, cwd }) }), /Resumed hosted/);
+	assert.deepEqual(asked, [["pix:session:restart", { id, cwd, name, parent: "lead", force: false, caller }]]);
 });

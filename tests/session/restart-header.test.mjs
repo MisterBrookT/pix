@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const root = mkdtempSync(join(tmpdir(), "restart-header-"));
 process.env.HOME = root;
-const { findSessionFile } = await import("../../plugins/session/restart.ts");
+const { findSessionFile } = await import("../../plugins/session/saved.ts");
 const dir = join(root, "sessions"), sub = join(dir, "--cwd--");
 mkdirSync(sub, { recursive: true });
 const write = (name, id) => { const f = join(sub, name); writeFileSync(f, JSON.stringify({ type: "session", id, cwd: root }) + "\n{}\n"); return f; };

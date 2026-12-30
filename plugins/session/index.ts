@@ -1,12 +1,11 @@
-// brook 12-17: the `session` tool starts a long-lived Pi session: its name, its role, the brief as the first prompt. Phi's
-// hub starts it (host.ts, POST /api/launch), as it does for the page and the phone, so its limit per folder holds for all. Parent: the starter; a desk has none; a
+// brook 12-17: the `session` tool starts a long-lived Pi session: its name, its role, the brief as the first prompt. The
+// session's host starts it when it answers (host.ts, pix:session:start), so its limit per folder holds for all; else pix does. Parent: the starter; a desk has none; a
 // meta goes under the desk. Each started session is open on the check clock until it sends this session a chat
 // message starting with "done:" or leaves the board.
 // brook 12-19: `assign` hands a task to a session already on the board (sent with chat's send) and tracks it the same
 // way; `drop` stops tracking. While any is open the status row says "Waiting on <names>" (SESSION_STATUS) and the clock
 // paints its check time, so the Mac and phone strip show them with no job or subagent running. Chat stays pure messaging.
 import { homedir } from "node:os";
-import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -16,39 +15,39 @@ import { clock } from "../shared/tracker.ts";
 import { readKnobs } from "../shared/config.ts";
 import { exceptionOf, full, inside, leadByFolder, real, type FolderException } from "../shared/folder-names.ts";
 import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
-import { hubRequest } from "../shared/hub-request.ts";
+import { endClaim } from "../shared/start-claim.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
 
-/** What phi's hub needs to start a session (POST /api/launch). `parent`: a session id, "" = none. */
+/** What a new session is. `parent`: a session id, "" = none. */
 export interface NewSession { path: string; id: string; name: string; tmuxName: string; prompt: string; parent: string; role: Role }
 /**
  * What the Phi app lends `session` (plugins/session/host.ts). Starting, ending and restarting a session are the Phi
- * app's: its tmux server (kept up by its hub), its hub's session list and its desk. Listing, assigning, dropping and the
+ * app's: its tmux server and its desk. Listing, assigning, dropping and the
  * check clock are plain Pi and need none of it.
  */
 export interface SessionHost {
-	/** Rejects with the hub's own sentence when it refuses. */
+	/** Rejects with the host's own sentence when it refuses. */
 	start(o: NewSession): Promise<void>;
 	/** The tmux arguments that pick Phi's own server (tmuxServer()). */
 	readonly tmux: string[];
-	/** The hub's token file, for ending a session. */
-	hub: { tokenPath: string };
+	/** Asks it to stop; `pid`: its process, none when it sleeps. */
+	end(o: { id: string; name: string; pid?: number }): Promise<void>;
 	restart(name: string | undefined, caller: string | undefined, force?: boolean): Promise<string>;
 	/** The desk session id, if any (the agents plugin's desk). */
 	desk(): string | undefined;
 	/** Start a sleeping session, so that it reads its inbox. */
 	wake(name: string): Promise<boolean>;
 }
-const need = (what: string) => needsHost(`session ${what}`, "Phi's tmux server, hub and desk").replace(/\.$/, "");
+const need = (what: string) => needsHost(`session ${what}`, "Phi's tmux server and desk").replace(/\.$/, "");
 
 type Role = "plain" | "meta" | "desk";
 /** One record for started and assigned work (session entries, so it survives /reload). task: the brief's or task's first line. */
 export interface Tracked { kind: "started" | "assigned"; name: string; task: string; at: number; role?: Role; cwd?: string; id?: string; done?: boolean; gone?: boolean; seen?: boolean }
 type Send = (from: string, to: string, text: string) => unknown;
 type StatusUi = { setStatus(key: string, text?: string): void };
-type BoardRow = { name: string; session?: string; cwd?: string; pid?: number; busy?: boolean };
+type BoardRow = { name: string; session?: string; cwd?: string; pid?: number; status?: string; parent?: string };
 export interface SessionDeps {
 	/** Live board rows (the chat plugin's board). */
 	board?: () => BoardRow[];
@@ -160,7 +159,11 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		if (!deps.board || !deps.send) chat = await import("../chat/chat.ts").catch(() => undefined);
 		sync();
 	});
-	pi.on("session_shutdown", () => { stopInterval(TICK); });
+	pi.on("session_shutdown", (e: { reason?: string }) => {
+		stopInterval(TICK);
+		// A release change goes on in the same process (chat/index.ts), as a reload does.
+		if (me && /^[\w-]+$/.test(me)) endClaim(me, process.env.PHI_RESTARTING === "1" ? "reload" : e?.reason ?? "quit");
+	});
 	// A chat message from a tracked session that starts with "done:" closes it on the clock.
 	pi.on("message_end", (e) => {
 		const m = e.message as { role?: string; customType?: string; details?: { from?: string; text?: string } };
@@ -192,15 +195,13 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const name = raw?.trim(), target = name ? board().find(p => p.name === name) ?? asleep(name) : undefined;
 		if (!target?.session) throw new Error(`${name ?? "(no name)"} is not a live session on the board.`);
 		if (target.session === me) throw new Error("Cannot end your own session; ask another session.");
-		const hub = host().hub;
-		if (!hub) throw new Error(`${need("end")}; close the tab or process yourself.`);
-		const token = readFileSync(process.env.PHI_REMOTE_TOKEN_PATH ?? hub.tokenPath, "utf8").trim();
-		const status = (await hubRequest(`/api/sessions/${encodeURIComponent(target.session)}`, { token, timeoutMs: 3000 })).body as { meta?: { busy?: boolean; jobs?: number; subagents?: { running?: boolean }[]; question?: unknown } };
-		if (!status) throw new Error(`session end: the hub gave no readable state for ${name}; nothing was closed.`);
-		if (status?.meta?.busy || status?.meta?.jobs || status?.meta?.subagents?.some(w => w.running) || status?.meta?.question) throw new Error(`${name} is busy, has jobs/workers, or has a question waiting; refusing without force.`);
+		const stop = host().end;
+		if (!stop) throw new Error(`${need("end")}; close the tab or process yourself.`);
+		// The board says busy for a turn and for a running job; helpers are rows of their own.
+		const workers = board().filter(p => p.parent === target.session).map(p => p.name);
+		if (target.status === "busy" || workers.length) throw new Error(`${name} is busy${workers.length ? ` (workers: ${workers.join(", ")})` : " or has a running job"}; refusing without force.`);
 		const before = target.session;
-		const res = await hubRequest(`/api/sessions/${encodeURIComponent(before)}/action`, { token, body: { action: "close" }, timeoutMs: 5000 });
-		if (!res.ok) throw new Error(`session end failed for ${name}: hub returned ${res.status}`);
+		await stop({ id: before, name: name!, ...(target.pid ? { pid: target.pid } : {}) });
 		for (let i = 0; i < 20; i++) { if (!(await livePiPid(before, host().tmux))) { if (!board().some(p => p.session === before)) { chat?.endSleep(name!); close(name!, "done"); return text(`Ended ${name}; the saved session remains available for resume.`); } } await new Promise(r => setTimeout(r, 250)); }
 		throw new Error(`session end not confirmed for ${name}: the Pi or board row remains.`);
 	};
@@ -212,10 +213,11 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	};
 	/** Sends the task, and wakes the session when it sleeps; -> what to say about that. */
 	const hand = async (send: Send, from: string, name: string, task: string, live: boolean): Promise<string> => {
-		const wake = async () => await host().wake?.(name).catch(() => false);
+		let why = "";
+		const wake = async () => await host().wake?.(name).catch((e: Error) => { why = `: ${e.message}`; return false; });
 		send(from, name, task);
 		if (live) { chat?.wakeIfItFellAsleep(name, chat.chatRoot(), wake).unref(); return ""; }
-		return await wake() ? "; it was asleep and is waking up" : "; it is asleep and could not be woken now, so it reads this when it wakes";
+		return await wake() ? "; it was asleep and is waking up" : `; it is asleep and could not be woken now${why}, so it reads this when it wakes`;
 	};
 	const assign = async (raw?: string, rawTask?: string) => {
 		const name = raw?.trim(), task = rawTask?.trim();

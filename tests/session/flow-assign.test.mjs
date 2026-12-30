@@ -8,10 +8,9 @@
 // through chat's send and tracks it like a started session; `drop` stops tracking without a done.
 // Steer (tools, 12-19): shared/strip-line.ts splits the row on commas, so several names read "tools and research" or
 // "tools + 2", never "tools, research".
-import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= mkdtempSync(join(tmpdir(), "phi-session-agent-"));
@@ -56,34 +55,28 @@ async function harness({ sm = SessionManager.inMemory(), board = [], sent = [] }
 	const call = (name, args) => { const t = tools.get(name); return t.execute("t", validateToolArguments(t, { type: "toolCall", id: "t", name, arguments: args }), undefined, undefined, ctx); };
 	const emit = (ev, e) => Promise.all((handlers.get(ev) ?? []).map((h) => h(e, ctx)));
 	const chat = (from, t) => emit("message_end", { message: { role: "custom", customType: "phi-chat", details: { from, text: t } } });
-	return { call, emit, chat, board, sent, timers, messages, statuses, sm, row: () => statusRowText(statuses), setNow: (t) => { now = t; } };
+	return { pi, call, emit, chat, board, sent, timers, messages, statuses, sm, row: () => statusRowText(statuses), setNow: (t) => { now = t; } };
 }
 
-/** A hub on a free port that answers every call with `answer`; its calls, and the env that points session end at it. */
-async function fakeHub(t, answer, onCall = () => {}) {
-	const calls = [], dir = mkdtempSync(join(tmpdir(), "phi-session-token-")), old = { PHI_REMOTE_PORT: process.env.PHI_REMOTE_PORT, PHI_REMOTE_TOKEN_PATH: process.env.PHI_REMOTE_TOKEN_PATH };
-	const hub = createServer((req, res) => { let body = ""; req.on("data", d => { body += d; }); req.on("end", () => { calls.push([req.method, req.url, body]); onCall(req.url); res.end(answer); }); });
-	await new Promise(ok => hub.listen(0, "127.0.0.1", ok));
-	writeFileSync(join(dir, "token"), "test-token");
-	Object.assign(process.env, { PHI_REMOTE_PORT: String(hub.address().port), PHI_REMOTE_TOKEN_PATH: join(dir, "token") });
-	t.after(() => { hub.close(); rmSync(dir, { recursive: true, force: true }); for (const [k, v] of Object.entries(old)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
-	return calls;
-}
-
-test("session end closes an idle target through the hub", async t => {
-	const board = [], calls = await fakeHub(t, '{"meta":{"busy":false,"jobs":0,"subagents":[]}}', url => { if (url.endsWith("/action")) board.splice(0, 1); });
-	const h = await harness({ board });
-	board.push({ name: "tools", session: "target" });
+test("session end asks the host to close an idle session", async () => {
+	const board = [{ name: "tools", session: "target", pid: 1, status: "idle" }], h = await harness({ board }), asked = [];
+	h.pi.events.on("pix:session:end", ({ answer, ...o }) => { asked.push(o); board.splice(0, 1); answer(Promise.resolve()); });
 	assert.match(text(await h.call("session", { action: "end", name: "tools" })), /Ended tools/);
-	assert.deepEqual(calls, [["GET", "/api/sessions/target", ""], ["POST", "/api/sessions/target/action", '{"action":"close"}']]);
+	assert.deepEqual(asked, [{ id: "target", name: "tools" }]);
 });
 
-for (const [what, answer, why] of [["a busy target", '{"meta":{"busy":true,"jobs":0,"subagents":[]}}', /busy/], ["a target whose state cannot be read", "<html>", /no readable state/]])
-	test(`session end refuses ${what} before calling close`, async t => {
-		const calls = await fakeHub(t, answer), h = await harness({ board: [{ name: "tools", session: "target" }] });
+for (const [what, rows, why] of [["a busy session", [{ name: "tools", session: "target", status: "busy" }], /busy/], ["a session with a helper", [{ name: "tools", session: "target", status: "idle" }, { name: "tools/fix", parent: "target" }], /workers: tools\/fix/]])
+	test(`session end refuses ${what} before asking anyone`, async () => {
+		const h = await harness({ board: rows }); let asked = 0;
+		h.pi.events.on("pix:session:end", q => { asked++; q.answer(Promise.resolve()); });
 		await assert.rejects(h.call("session", { action: "end", name: "tools" }), why);
-		assert.equal(calls.length, 1);
+		assert.equal(asked, 0);
 	});
+
+test("session end with no host: a process that tmux does not run for this session is never stopped", async () => {
+	const h = await harness({ board: [{ name: "tools", session: "target", pid: process.pid, status: "idle" }] });
+	await assert.rejects(h.call("session", { action: "end", name: "tools" }), /does not run in pix's tmux/);
+});
 
 test("assign to a live session sends the task through chat and arms the 30 min check", async () => {
 	const h = await harness({ board: [{ name: "tools" }] });

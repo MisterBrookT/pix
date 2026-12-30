@@ -11,9 +11,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROVIDERS, currentKey } from "../shared/provider-ids.ts";
-import { hubPort, hubTokenPath } from "../shared/hub-address.ts";
-import { hubRequest } from "../shared/hub-request.ts";
-import { pageBack, newSince, firstSeen, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
+import { pageBack, newSince, firstSeen, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
+import { workSessions } from "./work-sessions.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { wechatCursor, wechatStale } from "./wechat-db.ts";
@@ -77,15 +76,6 @@ async function judgeAsk(prompt: string, cfg: Config): Promise<string> {
 	} catch (e) { if (quota) quota.fallbackOk = false; throw e; }
 }
 
-
-/** What brook is working on: open Pi sessions from the Remote hub (name, folder, current todo, last line). */
-async function workSessions(): Promise<WorkSession[]> {
-	try {
-		const token = readFileSync(hubTokenPath, "utf8").trim();
-		const res = await hubRequest("/api/sessions", { port: hubPort, token, timeoutMs: 2000 });
-		return recentSessions(res.ok ? res.body as Record<string, unknown>[] : []);
-	} catch { return []; }
-}
 
 const DAY = 86_400_000;
 /** Once a day, prune old messages and round logs. */

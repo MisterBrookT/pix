@@ -10,7 +10,6 @@ process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-bg-agent-"
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import registerJob, { statusText, jobProgress, jobLabel } from "../../plugins/job/index.ts";
-import { BACKGROUND_STATE_QUERY } from "../../plugins/shared/background-state.ts";
 
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 const node = (script) => `${quote(process.execPath)} -e ${quote(script)}`;
@@ -297,20 +296,19 @@ test("completion always wakes the agent with the result", { timeout: 15000 }, as
 test("state query reports the earliest next quiet check, and changes are announced", async (t) => {
 	const timers = clock();
 	const h = harness(t, "tui", timers);
-	const { BACKGROUND_CHANGED } = await import("../../plugins/shared/background-state.ts");
 	let changed = 0;
-	h.bus.on(BACKGROUND_CHANGED, () => { changed++; });
+	h.bus.on("pix:background-changed", () => { changed++; });
 	const g = await gate(t);
 	const before = Date.now();
 	await h.call({ action: "start", command: g.command, });
 	const state = { running: 0 };
-	h.bus.emit(BACKGROUND_STATE_QUERY, state);
+	h.bus.emit("pix:background-state:query", state);
 	assert.equal(state.running, 1);
 	assert.ok(state.nextLook >= before + 1_800_000 && state.nextLook <= Date.now() + 1_800_000, "next check is 30 min out");
 	assert.ok(changed > 0, "starting a job announces a change so the phone refreshes");
 	await h.call({ action: "stop", id: "1" });
 	const after = { running: 0 };
-	h.bus.emit(BACKGROUND_STATE_QUERY, after);
+	h.bus.emit("pix:background-state:query", after);
 	assert.equal(after.running, 0);
 	assert.equal(after.nextLook, undefined);
 });
@@ -388,7 +386,7 @@ test("a running job that prints N/M reports it to the status row and the shared 
   await h.call({ action: "start", command: node("console.log('progress 40/100'); setTimeout(()=>{}, 3000)") });
   const deadline = Date.now() + 4000;
   let state;
-  while (Date.now() < deadline) { state = { running: 0 }; h.bus.emit(BACKGROUND_STATE_QUERY, state); if (state.progress) break; await new Promise(r => setTimeout(r, 50)); }
+  while (Date.now() < deadline) { state = { running: 0 }; h.bus.emit("pix:background-state:query", state); if (state.progress) break; await new Promise(r => setTimeout(r, 50)); }
   assert.match(state.progress ?? "", /40\/100/);
   assert.match(h.status() ?? "", /40\/100, check \d\d:\d\d$/);
   await h.call({ action: "stop", id: "1" });
@@ -396,7 +394,7 @@ test("a running job that prints N/M reports it to the status row and the shared 
 
 
 // brook 11-14 ("check every 30 seconds ... seems a bit like hard code"): a worker starting or ending says so at once
-// (BACKGROUND_CHANGED), so chat's busy flips on the event, not on its slow safety tick.
+// (pix:background-changed), so chat's busy flips on the event, not on its slow safety tick.
 test("worker start and end emit background-changed at once", (t) => {
 	const h = harness(t);
 	const sessionId = h.ctx.sessionManager.getSessionId();
@@ -438,7 +436,7 @@ test("background state lists jobs for the phone inspector: state, exit code and 
 	await h.call({ action: "start", command: "printf 'one\\ntwo\\n'; exit 3" });
 	await wake;
 	const state = { running: 0 };
-	h.bus.emit(BACKGROUND_STATE_QUERY, state);
+	h.bus.emit("pix:background-state:query", state);
 	assert.equal(state.jobs.length, 1);
 	const [job] = state.jobs;
 	assert.deepEqual([job.id, job.state, job.exit, job.label], ["1", "failed", 3, "printf"]);

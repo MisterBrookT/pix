@@ -20,12 +20,11 @@ const fake = () => {
 
 test("each event kind lands in the log: tool call, model time, waiting, reload, a helper's run and parent", async () => {
 	const { registerSessionEvents } = await import("../../plugins/remote/session/session-events.ts"), usage = (await import("../../plugins/account/turns.ts")).default;
-	const { BACKGROUND_STATE_QUERY } = await import("../../plugins/shared/background-state.ts");
 	const { pi, h } = fake();
 	const { registerServices } = await import("../../plugins/remote/session/services.ts");
 	registerServices(pi, [process.cwd()]);
 	registerSessionEvents(pi); usage(pi); // phi writes the session events, pi-x the `turn` event, into one file
-	pi.events.on(BACKGROUND_STATE_QUERY, s => { s.running = 1; s.subagents = 1; });
+	pi.events.on("pix:background-state:query", s => { s.running = 1; s.subagents = 1; });
 	const file = "/s/--w--/2026-10-27T09-17-56-395Z_01a17ca6-eb29-711a-b6c6-db09ddee9aab/22e7747b-5ef0-499e-9a29-eb2a06825458/run-0/session.jsonl";
 	const ctx = { cwd: "/w/phi", model: { id: "auto", provider: "phi-auto" }, sessionManager: { getSessionId: () => "helper-1", getSessionName: () => "phi-ui", getSessionFile: () => file } };
 	const fire = (n, e = {}) => (h[n] ?? []).forEach(f => f({ type: n, ...e }, ctx));

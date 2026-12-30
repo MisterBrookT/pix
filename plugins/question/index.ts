@@ -20,8 +20,9 @@ import { callText } from "../shared/call-text.ts";
 import { onBusy } from "../shared/busy.ts";
 import { openQuestions, trackQuestion } from "../shared/open-questions.ts";
 import { brookOnline, markBrookMessage, offlineNote } from "../shared/presence.ts";
-import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
-export { askQuestion, hideSpinner, keyChar, renderQuestion, QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER };
+import { askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
+import { emitHook, onHook } from "../shared/hooks.ts";
+export { askQuestion, hideSpinner, keyChar, renderQuestion };
 
 /** Open pickers of this plugin instance, by tool call id, so a stopped turn closes its picker like Esc. */
 const pickers = new Map<string, () => void>();
@@ -212,7 +213,7 @@ async function askMany(pi: ExtensionAPI, id: string, qs: Asked[], ctx: any) {
 	if (bad >= 0) return { content: [{ type: "text" as const, text: `Error: question ${bad + 1} has no options` }], details: { many: null, headers } };
 	let finish: ((v: string[] | null) => void) | undefined, remote: string[] | undefined;
 	let dismissed = false;
-	const off = pi.events.on(QUESTION_ANSWER, (data: unknown) => {
+	const off = onHook(pi, "question:answer", (data: unknown) => {
 		const a = data as { id?: string; answer?: string };
 		if (a?.id !== id || typeof a.answer !== "string") return;
 		const v = parseMultiAnswer(a.answer, qs.length); if (!v) return;
@@ -225,7 +226,7 @@ async function askMany(pi: ExtensionAPI, id: string, qs: Asked[], ctx: any) {
 	pickers.set(id, () => { dismissed = true; finish?.(null); });
 	const untrack = offline ? () => {} : trackQuestion({ id, session: sessionOf(ctx), question: qs[0].question, ...(qs[0].context ? { context: qs[0].context } : {}), options: qs[0].options, questions: qs,
 		answer: (raw: string) => { const v = parseMultiAnswer(raw, qs.length); if (v) { remote = v; finish?.(v); } }, cancel: () => { dismissed = true; finish?.(null); } });
-	if (!offline) pi.events.emit(QUESTION_OPEN, { id, question: qs[0].question, context: qs[0].context, options: qs[0].options, questions: qs });
+	if (!offline) emitHook(pi, "question:open", { id, question: qs[0].question, context: qs[0].context, options: qs[0].options, questions: qs });
 	const quiet = hideSpinner(ctx);
 	const result = remote ?? await ctx.ui.custom((tui: any, theme: any, _kb: any, done: (v: string[] | null) => void) => {
 		finish = done;
@@ -261,7 +262,7 @@ async function askMany(pi: ExtensionAPI, id: string, qs: Asked[], ctx: any) {
 	});
 	quiet();
 	off(); untrack?.(); pickers.delete(id);
-	try { if (!offline) pi.events.emit(QUESTION_CLOSE, { id, answer: result?.map((a: string, i: number) => qs.length > 1 ? `${qs[i].header}: ${a}` : a).join("; ") }); } catch { /* stale bus after a /reload */ }
+	try { if (!offline) emitHook(pi, "question:close", { id, answer: result?.map((a: string, i: number) => qs.length > 1 ? `${qs[i].header}: ${a}` : a).join("; ") }); } catch { /* stale bus after a /reload */ }
 	if (!result) return { content: [{ type: "text" as const, text: "User cancelled the questions" }], details: { many: null, headers } };
 	const many = qs.map((q, i) => ({ header: q.header, answer: result[i] }));
 	const lines = many.map((m, i) => `${m.header}: ${m.answer}${qs[i].options.some(o => o.label === m.answer) ? "" : " (wrote)"}`).join("\n");

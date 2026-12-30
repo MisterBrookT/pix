@@ -1,4 +1,5 @@
 import { PROVIDERS, currentKey } from "./provider-ids.ts";
+import { emitHook } from "./hooks.ts";
 /** Auto's own router key; plugins/account/chain.ts registers that virtual model and answers the query below. */
 export const AUTO_KEY = `${PROVIDERS.auto.current}/auto`;
 type ModelLike = { provider: string; id: string; name?: string };
@@ -12,7 +13,7 @@ type Bus = { events?: { emit?(name: string, data: unknown): void } };
 /** Under Auto: the model it routes to now and the thinking level that route sends. */
 export function autoRoute(pi: Bus): { model?: ModelLike; thinking?: string } {
 	const q: { model?: ModelLike; thinking?: string } = {};
-	pi.events?.emit?.("phi:auto-model:query", q);
+	emitHook(pi, "auto-model:query", q);
 	return q;
 }
 

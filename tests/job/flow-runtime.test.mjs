@@ -9,7 +9,7 @@ import { once } from "node:events";
 import { AssistantMessageEventStream, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import registerBackground from "../../plugins/job/index.ts";
-import { backgroundState, BACKGROUND_JOB_END } from "../../plugins/shared/background-state.ts";
+import { backgroundState } from "../../plugins/shared/background-state.ts";
 
 // Real Pi extension binding, message queue and agent loop; only model responses are scripted.
 for (const finishWhileBusy of [false, true]) {
@@ -53,7 +53,7 @@ for (const finishWhileBusy of [false, true]) {
 		};
 		let api;
 		const ended = [];
-		const probe = pi => { api = pi; pi.events.on(BACKGROUND_JOB_END, event => ended.push(event)); };
+		const probe = pi => { api = pi; pi.events.on("pix:background-job-end", event => ended.push(event)); };
 		const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [registerBackground, probe] });
 		await loader.reload();
 		const { session, extensionsResult } = await createAgentSession({ cwd: dir, agentDir: dir, model, modelRuntime: runtime, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(dir), tools: ["job"] });

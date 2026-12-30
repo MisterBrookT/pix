@@ -2,6 +2,7 @@
 /** Capability-owned actions exposed by /tool without extra top-level commands. */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
+import { onHook } from "./hooks.ts";
 
 export interface CapabilityAction {
 	verb: string;
@@ -16,7 +17,6 @@ interface ActionQuery {
 	capabilityId: string;
 	actions: CapabilityAction[];
 }
-const queryEvent = "phi:capability-actions:query";
 
 /**
  * Pi loads each extension with a separate module cache. Use its shared event
@@ -24,7 +24,7 @@ const queryEvent = "phi:capability-actions:query";
  * unloaded provider cannot leave stale action callbacks behind.
  */
 export const registerCapabilityAction = (pi: ActionHost, capabilityId: string, action: CapabilityAction): (() => void) =>
-	pi.events.on(queryEvent, (data: unknown) => {
+	onHook(pi, "capability-actions:query", (data: unknown) => {
 		const query = data as ActionQuery;
 		if (query?.capabilityId === capabilityId && Array.isArray(query.actions)) query.actions.push(action);
 	});

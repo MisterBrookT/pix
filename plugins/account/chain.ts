@@ -18,6 +18,7 @@ import { routingSpec } from "./routing-spec.ts";
 export { evidence };
 import { waitForNewestCheck } from "./start-login-race.ts";
 import { contextLimit, capAtRegistration, capContext, installContextCap, overLimit, refresh } from "./context-cap.ts";
+import { onHook } from "../shared/hooks.ts";
 export { capContext };
 
 const home = dataDir;
@@ -144,7 +145,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	let idleCtx: { model?: Ref; isIdle?: () => boolean } | undefined;
 
 	// The footer reads the routed entry's level here too: only this file knows the session's role.
-	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; if (effective) q.thinking = autoThinking(key(effective), role); });
+	onHook(pi, "auto-model:query", (q: any) => { q.model = effective; if (effective) q.thinking = autoThinking(key(effective), role); });
 	capAtRegistration();
 	waitForNewestCheck();
 	// Both provider names are registered when a session opens, so one saved on either resumes as Auto (without its name Pi

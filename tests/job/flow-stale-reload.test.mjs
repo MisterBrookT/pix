@@ -180,6 +180,6 @@ test("plugin callbacks that outlive a reload are wrapped with the shared helper"
 		["terminal-support/index.ts", /fn: quietly\(report, pi\)/],
 		["resume/index.ts", /setTimeout\(quietly\(\(\) => pi\.sendMessage/],
 		["remote/index.ts", /void quietAsync\(push\)/],
-		["job/index.ts", /quiet\(\(\) => \{\n\t\tpi\.events\.emit\(BACKGROUND_CHANGED/],
+		["job/index.ts", /quiet\(\(\) => \{\n\t\temitHook\(pi, "background-changed"/],
 	]) assert.match(src(file), pattern, file);
 });

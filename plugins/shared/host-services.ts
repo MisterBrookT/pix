@@ -1,6 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-
-const HOST_SERVICES_QUERY = "phi:services:query";
+import { emitHook } from "./hooks.ts";
 
 type Tool = Parameters<ExtensionAPI["registerTool"]>[0];
 export interface HostServices {
@@ -23,7 +22,7 @@ export interface HostServices {
 
 export function hostServices(pi: Pick<ExtensionAPI, "events">): HostServices {
 	const services: HostServices = {};
-	pi.events?.emit?.(HOST_SERVICES_QUERY, services);
+	emitHook(pi, "services:query", services);
 	return services;
 }
 

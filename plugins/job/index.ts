@@ -4,7 +4,7 @@ import { talkVia } from "../shared/talk-send.ts";
 import { adoptRunning, dropFinished } from "./adopt-running.ts";
 import { SUBAGENT_JOBS_SEEN, runningAgents } from "../shared/subagent-line.ts";
 import { Type } from "typebox";
-import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState, type JobInfo, type JobState, unreachable } from "../shared/background-state.ts";
+import { backgroundState, type BackgroundState, type JobInfo, type JobState, unreachable } from "../shared/background-state.ts";
 import { subagentSnapshot } from "./subagent-snapshot.ts";
 import { watchMemory, type TreeRead } from "./memory.ts";
 import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
@@ -19,6 +19,7 @@ import type { JobKnobs } from "./defaults.ts";
 import { clock, createTracker, type Item, type Wake } from "../shared/tracker.ts";
 import { CHECK_CHANGED, registerCheckTool, type Schedule, sharedClock } from "../shared/check-clock.ts";
 import { publishSubagentChecks, SUBAGENT_CHECKS_CHANGED } from "../shared/subagent-line.ts";
+import { emitHook, onHook } from "../shared/hooks.ts";
 
 /** pi-intercom detach request: pi-subagents emits it when a child asks its supervisor (the question itself wakes via upstream). */
 const SUBAGENT_ASKED = "pi-intercom:detach-request";
@@ -183,7 +184,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	// brook 11-12 (crash): this runs from job output, timers and event callbacks too. After /reload this instance's pi and
 	// ctx are stale and throw; an old instance goes quiet instead of taking Pi down (shared/stale.ts).
 	const showStatus = (ctx: { hasUI: boolean; ui: { setStatus: (key: string, text?: string) => void } }) => { quiet(() => {
-		pi.events.emit(BACKGROUND_CHANGED, {});
+		emitHook(pi, "background-changed", {});
 		if (!ctx.hasUI) return;
 		statusCtx = ctx;
 		ctx.ui.setStatus("phi-background", statusText(runningCount(), agentCount(), checks.next(), progressText()));
@@ -194,7 +195,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	// Running children from the jobs the helper lines draw (core runningAgents); until the first tick, the tracked runs.
 	let seenAgents: number | undefined;
 	const agentCount = () => subagents.size ? Math.max(seenAgents ?? 0, subagents.size) : 0;
-	const changed = () => quiet(() => pi.events.emit(BACKGROUND_CHANGED, {}));
+	const changed = () => quiet(() => emitHook(pi, "background-changed", {}));
 	pi.events.on("subagent:async-started", (data: unknown) => {
 		if (!data || typeof data !== "object") return;
 		const run = data as { id?: unknown; sessionId?: unknown; mode?: unknown; agent?: unknown; agents?: unknown };
@@ -219,7 +220,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	});
 
 	onBusy(pi, "jobs", () => ({ busy: [...jobs.values()].some(j => j.state === "running" || j.unreported) ? "a job runs" : undefined, due: checks.next() }));
-	pi.events.on(BACKGROUND_STATE_QUERY, (data: unknown) => {
+	onHook(pi, "background-state:query", (data: unknown) => {
 		if (data && typeof data === "object" && "running" in data) {
 			const state = data as BackgroundState;
 			const running = [...jobs.values()].filter((job) => job.state === "running");
@@ -339,7 +340,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		send: (message, options) => talkVia(pi)(message, options),
 		changed: () => showStatus(ctx),
 		progress: () => { checks.progress(); showStatus(ctx); },
-		ended: (job) => { tracker.ended("background", job.id); armQuiet(); showStatus(ctx); quiet(() => pi.events.emit(BACKGROUND_JOB_END, { id: job.id, state: job.state })); },
+		ended: (job) => { tracker.ended("background", job.id); armQuiet(); showStatus(ctx); quiet(() => emitHook(pi, "background-job-end", { id: job.id, state: job.state })); },
 		notify: (text) => { quiet(() => { if (!closed && ctx.hasUI) ctx.ui.notify(text, "error"); }); },
 	});
 

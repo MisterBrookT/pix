@@ -14,7 +14,7 @@ import { locked, openIndex } from "../shared/index-db.ts";
 const SNIPPET = 300, TOTAL = 3000, READ_CAP = 4000;
 /** @public used by tests via jiti */
 export const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
-const dbPath = () => process.env.PHI_HISTORY_DB ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "history.db");
+export const historyDb = (home = process.env.PHI_HOME ?? join(homedir(), ".phi")) => process.env.PHI_HISTORY_DB ?? join(home, "history.db");
 
 /** Token, password and key shapes are replaced before anything is stored or shown. */
 const SECRETS: [RegExp, string][] = [
@@ -30,7 +30,7 @@ export interface Hit { id: string; session: string; file: string; at: string; ro
 
 let db: DatabaseSync | undefined, opened = "";
 function open(): DatabaseSync {
-	const p = dbPath();
+	const p = historyDb();
 	if (db && opened === p) return db;
 	db?.close(); db = undefined;
 	db = openIndex(p, d => d.exec(`

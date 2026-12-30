@@ -9,7 +9,7 @@ import { closeOwnPaneLater } from "./close-tab.ts";
 import { ownProgramStatus } from "./program-status.ts";
 import { backgroundState } from "../shared/background-state.ts";
 import { runningSubagents, waitText } from "../shared/screen-parts.ts";
-import { QUESTION_CLOSE, QUESTION_OPEN } from "../shared/ask-question.ts";
+import { onHook } from "../shared/hooks.ts";
 
 // The tab status follows the session within a second; faster would only re-send the same status.
 const REPORT_MS = 1000;
@@ -32,8 +32,8 @@ export default function terminalSupport(pi: ExtensionAPI, closePane: () => unkno
   const report = () => status?.report({ busy, question, wait: waitText(), workers: runningSubagents(), jobs: backgroundState(pi).running });
   pi.on("agent_start", () => { busy = true; report(); });
   pi.on("agent_settled", () => { busy = false; report(); });
-  pi.events.on(QUESTION_OPEN, (d: any) => { question = d?.id ? String(d.id) : question; report(); });
-  pi.events.on(QUESTION_CLOSE, (d: any) => { if (d?.id === question) question = undefined; report(); });
+  onHook(pi, "question:open", (d: any) => { question = d?.id ? String(d.id) : question; report(); });
+  onHook(pi, "question:close", (d: any) => { if (d?.id === question) question = undefined; report(); });
   pi.on("session_shutdown", (event) => { if (timer) tickUnsubscribe("otty-report"); timer = false; if (tui && event.reason === "quit" && !sleeping()) closePane(); });
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;

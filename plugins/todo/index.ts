@@ -10,13 +10,13 @@ import { setOrderedWidget } from "../shared/widget-order.ts";
 import { Type } from "typebox";
 import { createStateReminder } from "./state-reminder.ts";
 import { injection } from "../shared/injection.ts";
-import { BACKGROUND_JOB_END } from "../shared/background-state.ts";
 
 /**
  * update_plan, shaped like Codex's tool (brook 11-10: "todo we also use update_plan, that's simpler way to understand",
  * "we can also add explanation"). Every call sends the whole plan; there are no ids, actions, nesting or owners.
  */
 import { formatPlan, planFromResult, planPart, type PlanDetails, type Step } from "./plan-state.ts";
+import { onHook } from "../shared/hooks.ts";
 
 export const fitTodoWidgetLines = (lines: string[], width: number): string[] =>
   lines.map(line => truncateToWidth(line, width, ""));
@@ -92,7 +92,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", (_e, ctx) => { enabled = true; restore(ctx); onStripChange("todo", () => renderWidget(ctx)); });
   pi.on("session_tree", (_e, ctx) => restore(ctx));
   // A step waiting on a background job goes stale the moment the job ends.
-  pi.events.on(BACKGROUND_JOB_END, (data: unknown) => {
+  onHook(pi, "background-job-end", (data: unknown) => {
     const end = data as { id?: string; state?: string };
     const waiting = plan.map((s, i) => [s, i + 1] as const).filter(([s]) => s.job === end?.id && s.status !== "completed");
     if (!enabled || !waiting.length) return;

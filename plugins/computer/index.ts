@@ -22,6 +22,7 @@ import { renderOutcome, runScript } from "./computer-runner.ts";
 import { boundScriptResult } from "./output.ts";
 import { onBusy } from "../shared/busy.ts";
 import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
+import { onHook } from "../shared/hooks.ts";
 
 const BACKEND = "plugins/computer/bridge.ts";
 
@@ -193,7 +194,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 	 * Computer use is a `/tool` capability, so its maintenance actions belong to
 	 * that row rather than to a top-level command of their own.
 	 */
-	pi.events.on("phi:capability-actions:query", data => {
+	onHook(pi, "capability-actions:query", data => {
 		const query = data as { capabilityId?: string; actions?: unknown[] };
 		if (query?.capabilityId === "computer" && Array.isArray(query.actions)) query.actions.push(
 			{ verb: "check", description: "Check backend and permission state", run: check },

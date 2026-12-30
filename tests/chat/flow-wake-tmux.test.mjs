@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { testTmux } from "../helpers/tmux-socket.mjs";
 import * as chat from "../../plugins/chat/chat.ts";
 import { startAsleep } from "../../plugins/chat/wake.ts";
+import { dropClaim } from "../../plugins/shared/start-claim.ts";
 import { PHI_TMUX } from "../../plugins/shared/tmux-server.ts";
 
 const skip = spawnSync("tmux", ["-V"]).status !== 0 && "no tmux";
@@ -34,4 +35,15 @@ test("several starters at once: one process, on its own file and in its own fold
 	assert.equal(await startAsleep("kaji", root, Date.now(), { endMs: 100 }), false, "its process is there: no second one");
 	assert.equal(starts().length, 1);
 	assert.equal(tmux("list-panes", "-a").split("\n").length, 1);
+});
+
+test("a closed session is started by its file too: with an id, Pi may stop at \"Fork this session?\"", { skip }, async t => {
+	const { tmux } = testTmux(t, PHI_TMUX);
+	tmux("start-server", ";", "set-option", "-g", "exit-empty", "off");
+	writeFileSync(log, "");
+	chat.join_({ name: "kaji", cwd: work, pid: process.pid, session: id, at: 0, status: "idle", doing: "" }, () => {}, root).close("gone");
+	dropClaim(id); // the last test's start
+	assert.equal(await startAsleep("kaji", root, Date.now()), true);
+	await until(() => starts().length);
+	assert.deepEqual(starts().map(s => s[1]), [["--session", file]]);
 });

@@ -67,8 +67,7 @@ export async function startAsleep(name: string, root: string, now: number, o: Wa
 	const mine = locked(writable(), () => { if (recent()) return false; kvSet(STARTED, { ...kvGet<Record<string, number>>(STARTED, {}), [name]: now }); return true; });
 	if (!mine) return false;
 	const { cwd, session } = p;
-	const start = () => (o.launch ?? ((dir, s) => launchPi(dir, { session: s })))(cwd, session);
-	if (session) return startOnce(session, start, { now });
-	await start();
-	return true;
+	if (!session) { await (o.launch ?? (dir => launchPi(dir, {})))(cwd); return true; }
+	// By its file: with an id, Pi asks "Fork this session?" when the chat file lies under another folder, and nobody answers.
+	return startOnce(session, () => o.launch ? o.launch(cwd, session) : startSaved(session, name), { now });
 }

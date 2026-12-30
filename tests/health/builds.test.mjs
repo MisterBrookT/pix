@@ -6,9 +6,9 @@
 // goes to the area's meta." build-scan.ts decides states; builds.ts routes and stores. Scan and alert injected.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 process.env.PHI_HOME = mkdtempSync("/tmp/phi-builds-");
-const { buildsRun, recipient, STATE, REFUSAL } = await import("../../plugins/health/builds.ts");
+const { buildsRun, recipient, STATE } = await import("../../plugins/health/builds.ts");
 const { kvGet, kvSet } = await import("../../plugins/shared/phidb.ts");
 
 test("build scans use the app and extension repositories, not the config repo", async () => {
@@ -17,6 +17,13 @@ test("build scans use the app and extension repositories, not the config repo", 
 	let scanned;
 	await buildsRun({ everyMs: 0, now: 0, scan: async ({ repos }) => { scanned = repos; return {}; } });
 	assert.deepEqual(scanned, ["MisterBrookT/phi", "MisterBrookT/pix"]);
+});
+
+test("a scan stored before 2026-12-30, with phi's refused release in it, keeps its PR rows and loses the rest", async () => {
+	const { scanBuilds } = await import("../../plugins/health/build-scan.ts"), row = { state: "sha3:DIRTY:DIRTY", since: 0, sent: true }, said = [];
+	const gh = async () => [{ number: 3, headRefOid: "sha3", mergeable: "CONFLICTING" }];
+	assert.deepEqual(await scanBuilds({ repos: ["o/r"], previous: { "o/r#3": row, refused: "abc", reported: true }, notify: async a => { said.push(a); }, now: 3_600_000, gh, owner: () => "s1" }), { "o/r#3": row });
+	assert.deepEqual(said, []);
 });
 
 const nameOf = async id => id === "s1" ? "dev-loop" : undefined;
@@ -41,21 +48,19 @@ test("a build alert is one line; a failed delivery throws so the scan does not m
 	await assert.rejects(makeNotify(async () => { throw new Error("no"); }, nameOf)({ repo: "r", kind: "red", text: "x" }));
 });
 
-test("the scan gets repos, previous state and refusal; its state is stored; a new refusal scans at once", async () => {
+test("the scan gets repos and previous state; its state is stored; a release phi refused starts no scan and is told by phi alone", async () => {
 	const calls = [], sent = [];
 	const scan = async o => { calls.push(o); await o.notify({ repo: "MisterBrookT/phi", number: 7, owner: "s1", kind: "red", text: "test failed: x", run: "r1" }); return { n: calls.length }; };
 	const deliver = async r => { sent.push(r); };
 	assert.equal(await buildsRun({ now: 1_000_000, scan, deliver, nameOf, repos: ["MisterBrookT/phi"] }), true);
 	assert.deepEqual(calls[0].repos, ["MisterBrookT/phi"]);
-	assert.equal(calls[0].refusal, null);
 	assert.deepEqual(kvGet(STATE, null), { n: 1 });
 	assert.deepEqual(sent.map(s => [s.to, s.key, s.run]), [["dev-loop", "build:MisterBrookT/phi#7:red", "r1"]]);
 	assert.equal(await buildsRun({ now: 1_000_010, scan, deliver, nameOf, repos: [] }), false, "throttled");
-	kvSet(REFUSAL, { sha: "abc", why: "tests red", at: 5 });
-	assert.equal(await buildsRun({ now: 1_000_020, scan, deliver, nameOf, repos: [] }), true, "refusal skips the wait");
-	assert.deepEqual(calls[1].previous, { n: 1 });
-	assert.deepEqual(calls[1].refusal, { sha: "abc", why: "tests red", at: 5 });
-	assert.equal(await buildsRun({ now: 1_000_030, scan, deliver, nameOf, repos: [] }), false, "same refusal: no rescan");
+	kvSet("release-refusal", { sha: "abc", why: "tests red", at: 5 });
+	assert.equal(await buildsRun({ now: 1_000_020, scan, deliver, nameOf, repos: [] }), false);
+	assert.equal(await buildsRun({ now: 1_200_000, scan, deliver, nameOf, repos: [] }), true);
+	assert.deepEqual(calls[1].previous, { n: 1 }); assert.equal("refusal" in calls[1], false);
 });
 
 // brook 2026-12-21 (issue #155): "Draft and closed PRs raise nothing; one alert per red state, to the owner, then the
@@ -98,29 +103,4 @@ test("#155: a PR opened with a plain `gh pr create` records its opener; a worker
 	assert.equal(kvGet("pr-owner:o/r#7", undefined), undefined, "arbitrary /pr text does not record it");
 	recordPrOwner({ toolName: "bash", input: { command: "gh pr create" }, content: [{ type: "text", text: "https://github.com/MisterBrookT/phi/pull/184" }], isError: false }, "other");
 	assert.equal(kvGet("pr-owner:misterbrookt/phi#184", null), "lead-1", "the first opener stays");
-});
-
-// phi 2026-12-26: a release whose check only ran out of time was told as "refused", to the PR's owner.
-test("a late release is told once, as waiting, to no owner; a real failure of the same release later is new", async () => {
-	const said = [], gh = async args => args[0] === "api" ? [{ number: 4 }] : [];
-	const scan = (previous, refusal) => scanBuilds({ repos: ["o/phi"], previous, notify: async a => { said.push(a); }, now: 0, gh, owner: () => "s1", refusal });
-	const late = { sha: "abc1", why: "tests ran out of time", at: 1, late: true };
-	let state = await scan({}, late);
-	state = await scan(state, { ...late, at: 2 });
-	assert.deepEqual(said.map(a => [a.kind, a.owner, a.text]), [["late", undefined, "release abc1 is waiting, not refused: tests ran out of time. Tried again every hour."]]);
-	await scan(state, { sha: "abc1", why: "tests red", at: 3 });
-	assert.deepEqual(said.slice(1).map(a => [a.kind, a.owner, a.text]), [["refused", "s1", "o/phi#4 release abc1 refused: tests red"]]);
-	const { makeNotify } = await import("../../plugins/health/builds.ts"), lines = [];
-	mkdirSync(`${process.env.PHI_HOME}/config`, { recursive: true });
-	writeFileSync(`${process.env.PHI_HOME}/config/owners.json`, '{"lead":"main"}');
-	await makeNotify(async r => { lines.push(r.text); }, nameOf)(said[0]);
-	assert.doesNotMatch(lines[0], /no owner/, "nobody is missing: a late release has no owner");
-});
-
-test("the extension repo's part of a refused release is found under its old and its new name", async () => {
-	for (const repo of ["o/pi-x", "o/pix"]) {
-		const asked = [], gh = async args => { if (args[0] === "api") asked.push(args[1]); return []; };
-		await scanBuilds({ repos: [repo], previous: {}, notify: async () => {}, now: 0, gh, owner: () => undefined, refusal: { sha: "abc1+personal-def2", why: "x", at: 1 } });
-		assert.deepEqual(asked, [`repos/${repo}/commits/def2/pulls`]);
-	}
 });

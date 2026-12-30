@@ -1,7 +1,6 @@
-// brook 12-21 (root-causes item 3, "a red build is loud"): a PR red, blocked or DIRTY for 15 min, or a release the check
-// refused, sends one chat line to one session, once per state change. The scan itself is
-// build-scan.ts scanBuilds; this side gives it the repos, the stored state (phi.db kv
-// build-scan), the latest refusal (kv release-refusal, written by the base's release check) and the routing:
+// brook 12-21 (root-causes item 3, "a red build is loud"): a PR red, blocked or DIRTY for 15 min sends one
+// chat line to one session, once per state change; phi tells its refused releases itself. The scan itself is
+// build-scan.ts scanBuilds; this side gives it the repos, the stored state (phi.db kv build-scan) and the routing:
 // the session the PR recorded; none known (a bot's PR) -> the repo's owner in owners.json, which gives its lead for a repo
 // that is not listed (owners.ts). No copy to anyone else (brook 2026-12-30: health alerts are too frequent). Delivery is
 // deliverAlert with `run`, so the same state is said once.
@@ -12,18 +11,16 @@ import { readKnobs } from "../shared/config.ts";
 const HEALTH = "health"; // runner.ts HEALTH; not imported so this loads without the accounts plugin
 
 export type BuildAlert = { repo: string; number?: number; owner?: string; kind: string; text: string; run?: string };
-/** `late`: the check ran out of time and is tried again; nothing failed. */
-export type Refusal = { sha: string; why: string; at: string | number; late?: boolean } | null;
-export type ScanBuilds = (o: { repos: string[]; previous: unknown; notify: (a: BuildAlert) => Promise<void>; now: number; refusal: Refusal }) => Promise<unknown>;
+export type ScanBuilds = (o: { repos: string[]; previous: unknown; notify: (a: BuildAlert) => Promise<void>; now: number }) => Promise<unknown>;
 type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
 /** Session id -> board name (undefined when unknown). */
 export type NameOf = (session: string) => Promise<string | undefined>;
 
 /** The repos scanned: phi and pix, slugs from knobs.dev.repos. */
 const BUILD_REPOS = ["phi", ...repoNames("pix")];
-export const STATE = "build-scan", REFUSAL = "release-refusal";
-const AT = "build-scan-at", SEEN = "build-refusal-seen";
-/** Scans at most this often across processes; a new refusal skips the wait. */
+export const STATE = "build-scan";
+const AT = "build-scan-at";
+/** Scans at most this often across processes. */
 const BUILD_EVERY_MS = 2 * 60_000;
 
 const scanDefault: ScanBuilds = async o => (await import("./build-scan.ts")).scanBuilds(o);
@@ -59,23 +56,21 @@ export async function recipient(a: BuildAlert, nameOf: NameOf, owners = () => re
 export function makeNotify(deliver: Deliver, nameOf: NameOf): (a: BuildAlert) => Promise<void> {
 	return async a => {
 		const key = `build:${a.repo}${a.number ? `#${a.number}` : ""}:${a.kind}`;
-		const text = `${a.text}${a.owner || a.kind === "late" ? "" : " (no owner recorded)"}`.replace(/\s+/g, " ").trim();
+		const text = `${a.text}${a.owner ? "" : " (no owner recorded)"}`.replace(/\s+/g, " ").trim();
 		// A failed delivery throws, so scanBuilds keeps the state unsent and tries again next tick.
 		await deliver({ to: await recipient(a, nameOf), from: HEALTH, key, text, ...(a.run ? { run: a.run } : {}) });
 	};
 }
 
-/** One build scan, at most every BUILD_EVERY_MS, at once when kv release-refusal changed. Returns whether it scanned. */
+/** One build scan, at most every BUILD_EVERY_MS. Returns whether it scanned. */
 export async function buildsRun(o: { now?: number; scan?: ScanBuilds; deliver?: Deliver; nameOf?: NameOf; repos?: string[]; everyMs?: number } = {}): Promise<boolean> {
-	const now = o.now ?? Date.now(), refusal = kvGet<Refusal>(REFUSAL, null) ?? null;
-	const mark = refusal ? `${refusal.sha}@${refusal.at}` : "", fresh = mark !== kvGet(SEEN, "");
-	if (!fresh && now - (Number(kvGet(AT, 0)) || 0) < (o.everyMs ?? BUILD_EVERY_MS)) return false;
+	const now = o.now ?? Date.now();
+	if (now - (Number(kvGet(AT, 0)) || 0) < (o.everyMs ?? BUILD_EVERY_MS)) return false;
 	kvSet(AT, now);
 	const state = await (o.scan ?? scanDefault)({
-		repos: o.repos ?? await slugs(), previous: kvGet(STATE, undefined), now, refusal,
+		repos: o.repos ?? await slugs(), previous: kvGet(STATE, undefined), now,
 		notify: makeNotify(o.deliver ?? deliverDefault, o.nameOf ?? nameOfDefault),
 	});
 	kvSet(STATE, state ?? null);
-	kvSet(SEEN, mark);
 	return true;
 }

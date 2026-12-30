@@ -59,6 +59,8 @@ export function checkNights(nights: NightSource[]): Omit<Result, "id"> {
 export const checkLate = (repos: { name: string; slug: string }[], late = githubLate): Result[] =>
 	repos.map(r => { const text = late(r.slug); return { id: `nightly-late:${r.name}`, repo: r.name, ...(text ? { fail: `${r.name}: ${text}` } : {}) }; });
 const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undefined>("nightly", undefined));
+/** phi tells its own red or missing night, and all about its releases (2026-12-30); pix still files the issues of phi's night (nights()). */
+export const toldHere = <R extends { name: string }>(repos: R[]): R[] => repos.filter(r => r.name !== "phi");
 /** The nightly's pi auto-update: a newer pi that did not go in. `why` since phi #317: broken tests, a closed PR or no result in time. */
 export function checkPiBump(n: Nightly | undefined) {
 	if (!n || (n.ok === undefined && !n.at)) return { skip: true };
@@ -67,37 +69,6 @@ export function checkPiBump(n: Nightly | undefined) {
 	return { fail: b.why ? `pi ${b.to} not merged: ${b.why}; staying on ${b.from}${b.url ? ` (${b.url})` : ""}` : `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)`, ...(n.at ? { run: n.at } : {}) };
 }
 
-/** phi 2026-12-25: a rollback's notice was a 4u add, always refused. Now a row (kv release-rolled-back), cleared when a later release held up. */
-function rolledBackText(row: unknown): string {
-	const r = row && typeof row === "object" ? row as { release?: string; to?: string; why?: string } : undefined;
-	return r?.release ? `${r.release} was rolled back to ${r.to ?? "the release before"}: ${r.why || "no reason given"}` : "";
-}
-/** phi release: git fetch failing in a row, or the relay deploy given up for a sha (scripts/release.mjs records both). */
-// brook 2026-12-21 (dev-loop): a broken upgrade check (kv release-upgrade-broken, set by the base's release.mjs, cleared
-// when one passes) went unseen 51 times: its 4u add was refused. It is part of this check now.
-const FETCH_ALERT_AT = 5;
-export function checkRelease(o: { fetchFails: number; deployFailed: unknown; upgradeBroken?: unknown; rolledBack?: unknown }, fetchAlertAt = FETCH_ALERT_AT, tries = 3) {
-	const d = o.deployFailed && typeof o.deployFailed === "object" ? o.deployFailed as { sha?: string; tries?: number } : undefined;
-	const u = o.upgradeBroken && typeof o.upgradeBroken === "object" ? o.upgradeBroken as { sha?: string; why?: string } : undefined;
-	const parts = [rolledBackText(o.rolledBack), o.fetchFails >= fetchAlertAt ? `git fetch failed ${fetchAlertAt} or more times in a row, nothing new goes live (check the proxy: mls net)` : "",
-		d && (d.tries ?? 0) >= tries ? `the relay did not deploy for ${d.sha} after ${d.tries} tries; the phone gets an older build (node scripts/deploy-relay.mjs)` : "",
-		u ? `the upgrade check is broken (${u.why ?? "no reason"}); ${u.sha} went live without it` : ""].filter(Boolean);
-	return parts.length ? { fail: `phi release: ${parts.join("; ")}; see ~/.phi/logs/release.log` } : {};
-}
-
-const CHECKS_STOPPED_MS = 30 * 60_000;
-/** phi's release job writes kv release-checked = {at, repo} each time a check ends normally (2026-12-25). None for 30 min of
- * awake time: it stopped. Its own check, so "fixed" is not held back by another release problem. Old, but the Mac woke less
- * than 30 min ago: not known yet, so no "fixed" either. Failing fetches have their alert in checkRelease. `run`: one alert per outage. */
-export function checkReleaseChecks(o: { last: unknown; wokeAt: number; fetchFails: number }, now = Date.now()) {
-	const last = o.last && typeof o.last === "object" ? o.last as { at?: unknown; repo?: unknown } : undefined, at = last?.at;
-	if (typeof at !== "number" || !Number.isFinite(at)) return { skip: true };
-	if (now - at <= CHECKS_STOPPED_MS) return {};
-	if (o.fetchFails >= FETCH_ALERT_AT || now - o.wokeAt <= CHECKS_STOPPED_MS) return { skip: true };
-	return { fail: `phi release: no release check has finished for over 30 min, so nothing new goes live; see ~/.phi/logs/release.log${typeof last?.repo === "string" && last.repo ? ` and the checkout the job starts from, ${last.repo}` : ""}`, run: String(at) };
-}
-
-const fetchFails = () => Number(kvGet("release-fetch-fails", "0")) || 0;
 /** The 4u interval; the default when config.json does not load (the config check names that). */
 const roundMs = () => { try { return 1000 * readConfig().foryou.intervalSec; } catch { return 1000 * configDefaults().foryou.intervalSec; } };
 // No check for a signed-out account (brook 2026-12-25): he handles accounts himself, and /account shows it.
@@ -110,12 +81,10 @@ export const CHECKS: Check[] = [
 	{ id: "msgsync", run: () => checkMsgsync({ wokeAt: readWakeMs() }) },
 	{ id: "lost-messages", run: () => checkLostMessages() },
 	{ id: "old-versions", run: () => checkOldVersions() },
-	{ id: "nightly", run: () => checkNights(nights()) },
+	{ id: "nightly", run: () => checkNights(nightSources(toldHere(devRepos()), githubNight, undefined)) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
-	{ id: "release", run: () => checkRelease({ fetchFails: fetchFails(), deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", ""), rolledBack: kvGet("release-rolled-back", "") }) },
-	{ id: "release-checks", run: () => checkReleaseChecks({ last: kvGet("release-checked", undefined), wokeAt: readWakeMs(), fetchFails: fetchFails() }) },
 ];
 
 export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
@@ -127,7 +96,7 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 	return out;
 }
 
-/** Told at most once a day (brook 2026-12-24): their numbers move all the time. A release or nightly alert is news each time it changes. */
+/** Told at most once a day (brook 2026-12-24): their numbers move all the time. A nightly alert is news each time it changes. */
 const DAILY = new Set(["memory", "disk", "sources"]);
 type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }) => Promise<unknown>;
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
@@ -155,7 +124,7 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
 	await readGithubNights(devRepos(), now.getTime());
-	const results = [...await runChecks(), ...checkLate(devRepos()), ...checkSessionMemory(now.getTime()), ...leftJobs(now.getTime())];
+	const results = [...await runChecks(), ...checkLate(toldHere(devRepos())), ...checkSessionMemory(now.getTime()), ...leftJobs(now.getTime())];
 	for (const { source, night } of nights()) await trackNightly({ nightly: () => night }, source);
 	// No list or switched off: /health shows it in red (owners.ts ownersProblem). Anything else is tried again at the next run.
 	await handOutIssues().catch(e => { logAdd("health", { at: now.toISOString(), problem: `issues not handed out: ${(e as Error).message}` }); });

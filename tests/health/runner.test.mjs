@@ -13,7 +13,7 @@ import { join } from "node:path";
 const owners = () => ({ lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 });
 const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
-const { applyResults, runChecks, CHECKS, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, HEALTH } = await import("../../plugins/health/runner.ts");
+const { applyResults, runChecks, CHECKS, checkSources, checkModel, checkNightly, checkPiBump, toldHere, HEALTH } = await import("../../plugins/health/runner.ts");
 
 test("health alerts never change the 4u list", async () => {
 	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:sources" }, dir, { kind: "direct-prompt" });
@@ -25,7 +25,7 @@ test("health alerts never change the 4u list", async () => {
 
 // brook 12-06 (config PR 2): + config, a config.json that breaks the schema while Phi runs.
 test("the checks are the small agreed list, Mac load is not one of them", () => {
-	assert.deepEqual(CHECKS.map(c => c.id), ["config", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "old-versions", "nightly", "pi-bump", "memory", "disk", "release", "release-checks"]);
+	assert.deepEqual(CHECKS.map(c => c.id), ["config", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "old-versions", "nightly", "pi-bump", "memory", "disk"]);
 	assert.ok(!existsSync(new URL("../../plugins/health/load-watch.ts", import.meta.url)), "load-watch is gone");
 	assert.ok(!existsSync(new URL("../../plugins/foryou/account-alert.ts", import.meta.url)), "account-alert folded into the runner");
 });
@@ -100,28 +100,11 @@ test("runChecks: a check that throws becomes its own failure, the rest still run
 	assert.deepEqual(r, [{ id: "a", fail: "check a failed to run: boom" }, { id: "b" }]);
 });
 
-// The phi release script wrote its own 4u items (fetch failing, relay deploy given up); it now only records them.
-test("release: git fetch failing 5 times in a row or a relay deploy given up fails; otherwise ok", () => {
-	assert.match(checkRelease({ fetchFails: 5, deployFailed: "" }).fail, /git fetch failed 5 or more times in a row/);
-	// mlinfra #606 renamed mk to mls; the alert named the old command (brook 12-18).
-	assert.match(checkRelease({ fetchFails: 5, deployFailed: "" }).fail, /check the proxy: mls net\)/);
-	assert.match(checkRelease({ fetchFails: 0, deployFailed: { sha: "abc", tries: 3 } }).fail, /relay did not deploy for abc after 3 tries/);
-	assert.equal(checkRelease({ fetchFails: 2, deployFailed: { sha: "abc", tries: 1 } }).fail, undefined);
-});
-
-// brook 2026-12-21 (dev-loop): 51 broken upgrade checks went unseen (release.mjs's 4u add was refused). Rule: the base
-// records it in kv release-upgrade-broken and this check alerts phi until a check passes.
-test("release: a broken upgrade check fails the release check, naming why", () => {
-	assert.match(checkRelease({ fetchFails: 0, deployFailed: "", upgradeBroken: { sha: "abc+p", why: "pi offered the model no job tool" } }).fail, /upgrade check is broken \(pi offered the model no job tool\); abc\+p went live without it/);
-	assert.equal(checkRelease({ fetchFails: 0, deployFailed: "", upgradeBroken: "" }).fail, undefined);
-});
-
-// phi 2026-12-25: 57 notices in release.log never arrived (a 4u add, always refused). A rollback is a row now; no row or "" is nothing to report.
-test("a release that was rolled back is told, with both releases and the reason; it clears with the row", () => {
-	const ok = { fetchFails: 0, deployFailed: "" }, row = { release: "b65e5d6a+personal-01e204d1", to: "601c9d33+personal-3fb71655", why: "1 of 15 sessions not back within 2 min", at: 1 };
-	assert.match(checkRelease({ ...ok, rolledBack: row }).fail, /b65e5d6a\+personal-01e204d1 was rolled back to 601c9d33\+personal-3fb71655: 1 of 15 sessions not back within 2 min; see/);
-	assert.match(checkRelease({ ...ok, fetchFails: 5, rolledBack: row }).fail, /was rolled back.*git fetch failed/);
-	for (const none of [undefined, "", null, {}]) assert.equal(checkRelease({ ...ok, rolledBack: none }).fail, undefined);
+// brook 2026-12-30: pix is only extensions. phi tells its own releases and nights (its release-alerts.ts); told by both, each alert came twice.
+test("phi's releases and nights are not told here; a pi update that did not go in still is, as phi does not say it", () => {
+	const ids = CHECKS.map(c => c.id);
+	assert.deepEqual(ids.filter(id => id.startsWith("release")), []); assert.ok(ids.includes("pi-bump") && ids.includes("nightly"));
+	assert.deepEqual(toldHere([{ name: "phi" }, { name: "pix" }, { name: "site" }]).map(r => r.name), ["pix", "site"]);
 });
 
 // Since brook 12-06 the failures come from main as pinned, run before the bump; a reverted pi no longer hides them (12-25).

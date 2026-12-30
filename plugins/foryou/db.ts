@@ -31,12 +31,25 @@ export const DROPPED = ["draft", "why", "action", "how_to_read", "note", "prepar
 const dbs = new Map<string, DatabaseSync>();
 export const dbPath = (dir?: string) => join(paths(dir).dir, "foryou.db");
 
+const WAITS_MS = [20, 80, 200, 300, 400];
+/** While scripts/own-data.mjs swaps the folder, a process that opens the database just then can get an I/O error or "unable to open"; the
+ * next try works (2026-12-30: 8 of 402,000 opens). Only those two, and only the opening: any other error is thrown at once. */
+function openAgain(open: () => DatabaseSync): DatabaseSync {
+	for (let i = 0; ; i++) try { return open(); } catch (e) {
+		const kind = ((e as { errcode?: number }).errcode ?? 0) % 256; // 10 SQLITE_IOERR (as 1802), 14 SQLITE_CANTOPEN
+		if ((kind !== 10 && kind !== 14) || i === WAITS_MS.length) throw e;
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, WAITS_MS[i]);
+	}
+}
 export function db(dir?: string): DatabaseSync {
-	const p = dbPath(dir);
-	let d = dbs.get(p);
-	if (d) return d;
+	const p = dbPath(dir), had = dbs.get(p);
+	if (had) return had;
 	mkdirSync(paths(dir).dir, { recursive: true });
-	d = new DatabaseSync(p);
+	const d = openAgain(() => { const x = new DatabaseSync(p); try { return tables(x); } catch (e) { x.close(); throw e; } });
+	dbs.set(p, d);
+	return d;
+}
+function tables(d: DatabaseSync): DatabaseSync {
 	d.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 		CREATE TABLE IF NOT EXISTS messages(id TEXT, source TEXT, source_key TEXT, time TEXT, sender TEXT, text TEXT, verdict TEXT, item_id TEXT, round INTEGER, PRIMARY KEY(source_key, id));
 		CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', urgency INTEGER NOT NULL DEFAULT 0,
@@ -54,7 +67,7 @@ export function db(dir?: string): DatabaseSync {
 	if (!cols.has("extra")) d.exec("ALTER TABLE items ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'");
 	for (const c of DROPPED) if (cols.has(c)) d.exec(`ALTER TABLE items DROP COLUMN ${c}`);
 	// brook 11-20 (minimal model): cursors, health and the round's prompt/raw moved in from state.json, health.json, judgments.jsonl.
-	const add = (t: string, c: string, def: string) => { if (!(d!.prepare(`PRAGMA table_info(${t})`).all() as any[]).some(x => x.name === c)) d!.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
+	const add = (t: string, c: string, def: string) => { if (!(d.prepare(`PRAGMA table_info(${t})`).all() as any[]).some(x => x.name === c)) d.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
 	add("sources", "cursor_id", "TEXT"); add("sources", "cursor_time", "TEXT"); add("sources", "seen", "TEXT"); add("sources", "fails", "INTEGER NOT NULL DEFAULT 0"); add("sources", "fail_since", "TEXT");
 	add("rounds", "problems", "TEXT"); add("rounds", "prompt", "TEXT"); add("rounds", "raw", "TEXT");
 	add("messages", "feedback", "TEXT NOT NULL DEFAULT ''");
@@ -69,7 +82,6 @@ export function db(dir?: string): DatabaseSync {
 		CREATE UNIQUE INDEX IF NOT EXISTS people_name ON people(name COLLATE NOCASE);
 		CREATE TABLE IF NOT EXISTS people_alias(alias TEXT NOT NULL COLLATE NOCASE, person_id INTEGER NOT NULL, PRIMARY KEY(alias, person_id));
 		CREATE INDEX IF NOT EXISTS people_alias_person ON people_alias(person_id);`);
-	dbs.set(p, d);
 	return d;
 }
 export interface Line { id: string; name: string; memory: string; status: "active" | "retired"; created: string; merged_into: string; open: number; closed: number }

@@ -21,5 +21,5 @@ test('usage writes go to phi.db and leave no temporary files', async t => {
   recordUsage('own', { coolUntil: 100 });
   assert.equal(usage().own.left, 42);
   assert.equal(usage().own.coolUntil, 100);
-  assert.deepEqual((await readdir(home)).filter(f => !f.startsWith('phi.db')).sort(), [], 'brook 11-20: readings in phi.db; 12-06: no pin is written anywhere');
+  assert.deepEqual((await readdir(home)).filter(f => !f.startsWith('phi.db')).sort(), ['pix'], 'brook 11-20: readings in phi.db; 12-06: no pin is written anywhere; 12-30: pix is its own data');
 });

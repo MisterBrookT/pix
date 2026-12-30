@@ -1,5 +1,5 @@
 /**
- * avatarkit: a person's real photo, cached on this Mac (~/.phi/avatars, never committed).
+ * avatarkit: a person's real photo, cached on this Mac (~/.pix/avatars, never committed).
  *  - WeChat: head image URL from wx-cli's decrypted contact cache (~/.wx-cli/cache/*.db, table `contact`).
  *  - Feishu: lark-cli user search (search/v1/user) avatar_240 (needs a user login with contact scopes; else initials).
  *  - DingTalk, Gmail: no photo; the page falls back to initials.
@@ -10,12 +10,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { ownFolder } from "../shared/phi-home.ts";
 
 type WhoSource = "wechat" | "feishu" | "dingtalk" | "gmail" | "pi";
 export interface Who { name: string; source?: WhoSource; id?: string }
 
 const home = () => process.env.PHI_HOME_OVERRIDE || homedir();
-const avatarDir = () => join(home(), ".phi", "avatars");
+const avatarDir = () => process.env.PHI_HOME_OVERRIDE ? join(home(), ".phi", "avatars") : ownFolder("avatars");
 const WEEK = 7 * 86_400_000;
 
 const avatarKey = (w0: Who) => { const w = resolveWho(w0); return createHash("sha1").update(`${w.source ?? ""}:${w.id || w.name}`).digest("hex").slice(0, 16); };
@@ -57,7 +58,7 @@ function feishuHead(w: Who): string | undefined {
 }
 
 /**
- * Aliases: ~/.phi/avatars/aliases.json maps a name as loops say it to a real account, e.g.
+ * Aliases: ~/.pix/avatars/aliases.json maps a name as loops say it to a real account, e.g.
  * {"谢琳": {"source": "wechat", "id": "wxid_..."}}. Needed when the name is ambiguous ("谢琳" = several contacts)
  * or the source has no photos (Gmail, DingTalk).
  */

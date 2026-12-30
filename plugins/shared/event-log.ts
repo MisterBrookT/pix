@@ -1,17 +1,22 @@
 // pix's own copy of the parts it uses from phi's state/index.ts (2026-12-25): same folder, same line format.
 // state: the one system-wide event log (brook 11-06; envelope agreed with news-infra, mlkit/events.py is the Python twin).
-// Path: $STATE_EVENTS (default ~/.phi/state/events on the Mac, ~/.cache/mlkit/events elsewhere, as in mlkit)/<kind>/<subject>.jsonl, append-only, one write per line.
+// Path: <root>/<kind>/<subject>.jsonl, append-only, one write per line. pix writes in ~/.pix/state/events and reads there and in the old
+// place (~/.phi/state/events on the Mac, ~/.cache/mlkit/events elsewhere, as in mlkit), where older versions still write. A line in both
+// (same id) counts once. $STATE_EVENTS: only that folder.
 // Line: {v:1, ts:<unix s>, id, host, kind, subject, part|null, event, source, ...fields}. Unknown = null, never 0.
 // Readers skip partial tails, other versions and bad ts. No events = "untracked". Run events from DGX/A800 are mirrored
-// into this tree by mk pull (news-infra); views read only here.
+// into the old place by mk pull (news-infra).
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { ownHome, userPhi } from "./phi-home.ts";
 
 const V = 1;
-// Same default as mlkit/events.py: the one readable tree is on the Mac; remotes write ~/.cache/mlkit/events and are mirrored here.
-export const root = () => process.env.STATE_EVENTS || join(homedir(), process.platform === "darwin" ? ".phi/state/events" : ".cache/mlkit/events");
+const oldRoot = () => process.platform === "darwin" ? join(userPhi(), "state/events") : join(homedir(), ".cache/mlkit/events");
+/** Where pix writes. */
+export const root = () => process.env.STATE_EVENTS || join(ownHome(), "state/events");
+const roots = () => process.env.STATE_EVENTS ? [root()] : [oldRoot(), root()];
 
 const EVENTS: Record<string, Set<string>> = {
 	run: new Set(["queued", "blocked", "started", "progress", "heartbeat", "done", "failed", "stalled", "gpu", "spend"]),
@@ -43,18 +48,16 @@ export function mirror(kind: string, subject: string, event: string, fields: Rec
 	try { emit(kind, String(subject || "unknown").replace(/[\/\\]/g, "_"), event, { source, fields }); } catch { /* the old store is the record */ }
 }
 
-export function read(kind: string, subject: string, r = root()): Event[] {
-	const p = pathOf(kind, subject, r);
-	if (!existsSync(p)) return [];
-	const out: Event[] = [];
-	for (const l of readFileSync(p, "utf8").split("\n")) {
+export function read(kind: string, subject: string, r?: string): Event[] {
+	const out = new Map<string, Event>();
+	for (const p of (r ? [r] : roots()).map(at => pathOf(kind, subject, at)).filter(at => existsSync(at))) for (const l of readFileSync(p, "utf8").split("\n")) {
 		let e: Event; try { e = JSON.parse(l) as Event; } catch { continue; }
-		if (e && e.v === V && typeof e.ts === "number" && Number.isFinite(e.ts)) out.push(e);
+		if (e && e.v === V && typeof e.ts === "number" && Number.isFinite(e.ts)) out.set(e.id ?? l, e);
 	}
-	return out.sort((a, b) => a.ts - b.ts);
+	return [...out.values()].sort((a, b) => a.ts - b.ts);
 }
 
-export function subjects(kind: string, r = root()): string[] {
-	const d = join(r, one(kind));
-	return existsSync(d) ? readdirSync(d).filter(f => f.endsWith(".jsonl")).map(f => f.slice(0, -6)).sort() : [];
+export function subjects(kind: string, r?: string): string[] {
+	const dirs = (r ? [r] : roots()).map(at => join(at, one(kind))).filter(d => existsSync(d));
+	return [...new Set(dirs.flatMap(d => readdirSync(d)).filter(f => f.endsWith(".jsonl")).map(f => f.slice(0, -6)))].sort();
 }

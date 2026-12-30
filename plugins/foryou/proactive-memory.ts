@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
 import { personText, relevantPeople } from "./people.ts";
 import { markMemorySeen, memorySeenAt, memoryUnseen } from "./memory-badge.ts";
-import { agentHome, userPhi } from "../shared/phi-home.ts";
+import { agentHome, userPhi, userPix } from "../shared/phi-home.ts";
 
 export interface CardEdit { card: string; add: string[]; remove: string[] }
 
@@ -43,9 +43,11 @@ export function cardName(raw: unknown): string | undefined {
  * PHI_ABOUT_ME overrides; any other folder (tests, PHI_PROACTIVE_DIR) keeps the files under <dir>/memory.
  * @public */
 export function memoryHome(dir: string, home = homedir(), agent = agentHome(process.env, home)) {
-	const root = process.env.PHI_ABOUT_ME ?? (resolve(dir) === join(home, ".phi", "proactive") ? join(agent, "skills/about-me") : join(dir, "memory"));
+	const root = process.env.PHI_ABOUT_ME ?? (isOurs(dir, home) ? join(agent, "skills/about-me") : join(dir, "memory"));
 	return { root, index: join(root, "SKILL.md") };
 }
+/** 4u's own folder, by its old path or its new one (own-data.mjs). */
+const isOurs = (dir: string, home = homedir()) => [userPhi(home), userPix(home)].some(h => resolve(dir) === join(h, "proactive"));
 export const memoryDir = (dir: string) => memoryHome(dir).root;
 
 const read = (f: string) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
@@ -58,7 +60,7 @@ function readCard(dir: string, name: string): string | undefined {
 }
 function putCard(dir: string, _name: string, text: string) {
 	const { index } = memoryHome(dir);
-	if (!process.env.PHI_ABOUT_ME && resolve(dir) === join(userPhi(), "proactive") && !existsSync(index)) {
+	if (!process.env.PHI_ABOUT_ME && isOurs(dir) && !existsSync(index)) {
 		throw new Error(`Missing installed skill: ${index}`);
 	}
 	put(index, text);

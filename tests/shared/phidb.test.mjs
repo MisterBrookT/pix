@@ -104,6 +104,6 @@ test("a check run is refused the real ~/.phi (asked only, nothing is opened)", (
 test("without phi on disk the helpers load and work", async () => {
 	const dir = fresh(), shared = join(dir, "plugins/shared"), home = join(dir, "home");
 	mkdirSync(shared, { recursive: true }); writeFileSync(join(dir, "package.json"), '{"type":"module"}');
-	for (const f of ["phidb.ts", "phi-home.ts", "tmux-server.ts"]) copyFileSync(new URL(`../../plugins/shared/${f}`, import.meta.url), join(shared, f));
+	for (const f of ["phidb.ts", "own-keys.ts", "phi-home.ts", "replace-file.ts", "tmux-server.ts"]) copyFileSync(new URL(`../../plugins/shared/${f}`, import.meta.url), join(shared, f));
 	assert.equal(await child(home, `const d = await import(${JSON.stringify(join(shared, "phidb.ts"))}); await import(${JSON.stringify(join(shared, "tmux-server.ts"))}); d.kvSet("k", 7); console.log(d.kvGet("k"));`), "7");
 });

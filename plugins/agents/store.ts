@@ -1,14 +1,14 @@
-// brook 12-14 (docs/agents.md): the run store. One append-only `<PHI_HOME>/runs/<id>.jsonl` per run. Engine
+// brook 12-14 (docs/agents.md): the run store. One append-only `~/.pix/runs/<id>.jsonl` per run. Engine
 // events (engine.ts RunEvent) and the hub's own lines share the file; a hub line has a `hub` field and replay skips it.
 // Hub lines: `run` (who started it, where), `start` (a session to start: role, prompt; written with the events, before the
 // effect runs, so a restart can start it again), `session` (the pi session and tmux session that run a token), `ask`.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import type { RunEvent, RunState } from "./engine.ts";
 import { replay } from "./engine.ts";
+import { ownFolder } from "../shared/phi-home.ts";
 
-export const runsDir = () => join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "runs");
+export const runsDir = () => ownFolder("runs");
 
 export type HubLine =
 	| { hub: "run"; parent?: string; cwd: string; by: "command" | "tool" | "page" }

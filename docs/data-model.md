@@ -2,6 +2,12 @@
 
 Where each store is, what it holds and who writes it. Paths in the last column are under `plugins/`. phi's own docs/data-model.md covers phi.db, config.json and the rest. When you add a store, add a row.
 
+**Two places, while `~/.phi` exists.** pix's settings are written to `~/.pix/config.json` and `~/.phi/config.json`, its state to `~/.pix/pix.db` and `~/.phi/phi.db`; which key is pix's is in `shared/own-keys.ts`. Logs go to `pix.db` only, except the kinds an older version decides by. The tables below name the `~/.phi` place.
+- pix reads `~/.phi` until `node scripts/own-data.mjs switch`, then `~/.pix`: from then on edit `~/.pix/config.json`. The marks are `"moved": true` in that file and the key `moved` in `pix.db`.
+- Before a version that knows only `~/.phi` runs again: `node scripts/own-data.mjs unswitch`. If that was forgotten: the next new version sees the newer rows in `~/.phi`, reads `~/.phi` again (it has everything), and `/health` says so.
+- `models.yaml` and its stamps are one file, in `~/.phi`, for every version.
+- `node scripts/own-data.mjs check` names what differs. Without `~/.phi`, only `~/.pix` is used.
+
 ## 4u
 
 Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/config.json`.
@@ -44,7 +50,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `phi.db` kv `release-candidate`, `release-watch` | sqlite | phi's last release candidate and its watch result | phi's release job / `shared/release-status.ts` |
 | `phi.db` kv `health-warned-hour`, log `health` | sqlite | last hour warned, warning log | `health/rules.ts` |
 | `phi.db` kv `health-run-at` | sqlite | the last health run | `health/runner.ts` |
-| `phi.db` log `proc-usage` | sqlite | CPU and memory per session once a minute, kept 7 days; `npm --prefix ~/.phi/live run usage` prints it | `health/usage.ts` |
+| `phi.db` log `proc-usage` | sqlite | CPU and memory per session once a minute, kept 7 days; `npm --prefix ~/.pix/live run usage` prints it | `health/usage.ts` |
 | `phi.db` kv `nightly` | sqlite | phi's 04:00 job on the Mac: `head`, `at`, the Pi update (`bump`), `perf` | phi's 04:00 job / `health/runner.ts` |
 | `phi.db` kv `nightly:<owner/repo>` (lowercase) | sqlite | the repo's last night on GitHub, what was handed out, and whether the schedule is late | `health/github-nightly.ts` |
 | `phi.db` kv `health-nightly-issues`, `-at`, `-begun` | sqlite | the issue per red test file; the night last written and the one begun | `health/nightly-issues.ts` |

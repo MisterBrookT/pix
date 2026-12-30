@@ -2,11 +2,11 @@
 // list, the first signed-in model wins. The table is <phi home>/models.yaml; missing = written with the defaults below.
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type * as Yaml from "yaml";
 import { familyVersion, resolveModel } from "./models.ts";
 import { currentKey, sameProvider } from "./provider-ids.ts";
+import { agentHome, hasPhi, ownHome, phiHome } from "./phi-home.ts";
 
 // Where models.yaml and its stamps live: PHI_HOME when set, else the Phi host's home (hostServices(pi).phiHome, bound by the
 // plugin entry through bindRoleHome so a Phi session with PHI_HOME unset keeps ~/.phi/models.yaml), else Pi's agent dir
@@ -17,8 +17,9 @@ const bound = () => (globalThis as { [HOME_KEY]?: HomeFn })[HOME_KEY];
 /** The plugin entry passes the host's home (a function, read at each use); undefined clears it. */
 export const bindRoleHome = (home: HomeFn | undefined): void => { (globalThis as { [HOME_KEY]?: HomeFn })[HOME_KEY] = home; };
 // Pi's agent dir is PI_CODING_AGENT_DIR, else ~/.pi/agent (what getAgentDir() returns); not imported, so startup loads no Pi SDK here.
-const agentDir = (): string => process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
-const roleHome = (): string => process.env.PHI_HOME ?? bound()?.() ?? agentDir();
+const agentDir = (): string => agentHome();
+// One file for every version: in ~/.phi while there is one, also after `own-data.mjs switch` (PLAN step 13 moves it).
+const roleHome = (): string => { const h = process.env.PHI_HOME ?? bound()?.(); return !h ? agentDir() : h === phiHome() && !hasPhi() ? ownHome() : h; };
 
 export const DEFAULT_MODELS_YAML = `# Ordered models by role. Each entry is provider/id, optionally followed by :effort.
 # provider/family (pi-anthropic/opus) is the newest version of that family; provider/id pins one version.

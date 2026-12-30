@@ -3,9 +3,9 @@
 // the one list in proactive-store.ts (shared by the Mac 4u list and Phi Remote "4u").
 import { join } from "node:path";
 import type { ForyouSettings } from "./defaults.ts";
-import { userPhi } from "../shared/phi-home.ts";
+import { ownFolder, userPhi } from "../shared/phi-home.ts";
 
-const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(userPhi(), "proactive");
+const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || ownFolder("proactive", userPhi());
 export const paths = (dir = PROACTIVE_DIR) => ({
 	dir,
 	log: join(dir, "daemon.log"),

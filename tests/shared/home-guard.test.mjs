@@ -61,13 +61,12 @@ test("the runner's check finds a package script, a workflow step and a script th
 });
 
 // 2026-12-30: a test run without the preload deleted phi's real token, and 20 sessions lost phi. Its path was put together by hand,
-// so the guard above never saw it. These six go with the move of pix's data (PLAN steps 10-12); add none.
-const BY_HAND = ["plugins/agents/store.ts", "plugins/board/hub.ts", "plugins/history/store.ts", "plugins/image-gen/index.ts", "plugins/shared/event-log.ts", "plugins/shared/role-models.ts"];
+// so the guard above never saw it.
 test("no plugin puts a path under ~/.phi, ~/.pix or ~/.pi together itself: only phi-home.ts does, with the guard", () => {
 	const byHand = /(?:homedir\(\)|env\.HOME)[^;\n]*["'`/]\.(?:phi|pix|pi)\b/, own = "plugins/shared/phi-home.ts";
 	assert.match('join(homedir(), ".pi/agent/phi-remote/token")', byHand); assert.doesNotMatch('join(homedir(), ".pip")', byHand);
 	// git's list: phi's plugins may be linked in here, and those are phi's.
 	const files = execFileSync("git", ["ls-files", "plugins"], { cwd: root, encoding: "utf8" }).split("\n").filter(f => /\.(ts|mjs)$/.test(f) && f !== own);
 	assert.ok(files.length > 100);
-	assert.deepEqual(files.filter(f => byHand.test(readFileSync(join(root, f), "utf8"))).sort(), BY_HAND);
+	assert.deepEqual(files.filter(f => byHand.test(readFileSync(join(root, f), "utf8"))), []);
 });

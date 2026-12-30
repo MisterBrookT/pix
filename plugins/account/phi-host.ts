@@ -3,7 +3,7 @@
 // service, which has no Pi) hand it to store.ts through bindAccountHost().
 import { kvGet, kvSet, logAdd, logRead, writable } from "../shared/phidb.ts";
 import { configProblem, readConfig, writeAccounts } from "../shared/config.ts";
-import { phiHome } from "../shared/phi-home.ts";
+import { ownHome, phiHome } from "../shared/phi-home.ts";
 import { emit, mirror, read, root, subjects } from "../shared/event-log.ts";
 import type { AccountHost } from "./store.ts";
 
@@ -17,7 +17,7 @@ function kvUpdate<T>(key: string, fallback: T, fn: (current: T) => T): T {
 }
 
 export const phiStore = (): Omit<AccountHost, "registerHub"> => ({
-	home: phiHome,
+	home: phiHome, own: ownHome,
 	kvGet, kvSet, kvUpdate,
 	logAdd, logRead: logRead as AccountHost["logRead"],
 	accounts: () => readConfig().accounts,

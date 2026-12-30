@@ -21,6 +21,8 @@ export interface StateLog {
 /** What the Phi app adds. Every part is optional; a missing one means the plain-Pi path. */
 export interface AccountHost {
 	home: () => string;
+	/** The folder for new files, when it is not `home`. */
+	own?: () => string;
 	kvGet: <T>(key: string, fallback?: T, home?: string) => T;
 	kvSet: (key: string, value: unknown, home?: string) => void;
 	/** kvGet, fn, kvSet as one step no other process can come between. */
@@ -48,6 +50,7 @@ export function bindAccountHost(from: Pick<ExtensionAPI, "events"> | Partial<Acc
 export const accountHost = (): Partial<AccountHost> => slot[KEY] ?? {};
 
 /** Where this process keeps the plugin's own files. */
+export const ownDir = (): string => accountHost().own?.() ?? dataDir();
 export const dataDir = (): string => accountHost().home?.() ?? nativeStore.dir();
 
 export const kvGet = <T>(key: string, fallback?: T, home?: string): T => { const h = accountHost(); return h.kvGet ? h.kvGet<T>(key, fallback, home) : nativeStore.kvGet<T>(key, fallback); };

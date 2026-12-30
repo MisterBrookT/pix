@@ -17,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { configDiffers, readConfig, setSettingsMoved, syncConfig } from "../plugins/shared/config.ts";
 import { hasPhi, ownHome, phiHome, pixHome, settingsHome } from "../plugins/shared/phi-home.ts";
-import { setStateMoved, stateDiffers, stateMoved, syncState } from "../plugins/shared/phidb.ts";
+import { fellBack, setStateMoved, stateDiffers, stateMoved, syncState } from "../plugins/shared/phidb.ts";
 import { runFiles } from "../plugins/shared/run-files.ts";
 
 export const FOLDERS = ["proactive", "boards", "avatars", "runs", "artifacts/images"];
@@ -188,7 +188,7 @@ export function readNew({ listed = accountsListed() } = {}) {
 }
 export function readOld() {
 	if (!hasPhi()) throw new Error("there is no ~/.phi to go back to");
-	if (!stateMoved() && !settingsAreMoved()) return "pix reads ~/.phi already, nothing to do";
+	if (!stateMoved() && !settingsAreMoved() && !fellBack()) return "pix reads ~/.phi already, nothing to do";
 	readConfig(); syncConfig();
 	setStateMoved(false, () => setSettingsMoved(false));
 	return "pix reads ~/.phi again, settings and state";

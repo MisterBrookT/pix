@@ -12,9 +12,9 @@
 //   the other one changed too: a hand edit in the wrong file. /health names the keys and the right file, and nothing is overwritten.
 // Every write holds phi.db's write lock, and each file is replaced in one step, so a crash leaves at most one file behind: the next read
 // or health run copies it again.
-import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { config as account } from "../account/config.ts";
 import type { RoutingSpec } from "../account/routing-spec.ts";
 import type { AccountEntry } from "../account/store.ts";
@@ -35,7 +35,8 @@ import { config as update, type UpdateKnobs } from "../update/config.ts";
 import { merge, obj, object, pick, str, type ConfigPart, type ModelRef, type Node } from "./config-nodes.ts";
 import { locked } from "./index-db.ts";
 import { hasPhi, ownHome, phiHome, settingsHome } from "./phi-home.ts";
-import { writable } from "./phidb.ts";
+import { open, writable } from "./phidb.ts";
+import { replaceJson } from "./replace-file.ts";
 
 interface Config {
 	knobs: {
@@ -129,6 +130,8 @@ function parseText(path: string, text = "{}"): Record<string, unknown> {
 	try { return JSON.parse(text) as Record<string, unknown>; } catch { throw new Error(`${path} is not valid JSON`); }
 }
 function load(h: string): Loaded {
+	// phidb.ts drops the mark `moved` when an older version ran after it was set: that must be known before the file is chosen.
+	if (h === phiHome() && hasPhi() && settingsHome() === ownHome()) try { open(); } catch { /* the settings load without the state */ }
 	const path = configPath(h);
 	let text: string | undefined, file: Record<string, unknown> = {};
 	try {
@@ -170,7 +173,7 @@ export function syncConfig(): void {
 		const s = state(); // again, now that nobody else writes
 		if (idle(s)) return;
 		parseConfig(s.from); // a broken file is never copied
-		const copied = hash(s.from), put = (path: string, file: Raw) => writeConfig(path, path === own ? { ...file, copied } : file);
+		const copied = hash(s.from), put = (path: string, file: Raw) => replaceJson(path, path === own ? { ...file, copied } : file);
 		if (!s.same || s.missing) put(other, withOurs(s.to, s.from));
 		if (read === own && !s.marked) put(own, s.from);
 		else if (s.same && !s.missing) put(own, s.to);
@@ -192,7 +195,7 @@ export function setSettingsMoved(on: boolean): void {
 	const text = readText(own);
 	if (text === undefined && readText(read) === undefined && !on) return;
 	const { moved: _was, ...file } = parseText(own, text);
-	writeConfig(own, on ? { ...file, moved: true } : file);
+	replaceJson(own, on ? { ...file, moved: true } : file);
 }
 /** What /health says about them. */
 export function configEdited(): string | undefined {
@@ -209,18 +212,10 @@ export function writeAccounts(accounts: AccountEntry[], h = phiHome()): void {
 		if (c.error) throw new Error(`${c.error}; fix it, nothing was changed`);
 		const next = { ...c.file, accounts };
 		parseConfig(next);
-		writeConfig(c.path, next);
+		replaceJson(c.path, next);
 	};
 	if (h !== phiHome()) { write(); return; }
 	load(h); // syncs, if it must, before the lock
 	locked(writable(), write);
 	syncConfig();
-}
-/** Replace the file in one step; a link stays a link. */
-function writeConfig(path: string, file: Raw): void {
-	mkdirSync(dirname(path), { recursive: true });
-	const target = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ? realpathSync(path) : path;
-	const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
-	try { writeFileSync(tmp, JSON.stringify(file, null, 2) + "\n", { mode: 0o600, flag: "wx" }); renameSync(tmp, target); }
-	finally { rmSync(tmp, { force: true }); }
 }

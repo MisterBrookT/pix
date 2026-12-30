@@ -14,13 +14,16 @@
 //     to both, and copied('log') moves past the new row in the same transaction.
 //   A version from before this writes phi.db alone. That is seen at once, because reads take phi.db, and syncState() brings it over
 //     (a deleted key too) when the next process opens the file, at each health run, and once more before `moved` is set.
+//   It can also run after `moved` is set (a rollback without `own-data.mjs unswitch`). Then phi.db has a newer row than pix.db. A read takes
+//     the newer row, and syncState() drops both marks: phi.db has all that either version wrote, so nothing is lost. /health says so.
 //   No ~/.phi: pix.db is the only file, with `moved` set from the start.
 //   Every write transaction locks phi.db first, then pix.db (BEGIN IMMEDIATE takes them in that order), so two never wait for each other.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { inBoth, ownsKey, ownsKind, phiWritesToo } from "./own-keys.ts";
 import { hasPhi, homeRefusal, ownHome, phiHome } from "./phi-home.ts";
+import { replaceJson } from "./replace-file.ts";
 
 /** The highest user_version this code may write: 0, which means version 1. */
 const USER_VERSION = 0;
@@ -98,14 +101,30 @@ const COPY_LOGS = `INSERT INTO own.log(at,kind,data) SELECT at, kind, data ${NEW
 const SET_LOG_END = "INSERT INTO own.copied(path,upto) SELECT 'log', coalesce(max(id),0) FROM main.log WHERE true ON CONFLICT(path) DO UPDATE SET upto=max(upto, excluded.upto);";
 const COUNTS = "name LIKE '/%'"; // slash commands are pix's; `phone:` rows are phi's
 const hasUsage = (db: DatabaseSync) => !!db.prepare("SELECT 1 FROM main.sqlite_master WHERE name='usage'").get();
+/** Rows that only a version from before pix.db can have made while `moved` is set: newer in phi.db, or gone there. This version writes both at once. */
+const OLDER_WROTE = `SELECT m.key FROM main.kv m LEFT JOIN own.kv o ON o.key=m.key WHERE owns_key(m.key) AND NOT phi_too(m.key) AND (o.key IS NULL OR m.updated>o.updated OR (m.updated=o.updated AND m.value<>o.value))
+	UNION ALL SELECT key FROM (${GONE}) WHERE NOT phi_too(key)`;
+const BACK = '"back"';
+/** Did an older version run after `own-data.mjs switch`, so that pix reads ~/.phi again? Until the next switch or unswitch. */
+export function fellBack(): boolean { const d = open(); return both.has(d) && d.prepare("SELECT value FROM own.kv WHERE key='moved'").get()?.value === BACK; }
+/** Read ~/.phi again, settings and state. The settings first: a crash in between leaves `moved` here, and the next start does it again. */
+function fallBack(db: DatabaseSync): void {
+	const file = join(ownHome(), "config.json");
+	let settings: Record<string, unknown> | undefined;
+	try { settings = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>; } catch { /* none, or broken: /health names it */ }
+	if (settings?.moved) { const { moved: _was, ...rest } = settings; replaceJson(file, rest); }
+	db.prepare("UPDATE own.kv SET value=?, updated=? WHERE key='moved'").run(BACK, Date.now());
+}
 /** Bring what is only in phi.db to pix.db: rows, changes and deletions. One transaction, so a crash leaves nothing half done, and of many
- * processes the first does the work. State stops here once `moved` is set: then pix.db is the newer one. */
+ * processes the first does the work. Once `moved` is set state is left alone, unless an older version wrote. */
 export function syncState(db = open()): void {
 	if (!both.has(db) || userVersion(db) > USER_VERSION) return;
 	const any = (sql: string) => !!db.prepare(`SELECT 1 FROM (${sql}) LIMIT 1`).get();
 	const state = () => !moved(db) && (any(DIFFERENT) || any(GONE)), logs = () => any(`SELECT 1 ${NEW_ROWS}`), counts = () => !moved(db) && hasUsage(db);
-	if (!state() && !logs() && !counts()) return; // most starts: no lock
+	const older = () => moved(db) && any(OLDER_WROTE);
+	if (!older() && !state() && !logs() && !counts()) return; // most starts: no lock
 	whole(db, () => {
+		if (older()) fallBack(db);
 		if (state()) db.exec(`DELETE FROM own.kv WHERE key IN (${GONE});
 			INSERT INTO own.kv(key,value,updated) SELECT * FROM (${DIFFERENT}) WHERE true ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated;`);
 		if (logs()) db.exec(COPY_LOGS);
@@ -128,8 +147,8 @@ export function setStateMoved(on: boolean, also: () => void): void {
 	const db = writable();
 	if (!both.has(db)) throw new Error("there is no ~/.phi: pix reads ~/.pix already");
 	whole(db, () => {
+		syncState(db);
 		if (!moved(db)) {
-			syncState(db);
 			const keys = stateDiffers(db); if (keys.length) throw new Error(`these are not the same in both places: ${keys.join(", ")}`);
 		} else if (!on) {
 			const mine = "SELECT * FROM own.kv WHERE owns_key(key)";
@@ -159,8 +178,8 @@ export function writable(h = phiHome()): DatabaseSync {
 const PUT = (at: string) => `INSERT INTO ${at}.kv(key,value,updated) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated`;
 export function kvGet<T = unknown>(key: string, fallback?: T, h = phiHome()): T {
 	try {
-		const d = open(h), from = !ownsKey(key) || !moved(d) ? "main.kv" : phiWritesToo(key) ? "(SELECT * FROM own.kv UNION ALL SELECT * FROM main.kv)" : "own.kv";
-		const r = d.prepare(`SELECT value FROM ${from} WHERE key=? ORDER BY updated DESC LIMIT 1`).get(key);
+		const d = open(h), from = ownsKey(key) && moved(d) ? "(SELECT *, 1 AS mine FROM own.kv UNION ALL SELECT *, 0 FROM main.kv)" : "(SELECT *, 0 AS mine FROM main.kv)";
+		const r = d.prepare(`SELECT value FROM ${from} WHERE key=? ORDER BY updated DESC, mine DESC LIMIT 1`).get(key);
 		return r ? JSON.parse(r.value as string) : fallback as T;
 	} catch { return fallback as T; }
 }

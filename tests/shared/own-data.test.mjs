@@ -117,7 +117,7 @@ test("killed in the middle of the copy: the next start does it whole", async () 
 
 test("with the marker pix.db is read, and phi.db is still written for a version that comes back", async () => {
 	const h = fresh(), was = oldPix(h); was.set("fast", 1); await h.pix("db.open()");
-	sql(join(h.own, "pix.db"), "INSERT INTO kv VALUES('moved','true',1)"); was.set("fast", "stale");
+	sql(join(h.own, "pix.db"), "INSERT INTO kv VALUES('moved','true',1)"); sql(join(h.old, "phi.db"), "UPDATE kv SET value='0', updated=1 WHERE key='fast'");
 	assert.equal(await h.pix("out(db.kvGet('fast'))"), 1);
 	await h.pix("db.kvSet('fast', 3)"); assert.deepEqual(was.kv(), [{ key: "fast", value: "3" }]);
 });
@@ -255,8 +255,7 @@ test("switch: pix reads ~/.pix and still writes both; unswitch goes back with no
 	const h = fresh(), was = oldPix(h); was.set("fast", 1); settings(h, "old", { accounts: [{ id: "a" }], remote: { x: 1 } });
 	assert.match(await flip(h), /reads ~\/\.pix/); assert.match(await flip(h), /nothing to do/);
 	assert.equal(h.json(".pix/config.json").moved, true); assert.equal(h.json(".phi/config.json").moved, undefined);
-	was.set("fast", "stale"); // nobody should, but if it happens it is named and not read
-	assert.deepEqual(await h.pix("out([db.kvGet('fast'), db.stateDiffers(), homes.settingsHome()])"), [1, ["fast"], h.own]);
+	assert.deepEqual(await h.pix("out([db.kvGet('fast'), db.stateDiffers(), homes.settingsHome()])"), [1, [], h.own]);
 	await h.pix("db.kvSet('strip', 5); conf.writeAccounts([{ id: 'a' }, { id: 'b' }]); db.logAdd('health', { n: 1 })");
 	assert.deepEqual(h.json(".phi/config.json").accounts.map(a => a.id), ["a", "b"], "the old file follows");
 	assert.match(await flip(h, "readOld"), /reads ~\/\.phi/); assert.match(await flip(h, "readOld"), /nothing to do/);
@@ -290,6 +289,35 @@ test("switch: phi's server may have only phi.db open when it started after ~/.pi
 		at(60); assert.match(await flip(h), new RegExp(`refused: .*pid ${p.pid}`));
 		at(-60); assert.match(await flip(h), /reads ~\/\.pix/);
 	} finally { p.kill(); await over; }
+});
+// lead 2026-12-30: "a release can be rolled back without anyone running `unswitch` first ... changes made in between (accounts, routes, session parents) are lost silently."
+test("an older pix ran after the switch without unswitch: the next pix takes its changes and says so", async () => {
+	const h = fresh(), was = oldPix(h); was.set("route", "a"); was.set("session-parents", { x: "p" }); was.set("strip", 1); settings(h, "old", { accounts: [{ id: "a" }], remote: { x: 1 } });
+	await flip(h); await h.pix("db.kvSet('fast', 7)");
+	settings(h, "old", { ...h.json(".phi/config.json"), accounts: [{ id: "a" }, { id: "b" }] }); // what 53d68af6 does: phi's side alone
+	const later = (k, v) => sql(join(h.old, "phi.db"), "INSERT OR REPLACE INTO kv VALUES(?,?,?)", k, JSON.stringify(v), Date.now() + 5);
+	later("route", "b"); later("session-parents", { x: "q" }); sql(join(h.old, "phi.db"), "DELETE FROM kv WHERE key='strip'");
+	await new Promise(r => setTimeout(r, 20));
+	const first = await h.pix("out(conf.readConfig().accounts.map(a => a.id))"); assert.deepEqual(first, ["a", "b"], "also when the settings are read before the state");
+	const all = "out([db.kvGet('route'), db.kvGet('session-parents'), db.kvGet('strip', null), db.kvGet('fast'), conf.readConfig().accounts.map(a => a.id), homes.settingsHome(), !!db.fellBack()])";
+	assert.deepEqual(await h.pix(all), ["b", { x: "q" }, null, 7, ["a", "b"], h.old, true]);
+	assert.deepEqual(await h.pix("conf.readConfig(); out([db.stateDiffers(), conf.configDiffers()])"), [[], []]);
+	assert.match(await flip(h), /reads ~\/\.pix/); assert.deepEqual(await h.pix(all), ["b", { x: "q" }, null, 7, ["a", "b"], h.own, false]);
+});
+test("an older pix writes while a process of the new one runs: that one reads the newer row at once", async () => {
+	const h = fresh(), was = oldPix(h); was.set("route", "a"); await flip(h);
+	const row = "const { DatabaseSync } = await import('node:sqlite'); const d = new DatabaseSync(" + JSON.stringify(join(h.old, "phi.db")) + "); d.prepare(\"UPDATE kv SET value='\\\"b\\\"', updated=? WHERE key='route'\").run(Date.now() + 5); d.close();";
+	assert.deepEqual(await h.pix(`const a = db.kvGet('route'); ${row} out([a, db.kvGet('route')])`), ["a", "b"]);
+});
+test("switch: only an account changed in the old file is named, not taken and not overwritten", async () => {
+	const h = fresh(); oldPix(h).set("fast", 1); settings(h, "old", { accounts: [{ id: "a" }] }); await flip(h);
+	settings(h, "old", { ...h.json(".phi/config.json"), accounts: [{ id: "a" }, { id: "b" }] });
+	assert.match(await h.pix("conf.readConfig(); out(conf.configEdited())"), /^accounts differs in \S+\.phi\/config\.json/); assert.equal(h.json(".phi/config.json").accounts.length, 2);
+});
+test("switch: models.yaml is one file for every version, so the roles stay", async () => {
+	const h = fresh(); oldPix(h).set("fast", 1); settings(h, "old", { accounts: [{ id: "a" }] }); writeFileSync(join(h.old, "models.yaml"), "worker:\n  - pi-codex/gpt-6.2-sol\n");
+	const read = `const r = await import(${JSON.stringify(url("../../plugins/shared/role-models.ts"))}); out(r.roleModelsFile());`;
+	assert.equal(await h.pix(read), join(h.old, "models.yaml")); await flip(h); assert.equal(await h.pix(read), join(h.old, "models.yaml"));
 });
 test("after the switch, what phi itself writes in phi.db is still seen: when brook last wrote, who opened a PR, the talk list", async () => {
 	const h = fresh(), was = oldPix(h); was.set("brook-last-message", 1); await flip(h);

@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { kvGet, kvSet, logAdd, syncState } from "../shared/phidb.ts";
+import { fellBack, kvGet, kvSet, logAdd, syncState } from "../shared/phidb.ts";
 import { configDefaults, configEdited, configProblem, readConfig, syncConfig } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun, viewsRun } from "./child.ts";
@@ -67,6 +67,7 @@ const roundMs = () => { try { return 1000 * readConfig().foryou.intervalSec; } c
 export const CHECKS: Check[] = [
 	// brook 12-06: a config.json edit that breaks the schema while Phi runs: the running processes keep the last good one; say what to fix.
 	{ id: "config", run: () => { const p = configProblem(); if (p) return { fail: `${p}; running sessions keep the last good config, a new one will not start` }; syncConfig(); const e = configEdited(); return e ? { fail: e } : {}; } },
+	{ id: "data-home", run: () => fellBack() ? { fail: "a pix from before the switch ran after it and wrote to ~/.phi; pix reads ~/.phi again and nothing is lost. Once no session runs that version: node ~/.pix/live/scripts/own-data.mjs switch (or unswitch, to stay)" } : {} },
 	{ id: "sources", run: async () => checkSources((await store()).sourceRows(), Date.now(), 1, readWakeMs()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "4u-daemon", run: async () => checkDaemon({ tick: (await store()).getMeta("tick"), everyMs: roundMs(), wokeAt: readWakeMs() }) },

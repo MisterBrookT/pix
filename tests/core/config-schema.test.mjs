@@ -85,7 +85,8 @@ test("item 10: defaults spread in code come from the defaults file", async () =>
 // brook 12-13 (base inspector PR 3): Settings > Inspector writes `inspector` through writeInspectorTabs (base hub route).
 test("item 4: the only code writes of config.json are writeAccounts (accounts-cli, the phone's Remove) and writeInspectorTabs", () => {
 	const src = f => readFileSync(root + f, "utf8");
-	assert.deepEqual(Object.keys(ours).filter(k => /write|patch|set/i.test(k)), ["writeAccounts"]);
+	// setSettingsMoved: the one mark `moved` in ~/.pix/config.json, set by scripts/own-data.mjs (2026-12-30).
+	assert.deepEqual(Object.keys(ours).filter(k => /write|patch|set/i.test(k)), ["setSettingsMoved", "writeAccounts"]);
 	// phi #406 adds writeDensity (Settings > Appearance > Density, one value in config/settings.json).
 	assert.deepEqual(Object.keys(C).filter(k => /write|patch|set/i.test(k) && k !== "writeDensity"), ["writeAccounts", "writeInspectorTabs"]);
 	const callers = ["plugins/account/accounts.ts", "plugins/account/accounts-cli.ts"];

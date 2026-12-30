@@ -35,7 +35,7 @@ npm run use-pi -- 1.12.0
 npm test
 ```
 
-[Roles and workflows](docs/agents.md) | [Models and accounts](docs/method/models.md) | [Tools and Mac UI](docs/method/tools.md) | [Alerts](docs/method/alerts.md)
+[What phi may use of pix](docs/interface.md) | [Roles and workflows](docs/agents.md) | [Models and accounts](docs/method/models.md) | [Tools and Mac UI](docs/method/tools.md) | [Alerts](docs/method/alerts.md)
 
 ## License
 

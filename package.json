@@ -29,6 +29,18 @@
     "pi-subagents": "0.90.0",
     "yaml": "2.8.3"
   },
+  "pixInterface": {
+    "version": 1,
+    "parts": {
+      "account": ["hub"],
+      "agents": ["hub", "web"],
+      "board": ["hub", "web"],
+      "chat": ["hub"],
+      "foryou": ["hub", "web"],
+      "health": ["hub", "web"]
+    },
+    "commands": ["accounts", "model-roles"]
+  },
   "pi": {
     "extensions": [
       "./plugins/job/index.ts",

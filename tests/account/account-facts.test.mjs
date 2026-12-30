@@ -1,6 +1,6 @@
 // @area models @speed commit
 // tools 2026-12-28: "brook approved Phi-owned Accounts across harnesses". phi draws the rows and runs the sign-ins; pix tells it what it
-// knows with two commands (ACCOUNTS-INTERFACE.md): `facts`, data without page words, and `check`, the one real call after a sign-in.
+// knows with two commands (docs/interface.md): `facts`, data without page words, and `check`, the one real call after a sign-in.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";

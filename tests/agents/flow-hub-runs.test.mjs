@@ -113,7 +113,8 @@ test("hub restart mid-run: the run continues, sessions reattach by id, a finishe
 	await startedFor(w, id, "t1");
 	w.go(id, "t1", { result: { tasks: ["a", "b"] } });
 	await until(() => w.started().length === 3, "2 workers");
-	const [, a, b] = w.started();
+	// By task, not by pid: the two start at once, so either may get the lower pid.
+	const [a, b] = ["a", "b"].map(x => w.started().find(s => s.prompt.includes(`Your task: ${x}`)));
 	await until(() => w.tmux().length === 2, "the researcher's session closed");
 	w.kill(); // SIGKILL: no clean shutdown
 	await new Promise(r => setTimeout(r, 300));
@@ -128,7 +129,7 @@ test("hub restart mid-run: the run continues, sessions reattach by id, a finishe
 	assert.equal(w.started().filter(s => s.role === "researcher").length, 1, "research (finished) never starts again");
 	assert.equal(w.started().filter(s => s.run === b.run).length, 1, "b was reattached, not restarted");
 	w.go(id, b.run.split(":")[2], { result: { summary: "b" } });
-	const a2 = w.started()[3];
+	const a2 = w.started().find(s => s.run !== a.run && s.prompt.includes("Your task: a"));
 	w.go(id, a2.run.split(":")[2], { result: { summary: "a again" } });
 	await until(async () => (await w.run(id)).at === "review", "review");
 	const rev = await until(() => w.started().find(s => s.role === "reviewer"), "reviewer");

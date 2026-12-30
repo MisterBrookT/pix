@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base only the cases about phi's server went; what is left of launchPi did not change
 // pi-x starts Pi sessions itself, so chat alerts, `session start` and agents work with only Pi installed.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

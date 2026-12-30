@@ -60,17 +60,40 @@ test("state is written to both places; a write and a deletion by an older versio
 });
 
 test("a new log row is in one place; reads join both, in time order, none twice, also while an older version writes", async () => {
-	const h = fresh(), was = oldPix(h), read = "db.logRead('route-event').map(r => r.data.n)";
-	was.log("route-event", 1, 1);
-	assert.deepEqual(await h.pix(`db.logAdd('route-event', { n: 2 }, 2); out(${read})`), [1, 2]);
-	was.log("route-event", 3, 3); was.log("route-event", 0, 0);
+	const h = fresh(), was = oldPix(h), read = "db.logRead('network-failure').map(r => r.data.n)";
+	was.log("network-failure", 1, 1);
+	assert.deepEqual(await h.pix(`db.logAdd('network-failure', { n: 2 }, 2); out(${read})`), [1, 2]);
+	was.log("network-failure", 3, 3); was.log("network-failure", 0, 0);
 	assert.deepEqual(await h.pix(`out(${read})`), [0, 1, 2, 3]);
 	assert.equal(sql(join(h.old, "phi.db"), "SELECT count(*) AS n FROM log")[0].n, 3);
 });
 
 test("a row the older version adds while this process is open is read at once", async () => {
 	const h = fresh(); oldPix(h);
-	assert.deepEqual(await h.pix(`db.logAdd('route-event', { n: 1 }, 1); const { DatabaseSync } = await import("node:sqlite"); const d = new DatabaseSync(${JSON.stringify(join(h.old, "phi.db"))}); d.exec("INSERT INTO log(at,kind,data) VALUES(2,'route-event','{\\"n\\":2}')"); d.exec("INSERT INTO kv VALUES('fast','7',1)"); out([db.logRead('route-event').map(r => r.data.n), db.kvGet('fast')])`), [[1, 2], 7]);
+	assert.deepEqual(await h.pix(`db.logAdd('network-failure', { n: 1 }, 1); const { DatabaseSync } = await import("node:sqlite"); const d = new DatabaseSync(${JSON.stringify(join(h.old, "phi.db"))}); d.exec("INSERT INTO log(at,kind,data) VALUES(2,'network-failure','{\\"n\\":2}')"); d.exec("INSERT INTO kv VALUES('fast','7',1)"); out([db.logRead('network-failure').map(r => r.data.n), db.kvGet('fast')])`), [[1, 2], 7]);
+});
+
+// lead 2026-12-30, the way back: "accounts, routes, 4u items and alerts must be right". The tryout on the copy found the router's limits missing.
+test("a limit the router notes is in both files, read once, so an older version sees it too", async () => {
+	const h = fresh(), old = oldPix(h), rows = file => sql(file, "SELECT data FROM log WHERE kind='route-event' ORDER BY id").map(r => JSON.parse(r.data).n);
+	old.log("route-event", 1, 1000);
+	// While this process is open an older version adds 2 (and a row of another kind), then this one adds 3, then the older one 4.
+	const seen = await h.pix(`const { DatabaseSync } = await import("node:sqlite"); db.open(); const o = new DatabaseSync(${JSON.stringify(join(h.old, "phi.db"))}), add = (kind, n) => o.prepare("INSERT INTO log(at,kind,data) VALUES(?,?,?)").run(n * 1000, kind, JSON.stringify({ n }));
+		add("route-event", 2); add("network-failure", 9); db.logAdd("route-event", { n: 3 }, 3000); add("route-event", 4); out([db.logRead("route-event").map(r => r.data.n), db.logRead("network-failure").map(r => r.data.n)]);`);
+	assert.deepEqual(seen, [[1, 2, 3, 4], [9]]);
+	assert.deepEqual(rows(join(h.old, "phi.db")), [1, 2, 3, 4], "the older version sees 3");
+	assert.deepEqual(await h.pix(`db.open(); out(db.logRead("route-event").map(r => r.data.n));`), [1, 2, 3, 4]); assert.deepEqual(rows(join(h.own, "pix.db")), [1, 2, 3, 4]);
+});
+
+// lead 2026-12-30: "check every other log kind ... does any code of the previous release read it to DECIDE something ... If yes, write it to both too, read once."
+test("the kinds an older version decides by are in both files: limits, process memory, saved health views; the rest only in the new one", async () => {
+	const h = fresh(); oldPix(h);
+	const kinds = ["route-event", "proc-usage", "health-view/dev", "agy-request", "cache-event", "health", "network-failure", "thinking-retry"];
+	assert.deepEqual(await h.pix(`const kinds = ${JSON.stringify(kinds)}; for (const n of [1, 2]) for (const k of kinds) db.logAdd(k, { n }); out(kinds.map(k => db.logRead(k).length));`), kinds.map(() => 2));
+	assert.deepEqual(sql(join(h.old, "phi.db"), "SELECT DISTINCT kind FROM log ORDER BY kind").map(r => r.kind), ["health-view/dev", "proc-usage", "route-event"]);
+	// Only the last views are kept, in both.
+	assert.deepEqual(await h.pix(`for (const n of [3, 4]) db.logAdd("health-view/dev", { n }); db.logKeep("health-view/dev", 3); out(db.logRead("health-view/dev").map(r => r.data.n));`), [2, 3, 4]);
+	for (const f of [join(h.old, "phi.db"), join(h.own, "pix.db")]) assert.equal(sql(f, "SELECT count(*) AS n FROM log WHERE kind='health-view/dev'")[0].n, 3, f);
 });
 
 test("8 processes at the first start: each row once, all writes kept, both places equal", async () => {

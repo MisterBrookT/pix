@@ -8,6 +8,10 @@ const KEY_STARTS = ["health-", "nightly:", "pr-owner:", "talk:"];
 /** phi writes these; pix reads them in phi.db. */
 export const PHI_KEYS = ["nightly", "release-candidate", "release-watch", "release-fetch-fails", "release-refusal", "release-rolled-back", "release-upgrade-broken", "release-checked", "relay-deploy-failed"];
 const KINDS = new Set(["agy-request", "cache-event", "health", "network-failure", "proc-usage", "route-event", "thinking-retry"]);
+/** Of these a row goes to both files, as state does: an older version, running or brought back, decides by them. route-event: which account
+ * is used up. proc-usage: which session needs a memory alert. health-view/: whether to work the views out again. */
+const KINDS_IN_BOTH = new Set(["proc-usage", "route-event"]);
 
 export const ownsKey = (key: string): boolean => KEYS.has(key) || KEY_STARTS.some(s => key.startsWith(s));
 export const ownsKind = (kind: string): boolean => KINDS.has(kind) || kind.startsWith("health-view/");
+export const inBoth = (kind: string): boolean => KINDS_IN_BOTH.has(kind) || kind.startsWith("health-view/");

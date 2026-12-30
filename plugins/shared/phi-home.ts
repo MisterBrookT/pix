@@ -12,9 +12,10 @@ function notReal(path: string, real: string): string {
 
 const phiPath = (env: NodeJS.ProcessEnv): string => env.PHI_HOME || join(homedir(), ".phi");
 export const phiHome = (env: NodeJS.ProcessEnv = process.env): string => notReal(phiPath(env), ".phi");
-/** ~/.phi and ~/.pi/agent of the user, whatever PHI_HOME and PI_CODING_AGENT_DIR say. */
+/** ~/.phi, ~/.pi/agent and ~/.pix of the user, whatever PHI_HOME, PI_CODING_AGENT_DIR and PIX_HOME say. */
 export const userPhi = (home = homedir()): string => notReal(join(home, ".phi"), ".phi");
 export const userAgent = (home = homedir()): string => notReal(join(home, ".pi/agent"), ".pi/agent");
+export const userPix = (home = homedir()): string => notReal(join(home, ".pix"), ".pix");
 /** pix's own folder (versions, jobs): PIX_HOME, else ~/.pix. */
 export const pixHome = (env: NodeJS.ProcessEnv = process.env): string => notReal(env.PIX_HOME || join(homedir(), ".pix"), ".pix");
 const elsewhere = (): boolean => !!process.env.PHI_HOME && canonical(process.env.PHI_HOME) !== canonical(join(homedir(), ".phi"));

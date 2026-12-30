@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
 import { personText, relevantPeople } from "./people.ts";
 import { markMemorySeen, memorySeenAt, memoryUnseen } from "./memory-badge.ts";
-import { agentHome } from "../shared/phi-home.ts";
+import { agentHome, userPhi, userPix } from "../shared/phi-home.ts";
 
 export interface CardEdit { card: string; add: string[]; remove: string[] }
 
@@ -47,7 +47,7 @@ export function memoryHome(dir: string, home = homedir(), agent = agentHome(proc
 	return { root, index: join(root, "SKILL.md") };
 }
 /** 4u's own folder, by its old path or its new one (own-data.mjs). */
-const isOurs = (dir: string, home = homedir()) => [join(home, ".phi"), join(home, ".pix")].some(h => resolve(dir) === join(h, "proactive"));
+const isOurs = (dir: string, home = homedir()) => [userPhi(home), userPix(home)].some(h => resolve(dir) === join(h, "proactive"));
 export const memoryDir = (dir: string) => memoryHome(dir).root;
 
 const read = (f: string) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };

@@ -7,13 +7,13 @@
  */
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { historyDb, locked, openIndex } from "../shared/index-db.ts";
+import { userAgent } from "../shared/phi-home.ts";
 
 const SNIPPET = 300, TOTAL = 3000, READ_CAP = 4000;
 /** @public used by tests via jiti */
-export const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
+export const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(userAgent(), "sessions");
 
 /** Token, password and key shapes are replaced before anything is stored or shown. */
 const SECRETS: [RegExp, string][] = [

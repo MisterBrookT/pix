@@ -13,7 +13,7 @@ import { join } from "node:path";
 const owners = () => ({ lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 });
 const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
-const { applyResults, runChecks, CHECKS, checkSources, checkModel, checkNightly, checkPiBump, toldHere, HEALTH } = await import("../../plugins/health/runner.ts");
+const { applyResults, runChecks, CHECKS, checkSources, checkModel, checkNightly, toldHere, HEALTH } = await import("../../plugins/health/runner.ts");
 
 test("health alerts never change the 4u list", async () => {
 	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:sources" }, dir, { kind: "direct-prompt" });
@@ -25,7 +25,7 @@ test("health alerts never change the 4u list", async () => {
 
 // brook 12-06 (config PR 2): + config, a config.json that breaks the schema while Phi runs.
 test("the checks are the small agreed list, Mac load is not one of them", () => {
-	assert.deepEqual(CHECKS.map(c => c.id), ["config", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "old-versions", "nightly", "pi-bump", "memory", "disk"]);
+	assert.deepEqual(CHECKS.map(c => c.id), ["config", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "old-versions", "nightly", "memory", "disk"]);
 	assert.ok(!existsSync(new URL("../../plugins/health/load-watch.ts", import.meta.url)), "load-watch is gone");
 	assert.ok(!existsSync(new URL("../../plugins/foryou/account-alert.ts", import.meta.url)), "account-alert folded into the runner");
 });
@@ -69,20 +69,13 @@ test("4u model step: the same error 3 rounds in a row fails; fewer or none is ok
 	assert.equal(checkModel(null).fail, undefined);
 });
 
-test("nightly and pi bump read what scripts/nightly.mjs wrote (kv nightly); no record = skip", () => {
+test("nightly reads what scripts/nightly.mjs wrote (kv nightly); no record = skip", () => {
 	assert.equal(checkNightly(undefined).skip, true);
 	assert.match(checkNightly({ ok: false, text: "2 tests broke since yesterday; likely commits abc" }).fail, /2 tests broke/);
 	assert.equal(checkNightly({ ok: true }).fail, undefined);
 	assert.equal(checkNightly({ ok: false, text: "x", at: "2026-12-16T20:12:14Z" }).run, "2026-12-16T20:12:14Z", "the alert names its nightly run (sent once per run)");
-	assert.match(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: false } }).fail, /pi 1\.8\.0 broke tests; staying on 1\.6\.0/);
-	assert.equal(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: true } }).fail, undefined);
-	// phi 2026-12-26: "broke tests" was said also when the update's PR was closed or gave no result in time.
-	assert.equal(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", url: "https://x/pull/9", kept: false, why: "its PR was closed" } }).fail, "pi 1.8.0 not merged: its PR was closed; staying on 1.6.0 (https://x/pull/9)");
-	assert.equal(checkPiBump({ ok: true }).fail, undefined, "no newer pi tonight: ok");
-	// phi 2026-12-26: its Mac job runs no tests any more, so its row has no `ok`; a pi that did not go in is still told.
+	// phi 2026-12-26: its Mac job runs no tests any more, so its row has no `ok`.
 	const at = "2026-12-27T20:05:00Z", bump = { from: "1.6.0", to: "1.8.0", kept: false };
-	assert.match(checkPiBump({ at, bump }).fail, /pi 1\.8\.0 broke tests; staying on 1\.6\.0/);
-	assert.deepEqual(checkPiBump({ at }), {}, "no newer pi: an older alert ends");
 	assert.equal(checkNightly({ at, bump }).skip, true, "no tests ran: neither red nor green");
 });
 
@@ -101,17 +94,16 @@ test("runChecks: a check that throws becomes its own failure, the rest still run
 });
 
 // brook 2026-12-30: pix is only extensions. phi tells its own releases and nights (its release-alerts.ts); told by both, each alert came twice.
-test("phi's releases and nights are not told here; a pi update that did not go in still is, as phi does not say it", () => {
+test("phi's releases, nights and pi updates are not told here", () => {
 	const ids = CHECKS.map(c => c.id);
-	assert.deepEqual(ids.filter(id => id.startsWith("release")), []); assert.ok(ids.includes("pi-bump") && ids.includes("nightly"));
+	assert.deepEqual(ids.filter(id => id.startsWith("release")), []); assert.ok(!ids.includes("pi-bump") && ids.includes("nightly"));
 	assert.deepEqual(toldHere([{ name: "phi" }, { name: "pix" }, { name: "site" }]).map(r => r.name), ["pix", "site"]);
 });
 
 // Since brook 12-06 the failures come from main as pinned, run before the bump; a reverted pi no longer hides them (12-25).
-test("a red night on a reverted pi: main's own failure and the bump each say their part", () => {
+test("a red night on a reverted pi: main's own failure is told", () => {
 	const n = { ok: false, text: "ratchet red", bump: { from: "1.6.0", to: "1.8.0", kept: false } };
 	assert.match(checkNightly(n).fail, /ratchet red/);
-	assert.match(checkPiBump(n).fail, /pi 1\.8\.0 broke tests/);
 });
 
 // memory, disk and sources carry daily: their hours and counts move all the time, and a changed text would be a new alert.

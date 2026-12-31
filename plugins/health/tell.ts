@@ -8,8 +8,9 @@ import { readOwners } from "./owners.ts";
 import { readSettings, ruleOf, type Settings } from "./settings.ts";
 
 export const HEALTH = "health";
-/** `likely`: who probably handles it, a hint for the receiver. `not`: the session it is about, which cannot read it. */
-export interface Tell { key: string; text?: string; fixed?: boolean; run?: string; daily?: boolean; once?: boolean; likely?: string; not?: string }
+/** `likely`: who probably handles it, a hint for the receiver. `not`: the session it is about, which cannot read it;
+ *  `instead`: whom to tell when that one is both the receiver and the lead. */
+export interface Tell { key: string; text?: string; fixed?: boolean; run?: string; daily?: boolean; once?: boolean; likely?: string; not?: string; instead?: string[] }
 export type Told = { status: "sent" | "unchanged" | "fixed" | "not_open" | "page"; to?: string };
 export interface TellDeps extends AlertDeps { settings?: () => Settings; lead?: () => string }
 
@@ -35,11 +36,11 @@ function endFor(had: { to: string }[], key: string, now: number): void {
 export const over = (key: string, now = Date.now()): void => endFor(holdersOf(key), key, now);
 
 const leadOf = () => readOwners().lead;
-/** Whom to try, in this order: who has this very alert, the receiver, the lead. Throws when nobody is named anywhere. */
+/** Whom to try, in this order: who has this very alert, the receiver, the lead, `instead`. Throws when nobody is named anywhere. */
 function whom(a: Tell, s: Settings, lead: () => string, now: number): string[] {
 	const has = holdersOf(a.key).find(h => a.once ? true : a.daily ? now - h.at < DAY : h.text === a.text!.replace(/\s+/g, " ").trim() && (h.run ?? "") === (a.run ?? ""));
 	let last: string | undefined; try { last = lead(); } catch (e) { if (!has && !s.receiver) throw e; }
-	return [...new Set([has?.to, s.receiver, last].filter(x => x !== undefined && x !== a.not))] as string[];
+	return [...new Set([has?.to, s.receiver, last, ...a.instead ?? []].filter(x => x !== undefined && x !== a.not))] as string[];
 }
 
 async function fixed(a: Tell, now: number, deps: TellDeps): Promise<Told> {

@@ -10,6 +10,7 @@ import { kvGet } from "../shared/phidb.ts";
 import { readOwners } from "./owners.ts";
 import { readSettings, RULES, ruleOf, type Settings } from "./settings.ts";
 import { HEALTH, quietRows, type Quiet } from "./tell.ts";
+import { cannotWake } from "./unread-wakes.ts";
 import type { Section } from "./view.ts";
 
 const DAYS = 7;
@@ -95,10 +96,10 @@ function settle(row: Happened): Happened {
 }
 
 /** What is wrong with the way alerts travel, in words; undefined when all is well. */
-export function alertsProblem(s: Settings = readSettings(), known: (name: string) => boolean = n => typeof find(n) === "string"): string | undefined {
+export function alertsProblem(s: Settings = readSettings(), known: (name: string) => boolean = n => typeof find(n) === "string", down: (name: string) => boolean = n => cannotWake(n)): string | undefined {
 	if (!s.send) return "health alerts are switched off in health.json (send: false)";
 	const why = s.problem ?? (s.receiver && !known(s.receiver) ? `health.json: no session named ${s.receiver}` : undefined);
-	if (!why) return undefined;
+	if (!why) return s.receiver && down(s.receiver) ? `${s.receiver} gets the health alerts and cannot be woken: they lie there unread` : undefined;
 	try { return `${why}; health alerts go to ${readOwners().lead}`; } catch (e) { return `health alerts go to nobody: ${why}, ${(e as Error).message}`; }
 }
 

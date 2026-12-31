@@ -7,9 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as chat from "../../plugins/chat/chat.ts";
 import { deliverAlert } from "../../plugins/chat/alert.ts";
+import { alertsProblem } from "../../plugins/health/alerts.ts";
 import { applyResults } from "../../plugins/health/runner.ts";
 import { tell } from "../../plugins/health/tell.ts";
-import { checkUnreadWakes } from "../../plugins/health/unread-wakes.ts";
+import { cannotWake, checkUnreadWakes } from "../../plugins/health/unread-wakes.ts";
 import { claimStart, dropClaim } from "../../plugins/shared/start-claim.ts";
 import { kvSet } from "../../plugins/shared/phidb.ts";
 
@@ -21,7 +22,7 @@ const join_ = (name, session, got = []) => { const r = chat.join_({ name, cwd: r
 const alert = text => deliverAlert({ to: "kaji", from: "t", key: `k ${root}`, text }, { root, now: at });
 const settings = receiver => () => ({ receiver, send: true, remindHours: 4, rules: {} });
 /** One Health run, nine minutes after the last, as in a session (a start's cooldown is ten). */
-const run = async (receiver = "boss", lead = "boss") => { at += 9 * MIN; const r = await checkUnreadWakes(at, root); await applyResults(r, a => tell(a, { root, now: at, settings: settings(receiver), lead: () => lead }), () => ({ lead })); return r; };
+const run = async (receiver = "boss", lead = "boss", repos = {}) => { at += 9 * MIN; const r = await checkUnreadWakes(at, root); await applyResults(r, a => tell(a, { root, now: at, settings: settings(receiver), lead: () => lead }), () => ({ lead, repos })); return r; };
 const inbox = name => { try { return readdirSync(join(root, name, "inbox")).length; } catch { return 0; } };
 test.beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "unread-")); asked = join(root, "asked"); script = join(root, "host.mjs"); at = Date.now();
@@ -66,6 +67,17 @@ test("the one that is down is the receiver: the lead is told, not itself", async
 	for (let i = 0; i < 4; i++) await run("kaji", "chief");
 	assert.deepEqual([inbox("kaji"), inbox("chief")], [1, 1]);
 });
+for (const [name, repos, who] of [["phi's owner", { phi: "waker", pix: "helper" }, "waker"], ["pix's owner when phi has none", { pix: "helper" }, "helper"], ["pix's owner when phi's is the one down", { phi: "kaji", pix: "mender" }, "mender"]])
+	test(`the one that is down is receiver and lead: ${name} hears it, once, and the page is red`, async () => {
+		const others = ["waker", "helper", "mender"], heard = {}; for (const o of others) join_(o, `0bc-${o}`, heard[o] = []);
+		const problem = () => alertsProblem(settings("kaji")(), () => true, n => cannotWake(n, root)), total = async o => { await new Promise(r => setTimeout(r, 50)); return heard[o].length + inbox(o); };
+		join_("kaji", id).close("asleep"); host(1); await alert("disk"); assert.equal(problem(), undefined);
+		for (let i = 0; i < 12; i++) await run("kaji", "kaji", repos);
+		for (const o of others) assert.equal(await total(o), o === who ? 1 : 0, o);
+		assert.equal(inbox("kaji"), 1, "nothing more to the one that is down");
+		assert.match(problem(), /kaji gets the health alerts and cannot be woken/);
+		join_("kaji", id); assert.equal(problem(), undefined, "up again: no red");
+	});
 test("mail that was only queued wakes nobody", async () => {
 	join_("kaji", id).close("asleep"); host(0); chat.send("t", "kaji", "later", root); await run(); assert.equal(asks(), 0);
 });

@@ -14,6 +14,10 @@ export interface WakeResult { id: string; fail?: string; down?: string }
 const mail = (name: string, root: string) => { try { return readdirSync(join(dirOf(root, name), "inbox")).filter(f => f.endsWith(".json")).length; } catch { return 0; } };
 const starting = (id: string, now: number) => { const s = statSync(claimPath(id), { throwIfNoEntry: false }); return !!s && now - s.mtimeMs <= CLAIM_MS; };
 
+/** Every try failed and its mail still lies there. */
+export const cannotWake = (name: string, root = chatRoot()): boolean => Object.entries(wakesTried()).some(([noted, tries]) =>
+	forward(noted, root) === name && tries >= limitsOf("unread-wake").tries! && !isLive(name, root) && mail(name, root) > 0);
+
 async function look(noted: string, tries: number, now: number, root: string, deps: WakeDeps): Promise<WakeResult | undefined> {
 	const id = `unread-wake:${noted}`, name = forward(noted, root), session = peerByName(name, root)?.session, n = mail(name, root);
 	if (!n || isLive(name, root)) { forgetWake(noted); return { id }; }

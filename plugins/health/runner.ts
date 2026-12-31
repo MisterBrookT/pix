@@ -15,7 +15,7 @@ import { checkSessionMemory } from "./session-memory.ts";
 import { devRepos } from "./dev-store.ts";
 import { githubLate, githubNight, readGithubNights } from "./github-nightly.ts";
 import { nightSources, trackNightly, type Nightly, type NightSource } from "./nightly-issues.ts";
-import { checkOwner, readOwners, repoOwner, type Owners } from "./owners.ts";
+import { checkOwner, listsRepo, readOwners, repoOwner, type Owners } from "./owners.ts";
 import { limitsOf } from "./settings.ts";
 import { checkUnreadWakes } from "./unread-wakes.ts";
 import { tell, type Tell } from "./tell.ts";
@@ -108,13 +108,17 @@ const ONCE = new Set(["memory-critical", "unread-wake"]);
 function likelyFor(x: Result, owners: () => Owners): string | undefined {
 	try { const list = owners(), who = x.repo ? repoOwner(list, x.repo) : checkOwner(list, x.id); return who === list.lead ? undefined : who; } catch { return undefined; }
 }
+/** Who owns waking a session: phi's session starts it, pix asks for it. By the user's list. */
+function wakers(owners: () => Owners): string[] {
+	try { const list = owners(); return ["phi", "pix"].filter(r => listsRepo(list, r)).map(r => repoOwner(list, r)); } catch { return []; }
+}
 export async function applyResults(results: Result[], send: (a: Tell) => Promise<unknown> = tell, owners: () => Owners = readOwners): Promise<{ sent: string[] }> {
 	const sent: string[] = [];
 	for (const x of results) {
 		if (x.skip) continue;
 		const likely = x.fail ? likelyFor(x, owners) : undefined;
 		try {
-			await send({ key: x.id, ...(x.fail ? { text: x.fail } : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}), ...(ONCE.has(x.id.split(":")[0]!) ? { once: true } : {}), ...(x.down ? { not: x.down } : {}), ...(likely ? { likely } : {}) });
+			await send({ key: x.id, ...(x.fail ? { text: x.fail } : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}), ...(ONCE.has(x.id.split(":")[0]!) ? { once: true } : {}), ...(x.down ? { not: x.down, instead: wakers(owners) } : {}), ...(likely ? { likely } : {}) });
 			if (x.fail) sent.push(x.id);
 		} catch { /* Nobody could be told; try again next run. */ }
 	}

@@ -1,4 +1,4 @@
-// @area relay/pins @speed commit
+// @area relay/pins @speed commit @both
 // @passes-on-base 2027-01-01: only the test was wrong: its own list of plugins had no Health, while Health's rule lets the page through; the plugins are now found in the folder
 import test from "node:test";
 import assert from "node:assert/strict";

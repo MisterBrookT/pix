@@ -1,4 +1,4 @@
-// @area 4u @speed pr
+// @area 4u @speed pr @both
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-09: "on iPad, in the 4u list, closing something with × is not very responsive, slow."
 // Through the relay (phone <-> relay <-> Mac hub), tapping × on a 4u strip row removes the row at once (within 100 ms),

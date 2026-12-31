@@ -1,4 +1,4 @@
-// @area core @speed pr
+// @area core @speed pr @both
 // @passes-on-base it guards fixed bugs, now with phi's own extensions in the session: it fails with a8a9c3f (#89) taken out.
 // Not #130: with phi loaded it stays green without that fix; flow-nothing-lost-props catches it
 // tools 2026-12-26: "Running #131 with phi's real extensions was the right check. Make that a lasting test." Real sessions load both.

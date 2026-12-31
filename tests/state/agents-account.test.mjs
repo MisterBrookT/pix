@@ -1,4 +1,4 @@
-// @area health @speed commit
+// @area health @speed commit @both
 // @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // @passes-on-base it only spells out phi's event name, since the constant it imported is deleted here; what it checks is unchanged
 // brook 11-13: "can we add measurement for agents? including you. so that later it is more easy to diagnose".

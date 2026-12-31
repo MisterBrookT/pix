@@ -1,4 +1,4 @@
-// @area board @speed pr
+// @area board @speed pr @both
 // @passes-on-base 2026-12-27: only sets up its tabs in config/inspector.json; phi #402 refuses a whole tab list over the API
 // tools 2026-12-26 (the /v2/ page goes, phi deletes it): the board moves to today's page as the inspector section `canvas`.
 // brook 2026-12-12: "perfect-freehand on a plain canvas; Apple Pencil pressure via pointer events, and mouse or finger; pen and

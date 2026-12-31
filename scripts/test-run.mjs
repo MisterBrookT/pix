@@ -1,10 +1,11 @@
 // Runs test files, each in its own `node --test` process with tests/helpers/hermetic.mjs preloaded; scripts/test.mjs picks them.
 // pix's own copy of the parts it uses from phi's scripts/test-run.mjs (2026-12-25), so its tests need no phi checkout.
-// Rows {at, name, ms, ok, cpuMs, rssMb} go to ~/.phi/timings.jsonl, which phi's runner writes too.
+// Rows {at, name, ms, ok, cpuMs, rssMb} go to timings.jsonl in ~/.phi, where phi's runner writes too; after `own-data.mjs stop-old` in ~/.pix.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
-import { availableParallelism, freemem, homedir } from "node:os";
+import { availableParallelism, freemem } from "node:os";
 import { dirname, join } from "node:path";
+import { onlyOwn, ownHome, phiHome } from "../plugins/shared/phi-home.ts";
 import { runTemp } from "./test-temp.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -31,7 +32,7 @@ export function shardOf(files, spec, seconds = {}) {
   return part[i - 1];
 }
 
-export const TIMINGS = process.env.PHI_TIMINGS ?? join(homedir(), ".phi/timings.jsonl");
+export const TIMINGS = process.env.PHI_TIMINGS ?? join(onlyOwn() ? ownHome() : phiHome(), "timings.jsonl");
 /** Append {at, name, ms, ok, cpuMs?, rssMb?} rows to the timing log (never fails the caller). */
 export function logTiming(rows, file = TIMINGS) {
   try { mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, rows.map(r => JSON.stringify({ at: new Date().toISOString(), ...r }) + "\n").join("")); } catch {}

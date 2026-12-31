@@ -40,7 +40,7 @@ test("a night is read under either name, and phi's Mac night leaves this repo's 
 		assert.deepEqual([own.night.failures[0].file, s.find(x => !x.source).night.packages], [`pix: ${FILE}`, []]);
 		const sent = [], [h] = own.night.handout;
 		await assignTask({ ...h, title: `pix: ${FILE}`, issue: 1, day: "d" }, { issues: "o/issues", owners: owners("pi-x"), prSession: async () => undefined, deliver: async r => { sent.push(r); } });
-		assert.equal(sent[0].to, "x-dev"); assert.match(sent[0].text, /node scripts\/test\.mjs --browser tests\/a/);
+		assert.equal(sent[0].likely, "x-dev"); assert.match(sent[0].text, /node scripts\/test\.mjs --browser tests\/a/);
 	}
 });
 

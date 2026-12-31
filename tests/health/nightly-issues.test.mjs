@@ -187,15 +187,14 @@ test("closing: a failed call is tried again; an issue someone closed gets no com
 	const v = tracker(); await v.tick(night(24, [PIXELS])); await v.tick(night(25, [])); await v.tick(night(26, [])); assert.deepEqual(v.closed.map(c => c[0]), [101]);
 });
 
-test("the task: to the live session of the culprit's PR, else the repo's owner, else the lead; its text has the record and the limits", async () => {
+// brook 2027-01-01: it goes to the one receiver of Health's alerts (flow-one-receiver); that session is a hint.
+test("the task names the live session of the culprit's PR, else the repo's owner; its text has the record and the limits", async () => {
 	const sent = [], deliver = async r => { sent.push(r); }, h = { repo: "phi", file: PIXELS, title: PIXELS, kind: "break", issue: 7, day: "d", culprit: { sha: "abc1234", pr: 9, title: "colors" } };
 	const owners = { asks: {}, lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 };
 	await assignTask(h, { issues: "o/r", owners, deliver, prSession: async () => "worker-1" });
 	await assignTask({ ...h, repo: "personal" }, { issues: "o/r", owners, deliver, prSession: async () => undefined });
-	await assignTask(h, { issues: "o/r", owners, prSession: async () => undefined, deliver: async r => { if (r.to === "app") throw new Error("gone"); sent.push(r); } });
-	assert.deepEqual(sent.map(r => r.to), ["worker-1", "ext", "main"]);
-	assert.match(sent[2].text, /^app could not be started \(gone\)/);
-	const text = taskText(h, "o/r", "main");
+	assert.deepEqual(sent.map(r => [r.likely, r.key, r.run]), [["worker-1", `nightly-task:${PIXELS}`, "d"], ["ext", `nightly-task:${PIXELS}`, "d"]]);
+	const text = taskText(h, "o/r");
 	for (const part of [/culprit: #9 \(colors\)/, /issues\/7/, /Rerun: node .*flow-ui-net-pixels/, /failing test first/, /never skip, loosen or delete a test/, /Fixes o\/r#7/]) assert.match(text, part);
 	assert.match(taskText({ ...h, culprit: { unknown: "over the bisect bound" } }, "o/r"), /culprit: unknown \(over the bisect bound\)/);
 });

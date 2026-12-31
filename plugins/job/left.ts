@@ -3,6 +3,7 @@
 import { readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { kvGet } from "../shared/phidb.ts";
+import { limitsOf } from "../health/settings.ts";
 import { type DiskState, folderId, isTold, jobsRoot, ownerOf, readJob, sessionJobs, stateOf } from "./disk.ts";
 
 const HOUR = 3_600_000, KEEP_MS = 7 * 24 * HOUR;
@@ -27,7 +28,7 @@ function look(session: string, dir: string, now: number, open: Set<string | unde
 		if (age > KEEP_MS) rmSync(dir, { recursive: true, force: true });
 		return open.has(id) ? { id } : undefined;
 	}
-	if (age < HOUR || ownerOf(dir)) return undefined; // its Pi lives and will tell it
+	if (age < limitsOf("job-left").hours! * HOUR || ownerOf(dir)) return undefined; // its Pi lives and will tell it
 	const j = readJob(dir);
 	return { id, run: folderId(dir), fail: `a job of session ${j?.session || session} ${HOW[s.is](s)} and the session never came back to hear it: ${j?.command.slice(0, 120)}. Its output: ${join(dir, "log")}; opening the session tells it too` };
 }

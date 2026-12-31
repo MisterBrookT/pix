@@ -5,7 +5,7 @@
 // (title = the file, "pix: <file>" for this repo's; an older "pi-x: <file>" is the same issue), commented on every further red night and reopened when it was closed. A
 // file that passed when rerun alone counts as a red night when it was red on an earlier night that week.
 // tools 2026-12-25 (nightly owners): each file of `handout` (at most 2 a night) goes as one chat task to the live session
-// that opened the culprit's PR, else to the repo's owner (owners.ts). A new break still open 2 nights later is told to the lead, once.
+// that opened the culprit's PR, else to the repo's owner (owners.ts); since 2027-01-01 to the one receiver of Health's alerts (tell.ts), with that session as a hint. A new break still open 2 nights later is told to the lead, once.
 // tools 2026-12-27: #162 was fixed within an hour and stayed open, so the lead was told of it. A break's issue is closed after 2 whole nights in
 // a row of its repo without the file; one is not enough (flow-ui-net-pixels was red every other night). A file that passed last is not told.
 // Each night is written once: the row records the night its issue was written (`written`) and handed out (`tasked`), saved
@@ -18,9 +18,10 @@ import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
 import { isPix, repoNames, type DevRepo } from "./dev-repos.ts";
 import type { GithubNight } from "./github-nightly.ts";
-import { ifStuck, readOwners, repoOwner, type Owners } from "./owners.ts";
+import { readOwners, repoOwner, type Owners } from "./owners.ts";
+import { limitsOf } from "./settings.ts";
+import { over, tell, type Tell } from "./tell.ts";
 
-const HEALTH = "health"; // runner.ts HEALTH; not imported (runner imports this file)
 type Culprit = { sha?: string; pr?: number; title?: string; unknown?: string };
 type NightlyFailure = { file: string; name: string; error?: string; culprit?: string };
 type Handout = { repo: string; file: string; kind: "break" | "flaky"; at?: string; culprit?: Culprit };
@@ -74,7 +75,7 @@ type NightlyIssueIo = {
 	assign: (h: Handout & { title: string; issue: number; day: string }) => Promise<void>;
 	stillOpen: (rows: { file: string; issue: number }[], day: string) => Promise<void>;
 };
-const WEEK_MS = 7 * 86_400_000, TWO_NIGHTS_MS = 1.5 * 86_400_000; // a night ends at a slightly different time each day
+const DAY_MS = 86_400_000, WEEK_MS = 7 * DAY_MS;
 /** Notes in each row whether it passed tonight. -> the breaks that passed on 2 whole nights in a row. */
 function fixedBreaks(state: NightlyIssueState, red: Set<string>, whole: string[], day: string) {
 	const fixed: { file: string; body: string }[] = [];
@@ -132,6 +133,7 @@ async function closeFixed(plan: Plan, open: OpenIssue[], io: NightlyIssueIo) {
 		const row = rowOf(plan, f.file);
 		if (open.some(i => i.number === row.issue)) await io.close(row.issue!, f.body);
 		delete row.since; delete row.told; delete row.passed; io.save(plan.state);
+		over(taskKey(f.file));
 	}
 }
 
@@ -147,7 +149,8 @@ async function handOut(plan: Plan, handout: Handout[], io: NightlyIssueIo) {
 
 /** The breaks whose issue is still open 2 nights later, to the lead, once; not one that has passed since. */
 async function tellLate(plan: Plan, open: OpenIssue[], io: NightlyIssueIo) {
-	const late = plan.state.filter(r => r.since && !r.told && !r.passed && open.some(i => i.number === r.issue) && Date.parse(plan.day) - Date.parse(r.since) > TWO_NIGHTS_MS);
+	const lateMs = (limitsOf("nightly-still-open").nights! - 0.5) * DAY_MS; // a night ends at a slightly different time each day
+	const late = plan.state.filter(r => r.since && !r.told && !r.passed && open.some(i => i.number === r.issue) && Date.parse(plan.day) - Date.parse(r.since) > lateMs);
 	if (!late.length) return;
 	await io.stillOpen(late.map(r => ({ file: r.file, issue: r.issue! })), plan.day);
 	for (const r of late) r.told = plan.day;
@@ -199,8 +202,8 @@ async function closeIssue(issue: number, body: string, repo = issueRepo()): Prom
 	await ghJson(["api", "--method", "PATCH", `repos/${repo}/issues/${issue}`, "-f", "state=closed", "--jq", ".number"]);
 }
 
-type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
-const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
+type Deliver = (r: Tell) => Promise<unknown>;
+const taskKey = (title: string) => `nightly-task:${title}`;
 /** The live or sleeping session that opened the culprit's PR (builds.ts recordPrOwner), or undefined. */
 async function prSession(repo: string, pr?: number): Promise<string | undefined> {
 	if (!pr) return undefined;
@@ -212,25 +215,23 @@ async function prSession(repo: string, pr?: number): Promise<string | undefined>
 }
 const culpritText = (c?: Culprit) => c?.sha ? `${c.pr ? `#${c.pr}` : c.sha.slice(0, 7)}${c.title ? ` (${c.title})` : ""}` : `unknown${c?.unknown ? ` (${c.unknown})` : ""}`;
 /** The one task message: what broke, the evidence and the limits (tools 12-25). */
-export function taskText(h: Handout & { title: string; issue: number }, issues: string, stuck: string): string {
+export function taskText(h: Handout & { title: string; issue: number }, issues: string): string {
 	return [h.kind === "break" ? `${h.title} broke in the nightly; culprit: ${culpritText(h.culprit)}.` : `${h.title} is flaky${h.at ? `, in quarantine since ${h.at}` : ""}; make it reliable and remove its entry from tests/quarantine.json.`,
 		`Issue: https://github.com/${issues}/issues/${h.issue}. Rerun: ${REPOS[h.repo]?.rerun(h.file) ?? h.file}.`,
 		"Limits: a failing test first, the normal gate, never skip, loosen or delete a test.",
-		`Put "Fixes ${issues}#${h.issue}" in the PR or commit. If you are on brook's work, start one worker for it. ${stuck}`].join(" ");
+		`Put "Fixes ${issues}#${h.issue}" in the PR or commit.`].join(" ");
 }
-/** One handed-out file to its owner; a session that cannot be reached or started leaves it to the lead. Without an owners list it throws: the task waits for the next tick. */
+/** One handed-out file. Throws when nobody could be told: the task waits for the next tick. */
 export async function assignTask(h: Handout & { title: string; issue: number; day: string }, o: { issues?: string; deliver?: Deliver; prSession?: typeof prSession; owners?: Owners } = {}): Promise<void> {
-	const issues = o.issues ?? issueRepo(), deliver = o.deliver ?? deliverDefault;
+	const issues = o.issues ?? issueRepo(), deliver = o.deliver ?? tell;
 	if (!issues) return;
-	const owners = o.owners ?? readOwners(), { lead } = owners;
-	const owner = await (o.prSession ?? prSession)(h.repo, h.culprit?.pr) ?? repoOwner(owners, REPOS[h.repo]?.name ?? h.repo);
-	const alert = { from: HEALTH, key: `nightly-task:${h.title}`, text: taskText(h, issues, ifStuck(owners, owner)), run: h.day };
-	try { await deliver({ to: owner, ...alert }); }
-	catch (e) { if (owner === lead) throw e; await deliver({ to: lead, ...alert, text: `${owner} could not be started (${(e as Error).message}). ${alert.text}` }); }
+	let who = await (o.prSession ?? prSession)(h.repo, h.culprit?.pr);
+	try { who ??= repoOwner(o.owners ?? readOwners(), REPOS[h.repo]?.name ?? h.repo); } catch { /* no list: no hint */ }
+	await deliver({ key: taskKey(h.title), text: taskText(h, issues), run: h.day, ...(who ? { likely: who } : {}) });
 }
-async function tellStillOpen(rows: { file: string; issue: number }[], day: string, repo = issueRepo()) {
-	await deliverDefault({ to: readOwners().lead, from: HEALTH, key: "nightly-still-open", run: day, text: `still open 2 nights after the nightly found it: ${rows.map(r => `${r.file} https://github.com/${repo}/issues/${r.issue}`).join("; ")}` });
-}
+const tellStillOpen = async (rows: { file: string; issue: number }[], day: string, repo = issueRepo()) => {
+	await tell({ key: "nightly-still-open", run: day, text: `still open ${limitsOf("nightly-still-open").nights} nights after the nightly found it: ${rows.map(r => `${r.file} https://github.com/${repo}/issues/${r.issue}`).join("; ")}` });
+};
 
 type TrackIo = NightlyIssueIo & { repo: () => string | undefined; nightly: () => Nightly | undefined; done: () => string; markDone: (at: string) => void; begun: () => string; markBegun: (at: string) => void; log: (problem: string) => void };
 /** `source`: NightSource.source; each has its own "done" and "begun" mark. */

@@ -5,12 +5,13 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dataDir as home, kvGet, kvSet, logAdd, logRead } from "../account/store.ts";
 import { dirname, join } from "node:path";
+import { onlyOwn, ownHome } from "./phi-home.ts";
 
 // brook 11-20: code-written, so in phi.db: log kind "cache-event" ({"type":"prompt-changed"|"prefix-miss",...}) and
 // kv "cache-daily" ({"YYYY-MM-DD": {"<session id>": {"name","cacheRead","cacheWrite"}}}, last 14 days).
 // `h` = the Phi home (tests pass their own).
 /** The daily check's one line; absent when every session is fine. */
-export const cacheLinePath = () => join(home(), "cache-watch.txt");
+export const cacheLinePath = () => join(onlyOwn() ? ownHome() : home(), "cache-watch.txt");
 
 /** @public used by tests via jiti */
 export const dayOf = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

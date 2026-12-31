@@ -8,8 +8,10 @@ import { chatRoot, find, isLive, send, wakeIfItFellAsleep } from "./chat.ts";
 import { startAsleep, type WakeLaunch } from "./wake.ts";
 
 /** `daily`: at most one per key in 24 h, whatever the text (brook 2026-12-24: the free GB in the disk alert made each run a new one).
+ *  `once`: one message per time it happens: nothing more until its "fixed" note, whatever the text; after it the next one is news.
+ *  `hint`: a line for the receiver that is no part of the alert: a changed hint is no news. `remindMs`: instead of REMIND_MS.
  *  `run`: the source result the alert is about (a nightly run): the same text from the same run is sent once, never reminded. */
-export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }
+export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean; once?: boolean; hint?: string; remindMs?: number }
 export type AlertReply = { status: "sent" | "unchanged" | "fixed" | "not_open"; to: string; started?: boolean };
 export class AlertError extends Error {}
 export interface AlertDeps { root?: string; launch?: WakeLaunch; now?: number }
@@ -24,19 +26,30 @@ const DAY_MS = 24 * 3_600_000;
  */
 export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<AlertReply> {
 	const root = deps.root ?? chatRoot(), now = deps.now ?? Date.now();
-	const { to, from, key, text } = checked(r, root);
+	const { to, from, key, text, remindMs } = { remindMs: REMIND_MS, ...r, ...checked(r, root) };
 	const id = `${to}\n${key}`;
 	if (r.fixed) return fixedNote(id, to, from, key, text, root);
-	if (r.daily) {
-		const last = kvGet<Record<string, number>>(SENT_AT, {})[id] ?? 0; // kept when the alert clears, so one that comes and goes stays quiet
-		if (now - last < DAY_MS || !claimOnce(`alert-claim:${id}\ndaily ${last}\n${Math.floor(now / DAY_MS)}`, now)) return { status: "unchanged", to };
-	} else if (!claimOnce(`alert-claim:${id}\n${r.text}\n${r.run ?? Math.floor(now / REMIND_MS)}`, now)) return { status: "unchanged", to };
 	const run = str(r.run);
-	if (!r.daily && alreadySaid(id, text, run, now)) return { status: "unchanged", to };
-	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it.`, root);
+	if (!isNews(r, id, text, run, now, remindMs)) return { status: "unchanged", to };
+	send(from, to, [`Alert (${key}), yours to handle: ${text}`, ...(r.hint ? [r.hint] : []), "Fix it or check it."].join("\n"), root);
 	recordSent(id, text, run, now);
 	const started = await startIfNeeded(to, root, () => startAsleep(to, root, now, { launch: deps.launch }));
 	return { status: "sent", to, ...(started ? { started } : {}) };
+}
+
+/** Is it to be sent now? A claim makes sure that only one process says yes. */
+function isNews(r: AlertReq, id: string, text: string, run: string, now: number, remindMs: number): boolean {
+	if (r.once) return firstOfThisTime(id, now, remindMs);
+	if (r.daily) {
+		const last = kvGet<Record<string, number>>(SENT_AT, {})[id] ?? 0; // kept when the alert clears, so one that comes and goes stays quiet
+		return now - last >= DAY_MS && claimOnce(`alert-claim:${id}\ndaily ${last}\n${Math.floor(now / DAY_MS)}`, now);
+	}
+	return claimOnce(`alert-claim:${id}\n${r.text}\n${r.run ?? Math.floor(now / remindMs)}`, now) && !alreadySaid(id, text, run, now, remindMs);
+}
+/** Not open, and no other process is telling it. The time of the last message names this time: the claim of the time before does not count. */
+function firstOfThisTime(id: string, now: number, remindMs: number): boolean {
+	const last = kvGet<Record<string, number>>(SENT_AT, {})[id] ?? 0;
+	return !(id in kvGet<Record<string, string>>(SENT, {})) && claimOnce(`alert-claim:${id}\nonce ${last}\n${Math.floor(now / remindMs)}`, now);
 }
 
 /** Start the receiver when it does not run; true when that was done. */
@@ -58,10 +71,10 @@ function fixedNote(id: string, to: string, from: string, key: string, text: stri
 // Same alert: quiet, except one reminder every REMIND_MS (hub 12-14: "alert once, then quiet until it changes, or
 // remind once every few hours"). A changed text (critical, a new process, cleared) is sent at once. An alert about a
 // source run (a nightly) is never reminded: the same text from the same run was already said; a new run may say it again.
-function alreadySaid(id: string, text: string, run: string, now: number): boolean {
+function alreadySaid(id: string, text: string, run: string, now: number, remindMs: number): boolean {
 	if (kvGet<Record<string, string>>(SENT, {})[id] !== text) return false;
 	if (run) return kvGet<Record<string, string>>(SENT_RUN, {})[id] === run;
-	return now - (kvGet<Record<string, number>>(SENT_AT, {})[id] ?? now) < REMIND_MS;
+	return now - (kvGet<Record<string, number>>(SENT_AT, {})[id] ?? now) < remindMs;
 }
 
 /** What was sent, when, by which process and session, and for which run. */
@@ -70,6 +83,18 @@ function recordSent(id: string, text: string, run: string, now: number) {
 	kvSet(SENT_META, { ...kvGet<Record<string, unknown>>(SENT_META, {}), [id]: { pid: process.pid, session: process.env.PI_SESSION_ID ?? "", at: now } });
 	kvSet(SENT_AT, { ...kvGet<Record<string, number>>(SENT_AT, {}), [id]: now });
 	if (run) kvSet(SENT_RUN, { ...kvGet<Record<string, string>>(SENT_RUN, {}), [id]: run });
+}
+
+/** The sessions that got the alert `key` and no "fixed" note since, with what they were told last. */
+export function holdersOf(key: string): { to: string; text: string; at: number; run?: string }[] {
+	const at = kvGet<Record<string, number>>(SENT_AT, {}), run = kvGet<Record<string, string>>(SENT_RUN, {});
+	return Object.entries(kvGet<Record<string, string>>(SENT, {})).filter(([id]) => id.slice(id.indexOf("\n") + 1) === key)
+		.map(([id, text]) => ({ to: id.slice(0, id.indexOf("\n")), text, at: at[id] ?? 0, ...(run[id] ? { run: run[id] } : {}) }));
+}
+/** It ended without a note. */
+export function forgetAlert(to: string, key: string): void {
+	const sent = kvGet<Record<string, string>>(SENT, {});
+	delete sent[`${to}\n${key}`]; kvSet(SENT, sent);
 }
 
 const str = (v: unknown) => typeof v === "string" ? v.trim() : "";

@@ -32,7 +32,7 @@ function nameOf(args: string): { name: string } | { title: string; lines: string
 	const [w = "", ...rest] = args.trim().split(/\s+/), more = rest.join(" "), repos = devRepos().map(r => r.name);
 	/** The listed repo that was asked for, by any of its names: "pi-x" is pix. */
 	const listed = (name: string) => repos.find(r => repoNames(r.toLowerCase()).includes(name.toLowerCase()));
-	if (w === "" || w === "dev" || w === "mac") return { name: w };
+	if (w === "" || w === "alerts" || w === "dev" || w === "mac") return { name: w };
 	if (w === "agents") {
 		if (more === "usage") return { name: "agents usage" };
 		const o = parseArgs(more);
@@ -60,7 +60,7 @@ export function savedView(args: string, now = Date.now()): Section[] {
 /** Work out and save every view: the quick ones each time, agents and rhythm once an hour, one after the other. */
 export function collect(parts: HealthParts): void {
 	const src = realSources(parts), repos = (parts.repos?.() ?? DEV_REPOS).map(r => r.name), failed: string[] = [];
-	for (const v of ["", "dev", "mac", "agents usage"]) save(v, view(v, src));
+	for (const v of ["", "alerts", "dev", "mac", "agents usage"]) save(v, view(v, src));
 	for (const r of repos) save(`repo ${r.toLowerCase()}`, view(r, src));
 	hourly("agents", failed, now => {
 		const asked = SPANS.flatMap(span => ["", ...repos].map(repo => ({ span, repo })));

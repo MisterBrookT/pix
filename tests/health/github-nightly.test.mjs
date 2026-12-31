@@ -76,10 +76,10 @@ test("a schedule that started nothing for 32 h is told, a night 4 h late is not;
 	h.fail = "network"; await h.read(); assert.equal(githubLate(h.slug), late, "an error changes nothing");
 });
 
-test("a late schedule goes to the repo's own owner, once a day; its end sends 'fixed'; /health shows it", async () => {
+test("a late schedule names the repo's own owner, once a day; its end sends 'fixed'; /health shows it", async () => {
 	const repos = [{ name: "phi", slug: "o/phi" }, { name: "pi-x", slug: "o/pi-x" }], sent = [], owners = () => ({ lead: "main", repos: { phi: "phi-dev", "pi-x": "x-dev" }, checks: { nightly: "phi-dev" }, asks: {}, skip: [], atOnce: 1 });
 	await applyResults(checkLate(repos, slug => slug === "o/pi-x" ? "no run" : undefined), async r => { sent.push(r); }, owners);
-	assert.deepEqual(sent.map(r => [r.to, r.key, r.text, r.fixed, r.daily]), [["phi-dev", "nightly-late:phi", "", true, true], ["x-dev", "nightly-late:pi-x", "pi-x: no run", undefined, true]]);
+	assert.deepEqual(sent.map(r => [r.likely, r.key, r.text, r.fixed, r.daily]), [[undefined, "nightly-late:phi", undefined, true, true], ["x-dev", "nightly-late:pi-x", "pi-x: no run", undefined, true]]);
 	const d = nightlyOf(REPOS[1], () => github(), REPOS, () => "no run"); assert.deepEqual([d.ok, d.problem], [false, "no run"]);
 });
 

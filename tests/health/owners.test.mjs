@@ -13,14 +13,9 @@ const { checkOwner, ownersProblem, readOwners, repoOwner } = await import("../..
 const put = v => writeFileSync(join(home, "config/owners.json"), typeof v === "string" ? v : JSON.stringify(v));
 const LIST = { lead: "main", repos: { app: "app-dev" }, checks: { disk: "ops" } };
 
-test("no list: alerts, builds and tasks reach nobody, and the summary is red", async () => {
-	const { applyResults } = await import("../../plugins/health/runner.ts"), { makeNotify } = await import("../../plugins/health/builds.ts"), { assignTask } = await import("../../plugins/health/nightly-issues.ts");
-	const never = async () => assert.fail("sent"), h = { repo: "phi", file: "f", title: "f", kind: "break", issue: 1, day: "d" };
-	assert.deepEqual(await applyResults([{ id: "disk", fail: "full" }], never), { sent: [] });
-	await assert.rejects(makeNotify(never, async () => ({}))({ repo: "o/app", kind: "red", text: "x" }), /owners\.json is missing/, "kept unsent, tried again");
-	await assert.rejects(assignTask(h, { issues: "o/r", deliver: never, prSession: async () => undefined }), /owners\.json is missing/);
+test("no list: no issue is given to anyone, and the summary is red; whom an alert goes to is settings.ts's (flow-one-receiver)", async () => {
 	const { view } = await import("../../plugins/health/home.ts"), src = { dev: () => undefined, mac: () => { throw new Error("no"); }, sessions: () => [], cores: 1, repos: () => [] };
-	assert.match(view("", { ...src, owners: () => ownersProblem() })[0].lines.join("\n"), /✗ health alerts and nightly tasks go to nobody: owners\.json is missing/);
+	assert.match(view("", { ...src, owners: () => ownersProblem() })[0].lines.join("\n"), /✗ issues go to nobody: owners\.json is missing/);
 	put(LIST);
 	assert.doesNotMatch(view("", { ...src, owners: () => ownersProblem() })[0].lines.join("\n"), /owners/);
 });
@@ -45,20 +40,18 @@ test("the health code names no session of its own", () => {
 	for (const f of readdirSync(dir).filter(f => f.endsWith(".ts"))) assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /"(tools|phi-personal|hub)"/, f);
 });
 
-test("the off switch stops alerts, nightly tasks and issues, and /health says so", async () => {
+test("the off switch stops the issues, and /health says so", async () => {
 	put({ ...LIST, send: false }); const never = async () => assert.fail("sent");
-	const { applyResults } = await import("../../plugins/health/runner.ts"), { assignTask } = await import("../../plugins/health/nightly-issues.ts"), { handOutIssues } = await import("../../plugins/health/issue-tasks.ts");
-	assert.deepEqual(await applyResults([{ id: "disk", fail: "full" }], never), { sent: [] });
-	await assert.rejects(assignTask({ repo: "phi", file: "f", title: "f", kind: "break", issue: 1, day: "d" }, { issues: "o/r", deliver: never, prSession: async () => undefined }), /switched off/);
+	const { handOutIssues } = await import("../../plugins/health/issue-tasks.ts");
 	await assert.rejects(handOutIssues({ read: never, deliver: never }), /switched off/);
 	assert.match(ownersProblem(), /go to nobody: switched off in owners\.json/);
 	put({ ...LIST, send: true }); assert.equal(ownersProblem(), undefined);
 });
 
 // tools 2026-12-26: "sources", "4u-model" and "config" had no row, so from 12-16 on their alerts reached nobody, and nothing said so.
-test("a failing check nobody listed is told to the lead; one set to null is not told", async () => {
-	const { applyResults } = await import("../../plugins/health/runner.ts"), to = [];
-	put({ ...LIST, checks: { quiet: null } });
-	const r = await applyResults([{ id: "made-up", fail: "broken" }, { id: "quiet", fail: "broken" }], async a => { to.push([a.to, a.key]); });
-	assert.deepEqual(to, [["main", "made-up"]]); assert.deepEqual(r.sent, ["made-up"]);
+test("a failing check is told whatever the list says about it; a listed owner is named, the lead is not", async () => {
+	const { applyResults } = await import("../../plugins/health/runner.ts"), told = [], send = async a => { told.push([a.key, a.likely]); };
+	put({ ...LIST, checks: { quiet: null, disk: "ops" } });
+	const r = await applyResults([{ id: "made-up", fail: "broken" }, { id: "quiet", fail: "broken" }, { id: "disk", fail: "full" }], send);
+	assert.deepEqual(told, [["made-up", undefined], ["quiet", undefined], ["disk", "ops"]]); assert.deepEqual(r.sent, ["made-up", "quiet", "disk"]);
 });

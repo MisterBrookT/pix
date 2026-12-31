@@ -26,7 +26,7 @@ export const hasPhi = (): boolean => elsewhere() || existsSync(phiHome());
 export const ownHome = (): string => !process.env.PIX_HOME && elsewhere() ? notReal(join(process.env.PHI_HOME!, "pix"), ".pix") : pixHome();
 /** Where a lock is: login renewal, the health worker. Every one of these must be held, in this order. A version from before the move knows
  * only ~/.phi, a later one will know only ~/.pix; who holds both keeps out both, so sessions need not change over together (PLAN.md step 13). */
-export const lockHomes = (): string[] => hasPhi() ? [phiHome(), ownHome()] : [ownHome()];
+export const lockHomes = (): string[] => onlyOwn() ? [ownHome()] : [phiHome(), ownHome()];
 const kind = (path: string) => { const s = lstatSync(path, { throwIfNoEntry: false }); return s && (s.isDirectory() ? "folder" : s.isSymbolicLink() ? "link" : "other"); };
 /** A whole folder of pix's (proactive, boards, ...): in ~/.phi until scripts/own-data.mjs swaps it, then in ~/.pix with a link at the
  * old path. So it is one folder for every version, and both paths work. */
@@ -39,16 +39,22 @@ export function ownCopy(name: string): string {
 	const own = join(ownHome(), name);
 	return !hasPhi() || existsSync(own) ? own : join(phiHome(), name);
 }
-let marker = { file: "", stamp: "", moved: false };
+let marker = { file: "", stamp: "", moved: false, only: false };
 /** Does pix read its settings in ~/.pix? `"moved": true` in ~/.pix/config.json says so; without a ~/.phi always. */
-function settingsMoved(): boolean {
+const settingsMoved = (): boolean => marked("moved");
+/** Does pix write nothing of its own in ~/.phi any more? `"only": true` there, set by `own-data.mjs stop-old` (PLAN step 14); without a ~/.phi always. */
+export const onlyOwn = (): boolean => marked("only");
+function marked(mark: "moved" | "only"): boolean {
 	if (!hasPhi()) return true;
 	const file = join(ownHome(), "config.json"), st = statSync(file, { throwIfNoEntry: false }), stamp = st ? `${st.mtimeMs} ${st.size} ${st.ino}` : "";
 	if (marker.file !== file || marker.stamp !== stamp) {
 		// Unreadable: what it was before. The config check names the error.
-		try { marker = { file, stamp, moved: !!st && (JSON.parse(readFileSync(file, "utf8")) as { moved?: unknown }).moved === true }; } catch { return marker.file === file && marker.moved; }
+		try {
+			const said = (st ? JSON.parse(readFileSync(file, "utf8")) : {}) as { moved?: unknown; only?: unknown };
+			marker = { file, stamp, moved: said.moved === true, only: said.moved === true && said.only === true };
+		} catch { return marker.file === file && marker[mark]; }
 	}
-	return marker.moved;
+	return marker[mark];
 }
 /** The home of the settings pix reads now. */
 export const settingsHome = (): string => settingsMoved() ? ownHome() : phiHome();

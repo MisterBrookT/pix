@@ -1,5 +1,5 @@
 // @area relay/pins @speed commit
-// @passes-on-base 2026-12-29: registers the settings (phi #406) and gateway (phi #473) routes where phi has them; the released phi has no gateway yet, and the rule is older
+// @passes-on-base 2027-01-01: only the test was wrong: its own list of plugins had no Health, while Health's rule lets the page through; the plugins are now found in the folder
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";

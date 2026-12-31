@@ -21,7 +21,7 @@ async function autoFooter(t, routed, thinking) {
 	const pi = { events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
 	withPhiHost(pi); footer(pi);
 	// chain.ts answers this query with the model Auto routes to.
-	pi.events.on("phi:auto-model:query", q => { q.model = routed; if (thinking) q.thinking = thinking; });
+	pi.events.on("pix:auto-model:query", q => { q.model = routed; if (thinking) q.thinking = thinking; });
 	let fac;
 	const entries = [];
 	const ctx = { hasUI: true, cwd: home, thinkingLevel: "medium", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => entries, getBranch: () => entries }, ui: { setFooter: f => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-auto", id: "auto", name: "Auto", reasoning: true, contextWindow: 400000 }, getContextUsage: () => ({ tokens: 0, contextWindow: 400000, percent: 0 }) };
@@ -51,13 +51,13 @@ test("short names: vendor word and '(phi)' dropped; GPT models read name then ve
 	assert.equal(shortName("gpt-6.3-astra"), "gpt-6.3-astra", "an id with no display name stays as is");
 });
 
-// #151: idle, Auto's route moves (account/chain.ts says phi:auto-model:changed): the footer asks for a repaint and names the new model.
+// #151: idle, Auto's route moves (account/chain.ts says pix:auto-model:changed): the footer asks for a repaint and names the new model.
 test("footer: a route change while idle repaints with the new model, no turn", async t => {
 	const handlers = new Map(), bus = new Map();
 	const pi = { events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
 	withPhiHost(pi); footer(pi);
 	let routed = { provider: "phi-anthropic", id: "claude-fable-5-2", name: "Claude Fable 5.2 (phi)" }, paints = 0, fac;
-	pi.events.on("phi:auto-model:query", q => { q.model = routed; });
+	pi.events.on("pix:auto-model:query", q => { q.model = routed; });
 	const ctx = { hasUI: true, cwd: home, thinkingLevel: "medium", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => [], getBranch: () => [] }, ui: { setFooter: f => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-auto", id: "auto", name: "Auto", reasoning: true, contextWindow: 200000 } };
 	for (const h of handlers.get("session_start") ?? []) await h({}, ctx);
 	const f = fac({ requestRender() { paints++; } }, { fg: (_c, s) => s }, { getExtensionStatuses: () => new Map(), onBranchChange: () => () => {}, getGitBranch: () => undefined });
@@ -65,7 +65,7 @@ test("footer: a route change while idle repaints with the new model, no turn", a
 	assert.match(strip(f.render(200).join("\n")), /Auto: Fable 5\.2/);
 	routed = { provider: "phi-codex", id: "gpt-6.2-sol", name: "GPT-6.2 Sol (phi)" };
 	const was = paints;
-	pi.events.emit("phi:auto-model:changed", { model: routed });
+	pi.events.emit("pix:auto-model:changed", { model: routed });
 	assert.ok(paints > was, "a repaint is asked for");
 	assert.match(strip(f.render(200).join("\n")), /Auto: Sol 6\.2/);
 });

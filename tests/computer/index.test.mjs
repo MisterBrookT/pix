@@ -1,4 +1,5 @@
 // @area tools @speed commit @mac
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,7 +7,7 @@ import { validateToolArguments } from "@earendil-works/pi-ai";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 const capabilityActions = (pi, capabilityId) => {
 	const query = { capabilityId, actions: [] };
-	pi.events.emit("phi:capability-actions:query", query);
+	pi.events.emit("pix:capability-actions:query", query);
 	return query.actions;
 };
 import registerComputer from "../../plugins/computer/index.ts";

@@ -35,7 +35,7 @@ test("idle on Auto: the route moves, the label follows within one refresh, no tu
 	logClear("route-event", home);
 	setRole("plain", [{ provider: CLAUDE, id: FABLE }, { provider: CODEX, id: SOL }]);
 	let api, changed = 0;
-	const h = await piSession(t, () => say("unused"), { extensions: [providers, pi => { api = pi; chain(pi, { followMs: 50 }); pi.events.on("phi:auto-model:changed", () => changed++); }] });
+	const h = await piSession(t, () => say("unused"), { extensions: [providers, pi => { api = pi; chain(pi, { followMs: 50 }); pi.events.on("pix:auto-model:changed", () => changed++); }] });
 	await h.session.setModel(h.session.modelRuntime.getModel(AUTO, "auto"));
 	await h.session.reload(); // session_start with Auto selected, as on a real start
 	const label = () => { const m = autoRoute(api).model; return m && `${m.provider}/${m.id}`; };

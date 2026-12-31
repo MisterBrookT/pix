@@ -214,7 +214,8 @@ export function stopOld() {
 	if (!hasPhi()) return "there is no ~/.phi: pix writes only ~/.pix already, nothing to do";
 	if (stateOnlyOwn() && onlyOwn()) return "pix writes only ~/.pix already, nothing to do";
 	const older = [...olderPix(), ...beforeOnly()];
-	if (older.length) throw new Error(`these run a pix that does not know this step: ${older.join(", ")}. Restart them first; nothing was changed`);
+	// ps gives whole seconds: one that started in the second of the release counts as older, which is the safe side (2027-01-01: 4u's daemon).
+	if (older.length) throw new Error(`these run a pix that does not know this step: ${older.join(", ")}. Restart them first (one that started in the same second as the release too); nothing was changed`);
 	readConfig(); syncConfig();
 	setStateOnly(true, () => setSettingsOnly(true));
 	return "pix writes only ~/.pix from now on; what it had in ~/.phi stays there as it is";

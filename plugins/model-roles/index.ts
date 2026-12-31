@@ -1,6 +1,6 @@
 // brook 12-19 (/model roles tab): Pi's /model with a third scope, `roles`, and roles that apply in place.
 // - The editor (plugins/editor) hands `/model`, `/model <term>` and Ctrl+L (app.model.select) here through pi.events
-//   `phi:model-selector:open`; with this plugin off they stay Pi's.
+//   `pix:model-selector:open`; with this plugin off they stay Pi's.
 // - all / scoped: Pi's selector code. Enter = pi.setModel for this session (Pi: session.setModel persist false);
 //   Ctrl+S = the same plus Pi's default in settings.json through Pi's SettingsManager (Pi: persist true). Differences from
 //   Pi: the status line is a notify, and the running Pi's in-memory default updates at its next start.
@@ -20,7 +20,7 @@ import { rolesOf, RolesState, type ModelInfo } from "./state.ts";
 import { seenFile } from "./seen.ts";
 
 const APPLY_TICK_MS = 5_000;
-export const OPEN_EVENT = "phi:model-selector:open";
+export const OPEN_EVENT = "pix:model-selector:open";
 export interface OpenRequest { search?: string; handled?: boolean }
 
 type Model = NonNullable<ExtensionContext["model"]>;

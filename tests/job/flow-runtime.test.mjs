@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -71,7 +72,7 @@ for (const finishWhileBusy of [false, true]) {
 		else await prompting;
 		assert.equal(contexts.length, 2);
 		const before = { running: 0 };
-		api.events.emit("phi:background-state:query", before); // the public consumer's independent event contract
+		api.events.emit("pix:background-state:query", before); // the public consumer's independent event contract
 		assert.deepEqual(before, backgroundState(api));
 		assert.equal(before.running, 1);
 		assert.equal(before.jobs[0].state, "running");

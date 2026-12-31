@@ -1,4 +1,5 @@
 // @area ui-mac @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-22 (task standalone-ui): "decouple UI plugins from Phi for Pi standalone. Use Pi native behavior and
 // optional lazy host via shared/host-services.ts; no dropped features." update_plan works in plain Pi: the plan text,
 // the widget, the restore from the session and the job-end reminder need no Phi app.
@@ -56,7 +57,7 @@ test("no host: a step waiting on a job gets a reminder as a plain Pi message whe
 	const h = plain();
 	h.handlers.get("session_start")({}, h.ctx);
 	await h.tool.execute("t", { plan: [{ step: "wait for it", status: "in_progress", job: "j1" }] }, undefined, undefined, h.ctx);
-	h.events.emit("phi:background-job-end", { id: "j1", state: "completed" });
+	h.events.emit("pix:background-job-end", { id: "j1", state: "completed" });
 	const [m, o] = h.sent.at(-1);
 	assert.equal(m.customType, "phi-todo-state");
 	assert.match(m.content, /Job j1 completed: update step 1 \(wait for it\)/);

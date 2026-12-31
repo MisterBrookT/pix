@@ -1,4 +1,5 @@
 // @area agents @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 12-13 (docs/agents.md): "the agents extension reads PHI_AGENT at session start and applies the role
 // (prompt replace/append, tools allowlist, model, thinking); /agent <role> in a running session. With no workflow, nothing
 // changes: every session is plain pi."
@@ -48,7 +49,7 @@ const withEnv = async (v, f) => { const child = process.env.PI_SUBAGENT_CHILD; d
 const withAgentEnv = async (v, f) => { const old = process.env.PHI_AGENT; if (v === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = v; try { return await f(); } finally { if (old === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = old; } };
 
 test("role tools query reports only the applied policy, never guessed or mutable permissions", async () => {
-	const query = p => { const q = {}; p.events.emit("phi:role-tools:query", q); return q; };
+	const query = p => { const q = {}; p.events.emit("pix:role-tools:query", q); return q; };
 	for (const name of ["unknown", "constructor", "desk", "restricted"]) {
 		const roles = { desk: {}, restricted: { tools: ["read"] } };
 		const p = fakePi({ roles, entries: [{ type: "custom", customType: "phi-agent", data: { role: name } }] });

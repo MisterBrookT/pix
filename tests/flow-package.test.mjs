@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/flow-package.test.mjs with the plugins they test.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +38,7 @@ test("under the Phi app fast mode has no command of its own: on, off and status 
   const { host } = await import("../plugins/fast-mode/host.ts"), actions = [];
   const { pi, names } = await registered("fast-mode", host());
   assert.deepEqual(names, { commands: [], tools: [] });
-  pi.events.emit("phi:capability-actions:query", { capabilityId: "fast", actions }); // what /tool asks
+  pi.events.emit("pix:capability-actions:query", { capabilityId: "fast", actions }); // what /tool asks
   assert.deepEqual(actions.map(a => a.verb).sort(), ["off", "on", "status"]);
 });
 

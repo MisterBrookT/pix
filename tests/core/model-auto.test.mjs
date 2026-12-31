@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/core/model-auto.test.mjs with the plugins they test.
 // brook 11-04: the footer said only "(auto low)". It shows the real model behind Auto, by its short name since 12-21
 // (footer/short-name.ts): "Auto: Sol 6.1, low",
@@ -17,7 +18,7 @@ test("Mac footer: Auto shows 'Auto: <route>, <thinking>' from the chain's route 
 	const handlers = new Map(), bus = new Map();
 	let route = sol;
 	const pi = withPhiHost({ events: { on: (n, f) => bus.set(n, [...(bus.get(n) ?? []), f]), emit: (n, d) => (bus.get(n) ?? []).forEach(f => f(d)) }, on: (n, f) => handlers.set(n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {} });
-	pi.events.on("phi:auto-model:query", q => { q.model = route; });
+	pi.events.on("pix:auto-model:query", q => { q.model = route; });
 	footer(pi);
 	let make;
 	const ctx = { hasUI: true, cwd: "/tmp", model: auto, thinkingLevel: "low", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getBranch: () => [], getEntries: () => [], getLeafId: () => null }, ui: { setFooter: f => { make = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {}, onTerminalInput: () => () => {} }, getContextUsage: () => undefined };

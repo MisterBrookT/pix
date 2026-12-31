@@ -398,7 +398,7 @@ test("a running job that prints N/M reports it to the status row and the shared 
 test("worker start and end emit background-changed at once", (t) => {
 	const h = harness(t);
 	const sessionId = h.ctx.sessionManager.getSessionId();
-	let n = 0; h.bus.on("phi:background-changed", () => n++);
+	let n = 0; h.bus.on("pix:background-changed", () => n++);
 	h.bus.emit("subagent:async-started", { id: "w1", sessionId, agent: "worker" });
 	const afterStart = n; assert.ok(afterStart >= 1, "start emits");
 	h.bus.emit("subagent:async-complete", { id: "w1", sessionId });
@@ -421,10 +421,10 @@ test("one parallel run of 3 + one single run: 4 agents running, same as the work
 	const sessionId = h.ctx.sessionManager.getSessionId();
 	h.bus.emit("subagent:async-started", { id: "8a1e1bec", sessionId, mode: "workflow", agents: ["worker", "worker", "scout"] });
 	h.bus.emit("subagent:async-started", { id: "e5c808f1", sessionId, agent: "worker" });
-	h.bus.emit("phi:subagent-jobs-seen", jobs);
+	h.bus.emit("pix:subagent-jobs-seen", jobs);
 	const { statusText } = await import("../../plugins/job/index.ts");
 	assert.equal(statusText(0, 4), "4 agents running");
-	const state = { running: 0, subagents: 0 }; h.bus.emit("phi:background-state:query", state);
+	const state = { running: 0, subagents: 0 }; h.bus.emit("pix:background-state:query", state);
 	assert.equal(state.subagents, 4, "chat busy and the phone read the same count");
 });
 

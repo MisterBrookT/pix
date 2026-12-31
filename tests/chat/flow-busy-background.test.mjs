@@ -1,4 +1,5 @@
 // @area chat @speed pr
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 11-09 (approved for 4u): a session whose background jobs or subagents still run counts as busy on the board.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,7 +10,7 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const chat = await jiti.import("../../plugins/chat/chat.ts");
-const { BACKGROUND_STATE_QUERY, BACKGROUND_CHANGED } = await jiti.import("../../plugins/core/background-state.ts");
+const BACKGROUND_STATE_QUERY = "pix:background-state:query", BACKGROUND_CHANGED = "pix:background-changed"; // docs/interface.md
 
 function bus() {
   const hs = {};

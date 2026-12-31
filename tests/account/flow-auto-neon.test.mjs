@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-21: "Auto routes Gemini 4 Neon first: Neon -> Fable 5.2 -> Opus 5.5 -> Astra 6.3 (the order of
 // settings.json enabledModels). A Neon limit costs at most one failed request, then Auto stays on Fable until Neon's
 // reset time and comes back to Neon after it. Footer shows 'Auto: Fable 5.2' while Neon is out." Also: 'fetch failed'
@@ -39,7 +40,7 @@ function harness(entries = []) {
 	register({ on: (n, f) => { h[n] = f; }, registerVirtualModel: v => { vm = v; }, events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, sendMessage() {}, setModel: async m => { set.push(m); return true; } });
 	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s1", getEntries: () => entries }, modelRegistry: { getAll: () => CATALOG, find: (p, id) => CATALOG.find(m => m.provider === p && m.id === id) } };
 	const routed = async () => { const m = (await vm.route({}, ctx)).model; return `${m.provider}/${m.id}`; };
-	const label = () => { const q = {}; bus.get("phi:auto-model:query")(q); return `Auto: ${q.model.name}`; };
+	const label = () => { const q = {}; bus.get("pix:auto-model:query")(q); return `Auto: ${q.model.name}`; };
 	const fail = async (errorMessage, entry) => { h.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage }, messageEntryId: entry }, ctx); return h.agent_before_settle({ outcome: "error" }, ctx); };
 	return { h, ctx, routed, label, fail, set };
 }

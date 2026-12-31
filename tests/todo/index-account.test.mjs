@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 11-10: "todo we also use update_plan, that's simpler way to understand", plus "we can also add explanation".
 // One call sends the whole plan, like Codex: { plan: [{ step, status: pending|in_progress|completed, after?, job? }], explanation? }.
 // No ids, parentId, agent or blocked style. Keep inline "(after 1, 2)" and the job-end reminder. Old todo state still
@@ -44,9 +45,9 @@ test("job end names the step in one line; compaction re-injects the list once", 
   const h = harness();
   h.event("session_start");
   await h.call({ plan: [{ step: "run eval", status: "in_progress", job: "3" }, { step: "report", status: "pending", after: [1] }] });
-  h.events.emit("phi:background-job-end", { id: "9", state: "completed" });
+  h.events.emit("pix:background-job-end", { id: "9", state: "completed" });
   assert.equal(h.reminders().length, 0);
-  h.events.emit("phi:background-job-end", { id: "3", state: "failed" });
+  h.events.emit("pix:background-job-end", { id: "3", state: "failed" });
   assert.equal(h.reminders().at(-1).content, "Job 3 failed: update step 1 (run eval)");
   h.event("session_compact");
   assert.match(h.reminders().at(-1).content, /^\[CURRENT PLAN\]\n\[→\] run eval \(waits on job 3\)\n\[ \] report \(after 1\)$/);

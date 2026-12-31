@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-22: history, editor and resume load and work in plain Pi without the Phi app; under Phi the host adds
 // the specialist exposure through the lazy host services.
 import assert from "node:assert/strict";
@@ -30,7 +31,7 @@ test("Pi loads history without the Phi app and registers both tools as they are"
 test("under Phi the host's withSpecialistExposure wraps both tools", async () => {
 	const { default: registerHistory } = await import("../../plugins/history/index.ts");
 	const events = new EventEmitter(), tools = [];
-	events.on("phi:services:query", services => { services.withSpecialistExposure = tool => ({ ...tool, exposure: "deferred" }); });
+	events.on("pix:services:query", services => { services.withSpecialistExposure = tool => ({ ...tool, exposure: "deferred" }); });
 	registerHistory({ events: { emit: (e, d) => events.emit(e, d) }, on() {}, registerTool: tool => tools.push(tool) });
 	assert.deepEqual(tools.map(t => [t.name, t.exposure]), [["history_search", "deferred"], ["history_read", "deferred"]]);
 });

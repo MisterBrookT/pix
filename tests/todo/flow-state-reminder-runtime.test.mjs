@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 import assert from "node:assert/strict";
 import test from "node:test";
 import registerTodo from "../../plugins/todo/index.ts";
@@ -44,7 +45,7 @@ test("todo updates are durable after tool results, deduplicated, and do not star
 
 // brook 2026-11-25: goal removed, todo kept; the todo plan alone survives reload and compaction.
 test("reload reuses the saved todo reminder and compaction restores the plan once", options, async t => {
-  const pending = pi => pi.events.on("phi:background-state:query", query => { query.running += 1; });
+  const pending = pi => pi.events.on("pix:background-state:query", query => { query.running += 1; });
   const compact = pi => pi.on("session_before_compact", (_event, ctx) => ({ compaction: {
     summary: "Earlier context omitted; no todo details retained.",
     firstKeptEntryId: ctx.sessionManager.getLeafId(), tokensBefore: 10000,

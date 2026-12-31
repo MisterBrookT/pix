@@ -82,16 +82,23 @@ test("session parents, fast fallbacks and text search: what is written is read b
 	} finally { if (was !== undefined) process.env.PHI_HISTORY_DB = was; }
 });
 
-test("a hook works with any mix of old and new names, and each object is handled once", async () => {
+test("a hook goes out and is heard as pix: only; from a sender with both names it is heard once", async () => {
 	const { emitHook, onHook } = await import(at("plugins/shared/hooks.ts")), events = createEventBus(), pi = { events }, got = [];
 	const off = onHook(pi, "busy:query", bag => { got.push(bag.from); });
-	events.emit("phi:busy:query", { from: "old" }); events.emit("pix:busy:query", { from: "new" }); emitHook(pi, "busy:query", { from: "both" });
-	assert.deepEqual(got, ["old", "new", "both"]);
-	off(); emitHook(pi, "busy:query", { from: "later" }); assert.equal(got.length, 3);
+	const both = { from: "phi" }; for (const p of ["pix", "phi"]) events.emit(`${p}:busy:query`, both); // how every phi sends (its core/both-names.ts)
+	emitHook(pi, "busy:query", { from: "pix" }); assert.deepEqual(got, ["phi", "pix"]);
+	off(); emitHook(pi, "busy:query", { from: "later" }); assert.equal(got.length, 2);
 	const heard = []; for (const p of ["pix", "phi"]) events.on(`${p}:question:open`, d => { heard.push(p, d); });
 	const q = { id: "1" }; emitHook(pi, "question:open", q);
-	assert.deepEqual(heard, ["pix", q, "phi", q]); assert.equal(heard[1], heard[3]);
+	assert.deepEqual(heard, ["pix", q]); assert.equal(heard[1], q);
 	assert.doesNotThrow(() => { emitHook({}, "question:open", q); onHook({}, "question:open", () => {})(); });
+});
+
+test("no plugin uses an old phi: event name, except what phi answers for pix (phi:host:)", () => {
+	const own = readdirSync(at("plugins"), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => at("plugins", d.name)); // a linked phi folder is no directory here
+	const names = own.flatMap(d => readdirSync(d, { recursive: true, withFileTypes: true })).filter(f => f.isFile() && f.name.endsWith(".ts"))
+		.flatMap(f => [...readFileSync(join(f.parentPath, f.name), "utf8").matchAll(/events\??\.(?:on|emit)\??\.?\(\s*["'`](phi:[^"'`]*)|= "(phi:[a-z-]+:[a-z-]+|phi:[a-z]+-[a-z-]+)"/g)].map(m => `${f.name} ${m[1] ?? m[2]}`));
+	assert.deepEqual(names.filter(n => !n.includes(" phi:host:")), []);
 });
 
 test("the document names every hook in plugins/shared/hooks.ts", () => {

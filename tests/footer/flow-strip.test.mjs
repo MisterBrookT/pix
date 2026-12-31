@@ -1,4 +1,5 @@
 // @area ui-mac @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 2026-11-22: "/footer -> /strip (the whole area around the input box). One registry: every piece around the input
 // registers into it, each with a knob. Groups by meaning: Work (todo: off/now/3/all, default now = ONE line
@@ -24,7 +25,7 @@ const { todoStripLines } = await jiti.import("../../plugins/todo/todo-list.ts");
 (await jiti.import("../../plugins/subagents/host.ts")).host(); // the Phi host registers the subagents /strip preview
 const { kvGet, kvSet, kvDel } = await jiti.import("../../plugins/shared/phidb.ts");
 // The Phi app lends its database to the strip registry through the services query; plain Pi keeps the strip in memory.
-R.bindStripHost({ events: { emit: (n, d) => { if (n === "phi:services:query") Object.assign(d, { kvGet, kvSet, kvDel }); } } });
+R.bindStripHost({ events: { emit: (n, d) => { if (n === "pix:services:query") Object.assign(d, { kvGet, kvSet, kvDel }); } } });
 
 const plain = { fg: (_c, s) => s, bold: s => s };
 const SLOP = /[·•▸●⎿…]/;

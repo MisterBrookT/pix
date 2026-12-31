@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // tools 2026-12-26: with a macOS permission missing, a computer call opened a dialog and hung until the script timed out.
 // Rule: the call fails at once, names the switch and the app, and never asks; only the check action asks. Real bridge, fake helper.
 import assert from "node:assert/strict";
@@ -25,7 +26,7 @@ function start(now, fresh = now) {
 	const ui = { select: async () => { asked++; return "Cancel"; }, notify: (message, level) => notices.push({ message, level }) };
 	const ctx = { mode: "tui", hasUI: true, ui };
 	const query = { capabilityId: "computer", actions: [] };
-	events.emit("phi:capability-actions:query", query);
+	events.emit("pix:capability-actions:query", query);
 	return { run: () => tool.execute("id", { script: "return 1;" }, undefined, undefined, ctx), check: () => query.actions.find(a => a.verb === "check").run(ctx), asked: () => asked, notices };
 }
 

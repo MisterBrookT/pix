@@ -43,8 +43,8 @@ export const shownRow = (row: SubagentRow, now: number): SubagentRow => ({ ...ro
 const checks = (): Map<string, number> => ((globalThis as { __phiSubagentChecks?: Map<string, number> }).__phiSubagentChecks ??= new Map());
 /** Emitted by plugins/background when a check time changes; plugins/subagents redraws. */
 /** The helper lines emit this session's running runs here each tick (plugins/subagents -> plugins/background). */
-export const SUBAGENT_JOBS_SEEN = "phi:subagent-jobs-seen";
-export const SUBAGENT_CHECKS_CHANGED = "phi:subagent-checks-changed";
+export const SUBAGENT_JOBS_SEEN = "pix:subagent-jobs-seen";
+export const SUBAGENT_CHECKS_CHANGED = "pix:subagent-checks-changed";
 /** brook 11-18: one shared check for all waits, so every running subagent carries the same next check. */
 export function publishSubagentChecks(items: { role: string; id: string }[], next?: number): void {
 	const m = checks(); m.clear();

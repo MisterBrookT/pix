@@ -140,7 +140,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		const [provider, id] = splitModelKey((await now(recheck)).model);
 		if (effective && key(effective) === `${provider}/${id}`) return;
 		effective = capContext(registry.find(provider!, id!));
-		pi.events?.emit("phi:auto-model:changed", { model: effective });
+		pi.events?.emit("pix:auto-model:changed", { model: effective });
 	};
 	let idleCtx: { model?: Ref; isIdle?: () => boolean } | undefined;
 

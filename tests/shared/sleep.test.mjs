@@ -21,7 +21,7 @@ function pi(load, session = SessionManager.inMemory()) {
 	const ctx = { cwd: process.cwd(), mode: "tui", hasUI: true, sessionManager: session, thinkingLevel: "off", isIdle: () => true, ui: { notify() {}, setStatus() {}, setWidget() {}, setWorkingVisible() {} } };
 	load(api);
 	const emit = async (e, x = {}) => { for (const f of handlers[e] ?? []) await f(x, ctx); };
-	return { tools, sent, session, emit, ctx, call: (name, args) => tools[name].execute("t", args, undefined, undefined, ctx), ask: () => { const bag = {}; bus.emit("phi:busy:query", bag); return bag; } };
+	return { tools, sent, session, emit, ctx, call: (name, args) => tools[name].execute("t", args, undefined, undefined, ctx), ask: () => { const bag = {}; bus.emit("pix:busy:query", bag); return bag; } };
 }
 async function asSleep(f) { process.env.PHI_SLEEPING = "1"; try { await f(); } finally { delete process.env.PHI_SLEEPING; } }
 /** Another process has an empty global memory. */
@@ -78,7 +78,7 @@ test("a check that was due comes after the sleep, once; a schedule from an older
 
 test("the job plugin writes the schedule when it goes to sleep and reads it at the next start, until the session has worked", async () => {
 	const session = SessionManager.inMemory();
-	const withWait = api => { registerJob(api); const q = {}; api.events.emit("phi:check-clock:query", q); q.clock.source("sessions", { open: () => 1, cover: () => ["a session"] }); };
+	const withWait = api => { registerJob(api); const q = {}; api.events.emit("pix:check-clock:query", q); q.clock.source("sessions", { open: () => 1, cover: () => ["a session"] }); };
 	const first = pi(withWait, session); await first.emit("session_start"); await first.call("check", { minutes: 50 });
 	const due = first.ask().jobs.due;
 	await asSleep(() => first.emit("session_shutdown", { reason: "quit" })); newProcess();

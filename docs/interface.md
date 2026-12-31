@@ -67,9 +67,9 @@ Each takes an optional last argument `home`, for tests only. The account functio
 
 Events on `pi.events` inside one Pi session. Nobody has to answer: pix has a default for each.
 
-**Two names for a while.** The hooks marked "both" are also sent under their old name, `phi:` instead of `pix:`, with the same fields. The sender emits **the same object** under both names, `pix:` first. A receiver listens to both, remembers the objects it has seen (a `WeakSet`) and handles each once. So any mix of old and new versions works, and nothing is answered twice. The payload is always an object. After step 15 only `pix:` is left.
+Only the names below count. pix versions from before 2027 also sent and heard each hook under `phi:` instead of `pix:`; a program that must work with those too sends the same object under both names, `pix:` first, and handles each object it hears once. The payload is always an object.
 
-pix tells (both):
+pix tells:
 
 | Name | Fields | When |
 |---|---|---|
@@ -78,14 +78,14 @@ pix tells (both):
 | `pix:background-changed` | none | a job or helper started, changed or ended |
 | `pix:background-job-end` | `id`, `state` | a job ended |
 
-pix listens (both); the other side sends:
+pix listens; the other side sends:
 
 | Name | Fields | Meaning |
 |---|---|---|
 | `pix:question:answer` | `id`, `answer` | an answer given elsewhere, as on a phone |
 | `pix:brook-input` | `text` | the prompt that follows was typed by the user |
 
-pix answers (both); the asker sends an object and pix fills it before `emit` returns:
+pix answers; the asker sends an object and pix fills it before `emit` returns:
 
 | Name | pix fills |
 |---|---|
@@ -95,13 +95,13 @@ pix answers (both); the asker sends an object and pix fills it before `emit` ret
 | `pix:role-tools:query` | `role`, `tools?` (`null` = all) |
 | `pix:capability-actions:query` | adds to `actions` for the asked `capabilityId` |
 
-pix asks (both); the other side may fill in:
+pix asks; the other side may fill in:
 
 | Name | Fields |
 |---|---|
 | `pix:services:query` | display only: `nativeComponent`, `registerMessageRenderer`, `setScreenPart`, `withSpecialistExposure`, `reportCallbackError`, `readConfig` (for `knobs.ui`) |
 
-pix asks someone to act (new names only):
+pix asks someone to act:
 
 | Name | Fields besides `answer` | Resolves with | Without an answer pix |
 |---|---|---|---|
@@ -127,4 +127,4 @@ pix asks someone to act (new names only):
 
 ## Not part of version 1
 
-`plugins/<name>/host.ts` and `config.ts`, the events `phi:host:*`, and the fields `kvGet`, `kvSet`, `kvDel`, `logAdd`, `logRead`, `phiHome`, `singleInterval` and `stopSingle` of `phi:services:query`. phi still serves them for older pix versions; they go in step 15. A name that is not on this page is private.
+`plugins/<name>/host.ts` and `config.ts`, the events `phi:host:*`, and the fields `kvGet`, `kvSet`, `kvDel`, `logAdd`, `logRead`, `phiHome`, `singleInterval` and `stopSingle` of `pix:services:query`: how pix uses phi today, to be removed. A name that is not on this page is private.

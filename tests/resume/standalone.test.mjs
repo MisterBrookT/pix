@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-22: resume loads and works in plain Pi without the Phi app; callback errors go to the host when it
 // reports them and to the console otherwise.
 import assert from "node:assert/strict";
@@ -51,7 +52,7 @@ test("a busy session that reloads gets its resume prompt without a host", async 
 test("a failing resume send is reported to the Phi host, or to the console when none listens", async t => {
 	const boom = new Error("boom");
 	const bus = new EventEmitter(), seen = [];
-	bus.on("phi:services:query", services => { services.reportCallbackError = e => seen.push(e); });
+	bus.on("pix:services:query", services => { services.reportCallbackError = e => seen.push(e); });
 	await reload({ emit: (e, d) => bus.emit(e, d) }, () => { throw boom; });
 	assert.deepEqual(seen, [boom]);
 	const logged = t.mock.method(console, "error", () => {});

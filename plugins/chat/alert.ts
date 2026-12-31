@@ -8,9 +8,10 @@ import { chatRoot, find, isLive, send, wakeIfItFellAsleep } from "./chat.ts";
 import { startAsleep, type WakeLaunch } from "./wake.ts";
 
 /** `daily`: at most one per key in 24 h, whatever the text (brook 2026-12-24: the free GB in the disk alert made each run a new one).
+ *  `once`: one message per time it happens: nothing more until its "fixed" note, whatever the text; after it the next one is news.
  *  `hint`: a line for the receiver that is no part of the alert: a changed hint is no news. `remindMs`: instead of REMIND_MS.
  *  `run`: the source result the alert is about (a nightly run): the same text from the same run is sent once, never reminded. */
-export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean; hint?: string; remindMs?: number }
+export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean; once?: boolean; hint?: string; remindMs?: number }
 export type AlertReply = { status: "sent" | "unchanged" | "fixed" | "not_open"; to: string; started?: boolean };
 export class AlertError extends Error {}
 export interface AlertDeps { root?: string; launch?: WakeLaunch; now?: number }
@@ -28,16 +29,27 @@ export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<A
 	const { to, from, key, text, remindMs } = { remindMs: REMIND_MS, ...r, ...checked(r, root) };
 	const id = `${to}\n${key}`;
 	if (r.fixed) return fixedNote(id, to, from, key, text, root);
-	if (r.daily) {
-		const last = kvGet<Record<string, number>>(SENT_AT, {})[id] ?? 0; // kept when the alert clears, so one that comes and goes stays quiet
-		if (now - last < DAY_MS || !claimOnce(`alert-claim:${id}\ndaily ${last}\n${Math.floor(now / DAY_MS)}`, now)) return { status: "unchanged", to };
-	} else if (!claimOnce(`alert-claim:${id}\n${r.text}\n${r.run ?? Math.floor(now / remindMs)}`, now)) return { status: "unchanged", to };
 	const run = str(r.run);
-	if (!r.daily && alreadySaid(id, text, run, now, remindMs)) return { status: "unchanged", to };
+	if (!isNews(r, id, text, run, now, remindMs)) return { status: "unchanged", to };
 	send(from, to, [`Alert (${key}), yours to handle: ${text}`, ...(r.hint ? [r.hint] : []), "Fix it or check it."].join("\n"), root);
 	recordSent(id, text, run, now);
 	const started = await startIfNeeded(to, root, () => startAsleep(to, root, now, { launch: deps.launch }));
 	return { status: "sent", to, ...(started ? { started } : {}) };
+}
+
+/** Is it to be sent now? A claim makes sure that only one process says yes. */
+function isNews(r: AlertReq, id: string, text: string, run: string, now: number, remindMs: number): boolean {
+	if (r.once) return firstOfThisTime(id, now, remindMs);
+	if (r.daily) {
+		const last = kvGet<Record<string, number>>(SENT_AT, {})[id] ?? 0; // kept when the alert clears, so one that comes and goes stays quiet
+		return now - last >= DAY_MS && claimOnce(`alert-claim:${id}\ndaily ${last}\n${Math.floor(now / DAY_MS)}`, now);
+	}
+	return claimOnce(`alert-claim:${id}\n${r.text}\n${r.run ?? Math.floor(now / remindMs)}`, now) && !alreadySaid(id, text, run, now, remindMs);
+}
+/** Not open, and no other process is telling it. The time of the last message names this time: the claim of the time before does not count. */
+function firstOfThisTime(id: string, now: number, remindMs: number): boolean {
+	const last = kvGet<Record<string, number>>(SENT_AT, {})[id] ?? 0;
+	return !(id in kvGet<Record<string, string>>(SENT, {})) && claimOnce(`alert-claim:${id}\nonce ${last}\n${Math.floor(now / remindMs)}`, now);
 }
 
 /** Start the receiver when it does not run; true when that was done. */

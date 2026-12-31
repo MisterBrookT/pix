@@ -55,10 +55,11 @@ export function checkMemory(o: { read: () => MemorySample; state?: () => MemoryS
 	const minutes = limitsOf("memory").minutes!, critical = s.pressure >= PRESSURE_CRITICAL || (short && !!prev.critical);
 	const alert = warn > minutes / RUN_MINUTES || (prev.alert && good < MEMORY_SAMPLES);
 	const why = cause(s, prev.history);
+	const quiet = [critical, alert && !short].includes(true); // the critical rule speaks, or it is getting better: no news
 	(o.save ?? (st => { memoryState = st; }))({ warn, good, alert, critical, history: [...prev.history.filter(h => s.at - h.at <= SWAP_WINDOW_MS), { at: s.at, swap: s.swapUsed, procs: [...s.procs].sort((a, b) => b.rss - a.rss).slice(0, TOP_PROCS) }] });
 	return {
 		critical: critical ? { fail: `memory: critically short; ${why}; close heavy apps or sessions` } : {},
-		held: critical ? { skip: true } : alert ? { fail: short ? `memory: short for over ${minutes} min; ${why}; close heavy apps or sessions` : "memory: recovering" } : {},
+		held: quiet ? { skip: true } : alert ? { fail: `memory: short for over ${minutes} min; ${why}; close heavy apps or sessions` } : {},
 	};
 }
 

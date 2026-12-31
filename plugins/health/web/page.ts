@@ -15,7 +15,7 @@ const paint=()=>{const kept=new Set([...box.querySelectorAll('details[open]')].m
   box.innerHTML='<div class="hl-tabs" role="tablist">'+[['happened','What happened'],['rules','The rules']].map(([k,t])=>'<button type="button" role="tab" data-hl="'+k+'" aria-selected="'+(tab===k)+'">'+t+'</button>').join('')+'</div>'
   +(problem?'<p class="hl-bad" role="status">'+esc(problem)+'</p>':'')+(d?.problem?'<p class="hl-bad" role="status">'+esc(d.problem)+'</p>':'')
   +(!d?(problem?'':'<p class="hl-note">Loading</p>'):tab==='rules'
-    ?'<p class="hl-note">Alerts go to '+esc(d.receiver||'nobody')+'. Limits and on/off are in ~/.pix/config/health.json.</p>'+d.rules.map(rule).join('')
+    ?'<p class="hl-note">Alerts go to '+esc(d.receiver||'nobody')+'. Limits and on/off: ~/.pix/config/health.json</p>'+d.rules.map(rule).join('')
     :(d.happened.length?list(d.happened):'<p class="hl-note">Nothing in the last '+d.days+' days</p>')
       +(d.others.length?'<details class="hl-more" data-key="others"><summary>From other programs ('+d.others.length+')</summary>'+list(d.others,true)+'</details>':''))
   +(time?'<p class="hl-note">Last '+(d?.days||7)+' days, '+esc(time)+'</p>':'');

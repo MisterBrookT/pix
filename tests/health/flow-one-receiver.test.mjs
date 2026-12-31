@@ -12,6 +12,7 @@ const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "one-receiver-"))
 mkdirSync(join(home, "config"));
 const { deliverAlert, holdersOf } = await import("../../plugins/chat/alert.ts");
 const { tell, over, quietRows } = await import("../../plugins/health/tell.ts");
+const { applyResults } = await import("../../plugins/health/runner.ts");
 const { readSettings, limitsOf, RULES } = await import("../../plugins/health/settings.ts");
 const { alertsData, alertsProblem, messagesSince } = await import("../../plugins/health/alerts.ts");
 const { kvSet, writable } = await import("../../plugins/shared/phidb.ts");
@@ -122,6 +123,34 @@ test("a stuck pull request that is green or merged ends without a message", asyn
 	await say("build:o/app#7:red", "red", { run: "r1" }); assert.equal(alertsData().happened[0].state, "open");
 	kvSet("build-scan", {}); over("build:o/app#7:red");
 	const [row] = alertsData().happened; assert.equal(row.state, "fixed"); assert.ok(row.over); assert.equal(inbox("boss").length, 1); assert.deepEqual(holdersOf("build:o/app#7:red"), []);
+});
+
+const H = 3_600_000, run = (id, fail, now) => applyResults([{ id, ...(fail ? { fail } : {}) }], a => tell(a, { launch, now }));
+test("tools 2027-01-01: critical memory is told once per time it happens: moving numbers are no news, a new time after fixed is, the same words or not", async () => {
+	await run("memory-critical", "critical, node at 5 GB", T); await run("memory-critical", "critical, node at 6 GB", T + H / 6); await run("memory-critical", "critical, node at 7 GB", T + 30 * H);
+	assert.equal(inbox("boss").length, 1);
+	await run("memory-critical", "", T + 31 * H); await run("memory-critical", "critical, node at 7 GB", T + 31.2 * H);
+	assert.deepEqual(inbox("boss").map(x => x.slice(0, 14)), ["Alert (memory-", "Alert fixed (m", "Alert (memory-"]);
+	await run("memory-critical", "", T + 31.4 * H); await run("memory-critical", "critical, node at 7 GB", T + 31.6 * H); assert.equal(inbox("boss").length, 5, "the same words within the hour");
+	const both = await Promise.all([1, 2, 3].map(n => tell({ key: "memory-critical:x", text: `race ${n}`, once: true }, { launch }))); assert.equal(both.filter(r => r.status === "sent").length, 1);
+});
+
+test("tools 2027-01-01: what the daily rule holds back is on the page, open and then over; it is one row when it is told after all", async () => {
+	await run("disk", "14 GB", T); assert.deepEqual(quietRows(), []); await run("disk", "", T + H);
+	await run("disk", "13 GB", T + 2 * H); await run("disk", "12 GB", T + 2.2 * H); assert.equal(inbox("boss").length, 2, "nobody is told twice a day");
+	const rows = () => alertsData(T + 5 * H).happened.map(h => [h.to, h.text, h.state]);
+	assert.deepEqual(rows(), [["", "12 GB", "open"], ["boss", "14 GB", "fixed"]]);
+	await run("disk", "", T + 3 * H); assert.deepEqual(rows()[0], ["", "12 GB", "fixed"]);
+	const [row, ...more] = alertsData(T + 50 * H, { quiet: [{ key: "disk", at: T, text: "13 GB" }, { key: "disk", at: T + 26 * H, over: true }],
+		msgs: [{ at: T + 24 * H, from: "health", to: "boss", text: "Alert (disk), yours to handle: 11 GB" }, { at: T + 26 * H, from: "health", to: "boss", text: "Alert fixed (disk): cleared." }] }).happened;
+	assert.deepEqual([row.at, row.to, row.text, row.state, more.length], [T, "boss", "11 GB", "fixed", 0]);
+});
+
+test("tools 2027-01-01: 'recovering' is no reason: the row keeps the last real one", () => {
+	const msg = (h, text) => ({ at: T + h * H, from: "health", to: "boss", text });
+	const [row] = alertsData(T + 5 * H, { quiet: [], msgs: [msg(0, "Alert (memory), yours to handle: memory: short, node at 5 GB"), msg(1, "Alert (memory), yours to handle: memory: recovering"), msg(2, "Alert fixed (memory): cleared.")] }).happened;
+	assert.deepEqual([row.text, row.state], ["memory: short, node at 5 GB", "fixed"]);
+	const [only] = alertsData(T + 5 * H, { quiet: [], msgs: [msg(0, "Alert (memory), yours to handle: memory: recovering")] }).happened; assert.equal(only.text, "memory was short; the message did not say why", "2026-12-29: the daily rule had held back the real one");
 });
 
 test("the log is read from its end, however long it is", () => {

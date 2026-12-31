@@ -9,8 +9,8 @@ export default String.raw`
 .hl-row,.hl-rule{border-bottom:1px solid var(--line)}
 .hl{overflow-wrap:anywhere}.hl-row summary,.hl-rule{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:9px 0;list-style:none}
 .hl-row summary{cursor:pointer}.hl-row summary::-webkit-details-marker{display:none}
-.hl-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;align-items:baseline}
-.hl-top b{font-weight:600;min-width:0}.hl-top i{font-style:normal;color:var(--muted)}
+.hl-top{display:flex;gap:0 8px;align-items:baseline}
+.hl-top b{flex:1;font-weight:600;min-width:0;overflow-wrap:break-word}.hl-top i{flex:0 1 auto;max-width:50%;text-align:right;overflow-wrap:normal;font-style:normal;color:var(--muted)}
 .hl-row[data-state="open"] .hl-top i{color:var(--palette-urgent);font-weight:600}
 .hl-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .hl-row[open] .hl-text{display:block}

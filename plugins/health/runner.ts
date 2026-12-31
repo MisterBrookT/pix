@@ -99,7 +99,9 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 }
 
 /** Told at most once a day (brook 2026-12-24): their numbers move all the time. A nightly alert is news each time it changes. */
-const DAILY = new Set(["memory", "memory-critical", "disk", "sources"]);
+const DAILY = new Set(["memory", "disk", "sources"]);
+/** Told each time it happens, once: its numbers move too, but a second time on one day is news (tools 2027-01-01). */
+const ONCE = new Set(["memory-critical"]);
 
 /** A hint for the receiver: owners.json's session for the repo or the check, when it names one. */
 function likelyFor(x: Result, owners: () => Owners): string | undefined {
@@ -111,7 +113,7 @@ export async function applyResults(results: Result[], send: (a: Tell) => Promise
 		if (x.skip) continue;
 		const likely = x.fail ? likelyFor(x, owners) : undefined;
 		try {
-			await send({ key: x.id, ...(x.fail ? { text: x.fail } : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}), ...(likely ? { likely } : {}) });
+			await send({ key: x.id, ...(x.fail ? { text: x.fail } : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}), ...(ONCE.has(x.id) ? { once: true } : {}), ...(likely ? { likely } : {}) });
 			if (x.fail) sent.push(x.id);
 		} catch { /* Nobody could be told; try again next run. */ }
 	}

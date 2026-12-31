@@ -45,33 +45,36 @@ const names = (key: string) => ruleOf(key)?.name ?? key.split(":")[0]!.replaceAl
 
 const has = (row: Happened, name: string) => row.to.split(", ").includes(name);
 const handsOn = (m: Msg, row: Happened) => !row.handed && m.to !== row.from && has(row, m.from) && !has(row, m.to) && m.text.includes(`Alert (${row.key})`);
-/** One row per time something went wrong: from the first message until "fixed"; what was sent again in between is the same row. */
-function episodes(msgs: Msg[]): Happened[] {
-	const rows: Happened[] = [], open = new Map<string, Happened>();
-	for (const m of msgs) {
-		const s = SENT.exec(m.text), f = s ? null : FIXED.exec(m.text);
-		if (s && !isTask(s[1]!)) {
-			const key = s[1]!, id = `${m.from}\n${key}`, was = open.get(id);
-			if (was) { was.text = s[2]!; if (!has(was, m.to)) was.to += `, ${m.to}`; }
-			else { const row: Happened = { key, name: names(key), from: m.from, to: m.to, at: m.at, text: s[2]!, state: "told" }; open.set(id, row); rows.push(row); }
-		} else if (f) {
-			const id = `${m.from}\n${f[1]!}`, was = open.get(id);
-			if (was) { was.state = "fixed"; was.over = m.at; open.delete(id); }
-		} else if (!s) for (const row of open.values()) if (handsOn(m, row)) row.handed = { to: m.to, at: m.at };
+/** Until 2027-01-01 a memory alert that got better was sent again with these words; they are no reason. */
+const reason = (now: string, was = "memory was short; the message did not say why") => now === "memory: recovering" ? was : now;
+/** One row per time something went wrong: from its first sign until it is over; what is said again in between is the same row. */
+class Rows {
+	readonly all: Happened[] = [];
+	private readonly open = new Map<string, Happened>();
+	/** `to` is empty when nobody was told. */
+	bad(from: string, key: string, to: string, at: number, text: string): void {
+		const id = `${from}\n${key}`, was = this.open.get(id);
+		if (!was) { const row: Happened = { key, name: names(key), from, to, at, text: reason(text), state: to ? "told" : "open" }; this.open.set(id, row); this.all.push(row); return; }
+		was.text = reason(text, was.text);
+		if (to && !has(was, to)) was.to = was.to ? `${was.to}, ${to}` : to;
 	}
-	return rows;
+	over(from: string, key: string, at: number): void {
+		const id = `${from}\n${key}`, was = this.open.get(id);
+		if (was) { was.state = "fixed"; was.over = at; this.open.delete(id); }
+	}
+	message(m: Msg): void {
+		const s = SENT.exec(m.text), f = FIXED.exec(m.text);
+		if (s) { if (!isTask(s[1]!)) this.bad(m.from, s[1]!, m.to, m.at, s[2]!); }
+		else if (f) this.over(m.from, f[1]!, m.at);
+		else for (const row of this.open.values()) if (handsOn(m, row)) row.handed = { to: m.to, at: m.at };
+	}
+	/** What the page alone knows: what nobody was told, and ends without a note. */
+	quiet(q: Quiet): void { if (q.over) this.over(HEALTH, q.key, q.at); else this.bad(HEALTH, q.key, "", q.at, q.text ?? ""); }
 }
-
-/** What the page alone knows: rules that are off, and ends without a note. */
-function withQuiet(rows: Happened[], quiet: Quiet[], since: number): Happened[] {
-	const out = [...rows], last = (key: string, at: number) => out.filter(r => r.from === HEALTH && r.key === key && r.at <= at && r.state !== "fixed").at(-1);
-	for (const q of quiet) {
-		const was = last(q.key, q.at);
-		if (q.over) { if (was) { was.state = "fixed"; was.over = q.at; } }
-		else if (was && !was.to) was.text = q.text ?? "";
-		else out.push({ key: q.key, name: names(q.key), from: HEALTH, to: "", at: q.at, text: q.text ?? "", state: "open" });
-	}
-	return out.filter(r => (r.over ?? Date.now()) >= since);
+function episodes(msgs: Msg[], quiet: Quiet[], since: number): Happened[] {
+	const rows = new Rows(), line = [...msgs.map(m => ({ at: m.at, put: () => rows.message(m) })), ...quiet.map(q => ({ at: q.at, put: () => rows.quiet(q) }))];
+	for (const x of line.sort((a, b) => a.at - b.at)) x.put();
+	return rows.all.filter(r => (r.over ?? Infinity) >= since);
 }
 
 /** Is it still so? A build alert from before 2027-01-01 was never ended, so the scan's own rows say it. */
@@ -101,7 +104,7 @@ export function alertsProblem(s: Settings = readSettings(), known: (name: string
 
 export function alertsData(now = Date.now(), o: { msgs?: Msg[]; quiet?: Quiet[]; settings?: Settings } = {}): AlertsData {
 	const since = now - DAYS * DAY, s = o.settings ?? readSettings(), problem = alertsProblem(s);
-	const all = withQuiet(episodes(o.msgs ?? messagesSince(since)), o.quiet ?? quietRows(), since).map(settle).sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.at - a.at);
+	const all = episodes(o.msgs ?? messagesSince(since), o.quiet ?? quietRows(), since).map(settle).sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.at - a.at);
 	const happened = all.filter(r => r.from === HEALTH);
 	let receiver = s.receiver ?? ""; try { receiver ||= readOwners().lead; } catch { /* nobody: `problem` says it */ }
 	return { days: DAYS, receiver, ...(problem ? { problem } : {}), happened, others: all.filter(r => r.from !== HEALTH),

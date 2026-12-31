@@ -1,7 +1,7 @@
 // Every alert of Health goes through here (brook 2027-01-01): to one session, the `receiver` in health.json; it judges and hands on.
 // An alert that is open stays with the session that has it: no second message, and its "fixed" note goes there. So a new receiver
 // gets only what is new. Who has what is chat/alert.ts's own memory (kv `alert-sent`), which an older version reads and writes too.
-// What nobody is told (a rule that is off, a build that is green again) is kept for the Health page in kv `health-quiet`.
+// What nobody is told (a rule that is off, one that came back on the day it was told, a build that is green again) is kept for the Health page in kv `health-quiet`.
 import { AlertError, deliverAlert, forgetAlert, holdersOf, type AlertDeps, type AlertReq } from "../chat/alert.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { readOwners } from "./owners.ts";
@@ -9,7 +9,7 @@ import { readSettings, ruleOf, type Settings } from "./settings.ts";
 
 export const HEALTH = "health";
 /** `likely`: who probably handles it, a hint for the receiver. */
-export interface Tell { key: string; text?: string; fixed?: boolean; run?: string; daily?: boolean; likely?: string }
+export interface Tell { key: string; text?: string; fixed?: boolean; run?: string; daily?: boolean; once?: boolean; likely?: string }
 export type Told = { status: "sent" | "unchanged" | "fixed" | "not_open" | "page"; to?: string };
 export interface TellDeps extends AlertDeps { settings?: () => Settings; lead?: () => string }
 
@@ -20,7 +20,9 @@ export const quietRows = (): Quiet[] => kvGet<Quiet[]>(QUIET, []);
 function quiet(row: Quiet): void {
 	const rows = quietRows(), last = rows.filter(r => r.key === row.key).at(-1);
 	if (row.over ? !last || last.over : last && !last.over && last.text === row.text) return;
-	kvSet(QUIET, [...rows.filter(r => r.at > row.at - KEEP_MS || r === last), row]);
+	const kept = rows.filter(r => r.at > row.at - KEEP_MS || r === last);
+	// Still the same time: its start stays, its words are the newest.
+	kvSet(QUIET, last && !last.over && !row.over ? kept.map(r => r === last ? { ...last, text: row.text! } : r) : [...kept, row]);
 }
 
 /** It ended and `had` gets no message. */
@@ -35,7 +37,7 @@ export const over = (key: string, now = Date.now()): void => endFor(holdersOf(ke
 const leadOf = () => readOwners().lead;
 /** Whom to try, in this order: who has this very alert, the receiver, the lead. Throws when nobody is named anywhere. */
 function whom(a: Tell, s: Settings, lead: () => string, now: number): string[] {
-	const has = holdersOf(a.key).find(h => a.daily ? now - h.at < DAY : h.text === a.text!.replace(/\s+/g, " ").trim() && (h.run ?? "") === (a.run ?? ""));
+	const has = holdersOf(a.key).find(h => a.once ? true : a.daily ? now - h.at < DAY : h.text === a.text!.replace(/\s+/g, " ").trim() && (h.run ?? "") === (a.run ?? ""));
 	let last: string | undefined; try { last = lead(); } catch (e) { if (!has && !s.receiver) throw e; }
 	return [...new Set([has?.to, s.receiver, last].filter(x => x !== undefined))];
 }
@@ -60,10 +62,14 @@ export async function tell(a: Tell, deps: TellDeps = {}): Promise<Told> {
 
 async function send(a: Tell, s: Settings, now: number, deps: TellDeps): Promise<Told> {
 	const hint = `${a.likely ? `Probably for ${a.likely}. ` : ""}To hand it on, start your message with: Alert (${a.key})`;
-	const alert: Omit<AlertReq, "to"> = { from: HEALTH, key: a.key, text: a.text!, hint, remindMs: s.remindHours * HOUR, ...(a.run ? { run: a.run } : {}), ...(a.daily ? { daily: true } : {}) };
+	const alert: Omit<AlertReq, "to"> = { from: HEALTH, key: a.key, text: a.text!, hint, remindMs: s.remindHours * HOUR, ...(a.run ? { run: a.run } : {}), ...(a.daily ? { daily: true } : {}), ...(a.once ? { once: true } : {}) };
 	let failed: unknown;
 	for (const to of whom(a, s, deps.lead ?? leadOf, now)) {
-		try { const r = await deliverAlert({ to, ...alert }, deps); return { status: r.status, to: r.to }; }
+		try {
+			const r = await deliverAlert({ to, ...alert }, deps);
+			if (r.status === "unchanged" && !holdersOf(a.key).length) quiet({ key: a.key, at: now, text: a.text! }); // it is back, and nobody hears it
+			return { status: r.status, to: r.to };
+		}
 		catch (e) { failed = e; }
 	}
 	throw failed;

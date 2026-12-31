@@ -28,7 +28,7 @@ test("memory: short pressure is told only when it held for 30 min, with one text
 	assert.deepEqual(run(ok(3)), quiet, "a normal sample starts it again");
 	for (let i = 4; i < 7; i++) assert.deepEqual(warn(i), quiet);
 	assert.match(warn(7).held.fail, /short for over 30 min; biggest: pid 7 node/);
-	for (let i = 8; i < 7 + R.MEMORY_SAMPLES; i++) assert.match(run(ok(i)).held.fail, /recovering/);
+	for (let i = 8; i < 7 + R.MEMORY_SAMPLES; i++) assert.deepEqual(run(ok(i)).held, { skip: true }, "recovering: not over yet, and no news");
 	assert.deepEqual(run(ok(7 + R.MEMORY_SAMPLES)), quiet);
 });
 test("memory: a process or swap that grows fast is no alert of its own; it is named as the likely cause", () => {

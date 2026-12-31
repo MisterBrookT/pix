@@ -55,6 +55,8 @@ for (const view of ["iphone", "ipad"]) for (const scheme of ["light", "dark"]) t
 	await shot(page, `${view}-${scheme}-happened`);
 	await page.click('[data-hl="rules"]'); f = await fits(); assert.ok(f.inside, JSON.stringify(f));
 	assert.equal(await page.locator("#inspHealth .hl-rule").count(), RULES.length);
+	const low = await page.evaluate(() => [...document.querySelectorAll("#inspHealth .hl-top")].filter(x => Math.abs(x.firstChild.getBoundingClientRect().top - x.lastChild.getBoundingClientRect().top) > 4).map(x => x.innerText));
+	assert.deepEqual(low, [], "On and Fixed stand beside the title"); assert.doesNotMatch(await page.locator("#inspHealth .hl-note").first().innerText(), /\.$/);
 	await shot(page, `${view}-${scheme}-rules`); assert.deepEqual(errors, []);
 });
 

@@ -12,7 +12,7 @@
 ## When an alert comes
 
 - Every alert goes to one session, the `receiver` in `~/.pix/config/health.json`. It judges, then hands it to the right session; the alert names who that probably is. An alert that is open stays with the session that has it, up to its "fixed" note.
-- The same file holds all limits and on/off per rule (`settings.ts` has the format and the defaults). A rule that is off is still checked and shown on the Health page, but nobody is told. A missing or wrong file: the lead in `owners.json` gets the alerts, and `/health` says so in red.
+- The same file holds all limits and on/off per rule (`settings.ts` has the format and the defaults). A rule that is off is still checked and shown on the Health page, but nobody is told. Mac memory (short), disk and 4u sources are told at most once a day; what comes back on that day is on the page only. Critical memory is told each time it happens. A missing or wrong file: the lead in `owners.json` gets the alerts, and `/health` says so in red.
 - `/health alerts` and the page's Health section (the inspector's +) show what happened in 7 days and the rules. "Handed to" is only shown when the receiver's message has `Alert (<key>)` in it.
 - `owners.json` gives out the issues (`owners.ts`). Without it no issue is given out.
 - The checks are in `runner.ts`. Run them once by hand: `node plugins/health/runner.ts`.

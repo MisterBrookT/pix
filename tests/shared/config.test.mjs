@@ -36,6 +36,7 @@ const refusal = (parse, raw) => { try { parse(raw); } catch (e) { return e.messa
 const model = version => ({ provider: "x-prov", family: "zeta", version });
 const FULL = {
 	knobs: {
+		chat: { wakeCommand: "~/app/host.mjs" },
 		health: { evening: { from: "20:00", until: "06:00" }, days: ["Sat"] },
 		dev: { repos: [{ name: "a", slug: "o/a" }], issueRepo: "o/issues" },
 		jobs: { warnGB: 1, killGB: 2, maxProcs: 10, heavySlots: 3, everySeconds: 5 },

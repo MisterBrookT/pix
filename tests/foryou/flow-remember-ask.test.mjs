@@ -1,5 +1,5 @@
 // @area 4u @speed commit
-// @passes-on-base 2026-12-30: the memory-guard test now allows the tool_result hook of 4u.mjs remember, which the base does not have
+// @passes-on-base 2026-12-30: the question is asked by 4u.mjs remember now, with the same code; the memory-guard test allows its tool_result hook
 // brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";
@@ -15,26 +15,22 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
+import { askMemoryEdit } from "../../plugins/foryou/memory-ask.ts";
 
 const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-ask-")); mkdirSync(join(d, "memory"));
 	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n- PhD student\n- be brief\n");
 		return d;
 };
-const tools = d => {
-	const t = {};
-	const pi = { registerTool: x => { t[x.name] = x; }, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {}, getActiveTools: () => [], setActiveTools() {}, on() {}, getSessionName: () => "4u", events: { on() { return () => {}; }, emit() {} } };
-	register(pi, { dir: d, cardPollMs: 60_000 });
-	return (name, p, ctx) => t[name].execute("x", p, undefined, undefined, ctx).then(r => r.content[0].text);
-};
+const asks = d => (add, remove, ctx) => askMemoryEdit(ctx, { id: "x", dir: d, by: "4u", add, remove, events: { on: () => () => {}, emit() {} } });
 const plain = { fg: (_c, t) => t, bold: t => t };
 /** brook 11-11: memory asks are the normal question component; this answers it by label and records what it drew. */
 const questionUi = (answer, asked) => ({ mode: "tui", hasUI: true, ui: { custom: f => new Promise(res => { const c = f({ requestRender() {} }, plain, {}, res); asked.push(c.render(100).join("\n")); res(answer ? { answer, wasCustom: false } : null); }) } });
 const ui = answer => { const shown = [], asked = []; const ctx = questionUi(answer, shown); const custom = ctx.ui.custom; ctx.ui.custom = f => custom(f).finally(() => asked.push({ title: shown.at(-1), options: [...shown.at(-1).matchAll(/\d\. (Save|Don't save|Something else)/g)].map(m => m[1]) })); return { asked, ctx }; };
 
 test("remember asks at once with the target and exact lines; Save writes and logs", async () => {
-	const d = fixture(), run = tools(d), { asked, ctx } = ui("Save");
-	const out = await run("foryou", { action: "remember", target: "brook", add: ["No long dashes in drafts"], remove: ["be brief"] }, ctx);
+	const d = fixture(), run = asks(d), { asked, ctx } = ui("Save");
+	const out = await run(["No long dashes in drafts"], ["be brief"], ctx);
 	assert.equal(asked.length, 1);
 	assert.deepEqual(asked[0].options, ["Save", "Don't save", "Something else"]);
 	assert.match(asked[0].title, /brook/); assert.match(asked[0].title, /\+ .*No long dashes in drafts/); assert.match(asked[0].title, /− .*be brief/);
@@ -46,27 +42,24 @@ test("remember asks at once with the target and exact lines; Save writes and log
 });
 
 test("remember: Don't save writes nothing; the result says so", async () => {
-	const d = fixture(), run = tools(d), { ctx } = ui("Don't save");
-	const out = await run("foryou", { action: "remember", target: "brook", add: ["leads evals"] }, ctx);
+	const d = fixture(), run = asks(d), { ctx } = ui("Don't save");
+	const out = await run(["leads evals"], [], ctx);
 	assert.match(out, /^Not saved: brook chose Don't save/);
 	assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /leads evals/);
 	assert.ok(!existsSync(join(d, "memory-proposals.jsonl")));
 });
 
 test("remember with no UI: nothing written or queued; tells the agent to ask brook in its reply", async () => {
-	const d = fixture(), run = tools(d);
+	const d = fixture(), run = asks(d);
 	for (const ctx of [{ hasUI: false, ui: { select: async () => "Save" } }, undefined]) {
-		const out = await run("foryou", { action: "remember", target: "brook", add: ["Likes tables"] }, ctx);
+		const out = await run(["Likes tables"], [], ctx);
 		assert.match(out, /Not saved[\s\S]*ask brook in your reply/i);
 	}
 	assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /tables/);
 	assert.ok(!existsSync(join(d, "memory-proposals.jsonl")));
 });
 
-test("the tool description no longer sends memory to 4u for approval", () => {
-	const idx = readFileSync(new URL("../../plugins/foryou/index.ts", import.meta.url), "utf8");
-	assert.doesNotMatch(idx, /approves|approve in 4u|Save \/ Don't save\)\. Continue/);
-	assert.match(idx, /remember: [^"]*ask brook now/);
+test("no proposal store", () => {
 	for (const f of ["memory-proposals.ts", "memory-proposal-rows.ts"]) assert.ok(!existsSync(new URL(`../../plugins/foryou/${f}`, import.meta.url)), `${f} removed`);
 });
 

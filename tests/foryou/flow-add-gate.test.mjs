@@ -1,14 +1,16 @@
 // @area 4u @speed commit
+// @passes-on-base 2026-12-30: the tool's add gate is checked on the record the command reads; the release before has both
 // 2026-12-16: "only brook puts items on his 4u list"; intake may still surface a person's ask.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
 import { insertItem, openItems } from "../../plugins/foryou/db.ts";
 import { applyRound } from "../../plugins/foryou/round.ts";
 
+delete process.env.PI_SUBAGENT_CHILD; delete process.env.PI_SUBAGENT_DEPTH; // a test run inside a subagent
 const scratch = () => mkdtempSync(join(tmpdir(), "4u-gate-"));
 const text = "Add a reminder for Friday";
 
@@ -18,60 +20,39 @@ test("a source label alone cannot authorize a write", () => {
 	assert.deepEqual(openItems(dir), []);
 });
 
-test("the add tool accepts direct input only for the run that starts with it", async t => {
+// The record scripts/4u.mjs add and remember need (tests/foryou/flow-4u-command.test.mjs runs the command itself).
+test("a run is open for the command only when direct input started it", async t => {
 	const dir = scratch(), handlers = new Map(), events = new Map();
-	let tool;
-	const pi = { events: { on: (name, fn) => events.set(name, fn) }, on: (event, fn) => handlers.set(event, [...(handlers.get(event) ?? []), fn]), registerTool: t => { tool = t; }, registerShortcut() {}, registerCommand() {}, getActiveTools: () => [], setActiveTools() {}, registerMessageRenderer() {}, getSessionName: () => "learn" };
+	const pi = { events: { on: (name, fn) => events.set(name, fn) }, on: (event, fn) => handlers.set(event, [...(handlers.get(event) ?? []), fn]), registerShortcut() {}, registerMessageRenderer() {}, getSessionName: () => "learn" };
 	register(pi, { dir });
-	const ctx = { isIdle: () => true };
+	const ctx = { isIdle: () => true, sessionManager: { getSessionId: () => "s1" } };
 	const fire = async (event, e) => { for (const fn of handlers.get(event) ?? []) await fn(e, ctx); };
-	const add = async () => (await tool.execute("id", { action: "add", text, source: "brook" }, undefined, undefined, ctx)).content[0].text;
-	for (const source of [undefined, "extension", "chat", "background", "worker"]) {
-		await fire("input", { source, text });
-		await fire("before_agent_start", { messageType: "user", prompt: text });
-		assert.match(await add(), /4u add refused/);
-	}
+	const open = () => existsSync(join(dir, "direct-runs", "s1", "run.json"));
+	const run = async source => { await fire("input", { source, text }); await fire("before_agent_start", { messageType: "user", prompt: text }); return open(); };
+	for (const source of [undefined, "extension", "chat", "background", "worker"]) assert.equal(await run(source), false, String(source));
 	await fire("input", { source: "interactive", text });
-	await fire("before_agent_start", { messageType: "custom", message: { customType: "phi-chat" } });
-	assert.match(await add(), /4u add refused/);
 	for (const customType of ["phi-chat", "phi-background-health", "phi-subagent"]) {
 		await fire("before_agent_start", { messageType: "custom", message: { customType } });
-		assert.match(await add(), /4u add refused/);
+		assert.equal(open(), false, customType);
 	}
 	for (const source of ["interactive", "rpc"]) {
-		await fire("input", { source, text });
-		await fire("before_agent_start", { messageType: "user", prompt: text });
-		assert.match(await add(), /Added/);
+		assert.equal(await run(source), true, source);
 		await fire("agent_end", {});
-		assert.match(await add(), /4u add refused/);
+		assert.equal(open(), false);
 	}
 	const phone = events.get("phi:brook-input");
-	const runExtension = async () => {
-		await fire("input", { source: "extension", text });
-		await fire("before_agent_start", { messageType: "user", prompt: text });
-		return add();
-	};
 	phone({ text: "A different prompt" });
-	assert.match(await runExtension(), /4u add refused/);
+	assert.equal(await run("extension"), false);
 	phone({ text });
-	assert.match(await runExtension(), /Added/);
+	assert.equal(await run("extension"), true);
 	await fire("agent_end", {});
-	assert.match(await runExtension(), /4u add refused/, "the marker is consumed once");
+	assert.equal(await run("extension"), false, "the marker is consumed once");
 	phone({ text });
 	const clock = t.mock.method(Date, "now", () => Number.MAX_SAFE_INTEGER);
-	assert.match(await runExtension(), /4u add refused/, "an expired marker is ignored");
+	assert.equal(await run("extension"), false, "an expired marker is ignored");
 	clock.mock.restore();
-
-	const previous = process.env.PI_SUBAGENT_CHILD;
-	try {
-		process.env.PI_SUBAGENT_CHILD = "1";
-		await fire("input", { source: "interactive", text });
-		await fire("before_agent_start", { messageType: "user", prompt: text });
-		assert.match(await add(), /4u add refused/);
-	} finally {
-		if (previous === undefined) delete process.env.PI_SUBAGENT_CHILD;
-		else process.env.PI_SUBAGENT_CHILD = previous;
-	}
+	process.env.PI_SUBAGENT_CHILD = "1";
+	try { assert.equal(await run("interactive"), false, "a subagent"); } finally { delete process.env.PI_SUBAGENT_CHILD; }
 });
 
 test("intake adds an ask backed by a fresh message, not a note or a self message", () => {

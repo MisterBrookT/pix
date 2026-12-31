@@ -17,10 +17,7 @@ test("the foryou plugin never switches the Gmail MCP tools on; they stay deferre
 		getActiveTools: () => ["read", "tool_search"], setActiveTools: t => sets.push(t), on: (e, h) => { (handlers[e] ??= []).push(h); } };
 	register(pi, { dir: d, cardPollMs: 60_000 });
 	const ctx = { mode: "print", hasUI: false, cwd: d, sessionManager: { getSessionId: () => "s1" }, ui: {} };
-	for (const h of handlers.before_agent_start ?? []) await h({ systemPrompt: "" }, ctx);
-	assert.ok(sets.length, "the plugin sets its tools");
-	for (const s of sets) {
-		assert.ok(!s.some(n => /^gmail/i.test(n)), `no gmail tool up front: ${s}`);
-		assert.ok(s.includes("tool_search"), "tool_search stays on, so deferred tools are found");
-	}
+	for (const h of [...handlers.session_start, ...handlers.before_agent_start]) await h({ systemPrompt: "" }, ctx);
+	for (const h of handlers.session_shutdown) await h({}, ctx);
+	assert.deepEqual(sets, [], "it leaves the active tools alone (12-30: it has none of its own)");
 });

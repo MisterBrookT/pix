@@ -1,13 +1,15 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // brook 11-17 (replaces 11-10): "Each worker have their checking time. While in mac side.. All check happened in once?"
 // One shared check wakes the parent for every open wait at the earliest time, so a helper row never says "check HH:MM";
 // the one earliest time is in the header only. Rows still carry the tracker's nextCheckAt (data), not in their text.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { subagentLine } from "../../plugins/core/subagent-line.ts";
 import { clock, createTracker } from "../../plugins/shared/tracker.ts";
 import { phoneRows, widgetLines } from "../../plugins/subagents/subagent-widget.ts";
-import { publishSubagentChecks } from "../../plugins/shared/subagent-line.ts";
+import { publishSubagentChecks, shownRow } from "../../plugins/shared/subagent-line.ts";
+
+const subagentLine = (row, now) => shownRow(row, now).line; // the text both screens show
 
 const at = (h, m) => new Date(2026, 10, 10, h, m).getTime();
 

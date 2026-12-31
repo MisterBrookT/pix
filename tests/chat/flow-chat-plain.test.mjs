@@ -1,4 +1,5 @@
 // @area chat @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // brook 12-17: "chat is only send and receive. Delete chat waiting entirely." (decided, ~/.phi/workers/chat-plain.md)
 // A real Pi session: sending writes no wait file and opens no background wait or check; a received message still
 // arrives as a phi-chat message and starts a turn; the chat tool's actions are exactly send, board, set.
@@ -16,7 +17,7 @@ process.env.PHI_CHAT_DIR = root;
 const jiti = createJiti(import.meta.url);
 const chat = await jiti.import("../../plugins/chat/chat.ts");
 const { default: registerChat } = await jiti.import("../../plugins/chat/index.ts");
-const { backgroundState } = await jiti.import("../../plugins/core/background-state.ts");
+const { backgroundState } = await jiti.import("../../plugins/shared/background-state.ts");
 
 test("chat is send and receive: no wait, no check; a message still wakes the session; actions are send, board, set", async (t) => {
   let api;

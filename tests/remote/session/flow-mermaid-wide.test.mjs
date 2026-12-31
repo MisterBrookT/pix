@@ -1,10 +1,10 @@
 // @area ui-phone @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/remote/session/flow-mermaid-wide.test.mjs with the plugins they test.
 // brook 11-05: a 4u mermaid diagram too wide for any layout showed as raw source on the phone.
 // Now the phone gets a readable outline (groups, items, arrows) that fits the screen, never the ```mermaid source.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderRemoteMarkdown } from "../../../plugins/remote/session/remote-markdown.ts";
 import { renderFitted } from "../../../plugins/mermaid/render.ts";
 
 const src = `flowchart TB

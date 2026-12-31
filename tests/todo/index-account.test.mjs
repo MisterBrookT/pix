@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 11-10: "todo we also use update_plan, that's simpler way to understand", plus "we can also add explanation".
 // One call sends the whole plan, like Codex: { plan: [{ step, status: pending|in_progress|completed, after?, job? }], explanation? }.
@@ -11,8 +12,6 @@ import { SessionManager, createEventBus } from "@earendil-works/pi-coding-agent"
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import registerPlan from "../../plugins/todo/index.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
-import { remoteAppHtml } from "../../plugins/remote/web/build.ts";
-import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
 import { VOLATILE_TAIL } from "../../plugins/pi-anthropic/history.ts";
 
 const harness = (sm = SessionManager.inMemory()) => {

@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // @passes-on-base brook 2026-12-10 (timer never crashes): one assertion removed (other errors are now logged, not rethrown)
 // brook 11-12 23:17 (via 4u): a Pi session crashed, "pi exiting due to uncaughtException: This extension ctx is stale
@@ -151,13 +152,13 @@ test("a job that finishes during the reload gap still reports its result from th
 // The same rule for every plugin (4u for brook 11-12: "one shared helper rather than try/catch in each place"):
 // a named interval and the session's check clock are armed by one instance and can fire after it went stale.
 test("a named interval whose instance went stale does not throw from its tick", async () => {
-	const { singleInterval, stopSingle } = await import("../../plugins/core/single-timer.ts");
+	const { interval, stopInterval } = await import("../../plugins/shared/timers.ts");
 	const crashes = []; const onCrash = e => crashes.push(e);
 	process.on("uncaughtException", onCrash);
 	let ticks = 0;
-	const h = singleInterval("stale-test", () => { ticks++; throw new Error(STALE); }, 5);
+	interval("stale-test", () => { ticks++; throw new Error(STALE); }, 5);
 	await until(() => ticks >= 2, "the interval ticks");
-	stopSingle("stale-test", h);
+	stopInterval("stale-test");
 	process.off("uncaughtException", onCrash);
 	assert.deepEqual(crashes.map(String), []);
 });
@@ -180,7 +181,6 @@ test("plugin callbacks that outlive a reload are wrapped with the shared helper"
 		["subagents/index.ts", /fn: quietly\(draw\)/],
 		["terminal-support/index.ts", /fn: quietly\(report, pi\)/],
 		["resume/index.ts", /setTimeout\(quietly\(\(\) => pi\.sendMessage/],
-		["remote/index.ts", /void quietAsync\(push\)/],
 		["job/index.ts", /quiet\(\(\) => \{\n\t\temitHook\(pi, "background-changed"/],
 	]) assert.match(src(file), pattern, file);
 });

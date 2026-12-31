@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // brook 12-20 (subagent-friction 1): "model_verification_failed after the work was done: a scout launched as
 // phi-anthropic/claude-sonnet-5-5:low (from ~/.phi/models.yaml) reported claude-opus-5-5 ... Fix the real cause so the
 // child runs the requested model."
@@ -13,7 +14,7 @@ import registerAgents from "../../plugins/agents/index.ts";
 import modelRoles from "../../plugins/model-roles/index.ts";
 import agentsConfig from "../agents/fixtures/roles.mjs";
 import { setRole } from "../../plugins/shared/role-models.ts";
-import { stopSingle } from "../../plugins/core/single-timer.ts";
+import { stopInterval } from "../../plugins/shared/timers.ts";
 import { tempKnobsHome } from "../helpers/knobs-file.mjs";
 
 const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-anthropic", id: "claude-sonnet-5-5" }];
@@ -33,7 +34,7 @@ function session() {
 	};
 	registerAgents(pi, async () => agentsConfig, { hub: async () => { throw new Error("no hub"); }, on: () => false, deskTickMs: 3_600_000 });
 	const roles = modelRoles(pi, { tickMs: 3_600_000 });
-	stopSingle("model-roles-apply"); stopSingle("agents-desk");
+	stopInterval("model-roles-apply"); stopInterval("agents-desk");
 	const ctx = {
 		mode: "tui", cwd: "/", get model() { return s.model; }, isIdle: () => true,
 		modelRegistry: { getAll: () => MODELS, getAvailable: () => MODELS, find: (p, id) => MODELS.find(m => m.provider === p && m.id === id) },

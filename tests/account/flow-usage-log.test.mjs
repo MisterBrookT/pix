@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // Migration step 4: usage.ts reads session.turn events from the log, and the jsonl fills the gaps. USAGE_SOURCE=file is the rollback, =log the post-parity switch.
 import "./phi-host.mjs";
 import test from "node:test";
@@ -9,7 +10,7 @@ import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "ulog-")), R = join(T, "ev"), F = join(T, "turns.jsonl");
 process.env.STATE_EVENTS = R;
 const U = await import("../../plugins/account/usage.ts");
-const S = await import("../../state/index.ts");
+const S = await import("../../plugins/shared/event-log.ts");
 const t = (at, session, turn, total, part = "work") => ({ at: new Date(at).toISOString(), session, trigger: "user", provider: "p", model: "m", turn, total, part });
 
 test("log first, file fills the gaps, no double counting; hop survives the round trip", () => {

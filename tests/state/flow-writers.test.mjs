@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // Migration step 1 (docs/archive/architecture-map.md): every store that is not yet in the event log gets a mirror event,
 // written next to the old file. Append only; nothing reads it yet.
 import "../account/phi-host.mjs";  // the account store as Phi binds it (phi.db, state log)
@@ -10,7 +11,7 @@ import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "writers-"));
 process.env.STATE_EVENTS = join(T, "events"); process.env.PHI_HOME = join(T, "phi"); process.env.PHI_PROACTIVE_DIR = join(T, "pro");
 mkdirSync(process.env.PHI_HOME, { recursive: true }); mkdirSync(process.env.PHI_PROACTIVE_DIR, { recursive: true });
-const S = await import("../../state/index.ts");
+const S = await import("../../plugins/shared/event-log.ts");
 const ev = (kind, subj, event) => S.read(kind, subj).filter(e => e.event === event);
 
 test("session.account and account.outcome", async () => {

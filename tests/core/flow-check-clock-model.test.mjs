@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files (pix's own modules, unused imports gone); no plugin code changed
 // @passes-on-base stricter, no behaviour change: the exact time of each check, and `check minutes=N`; it fails with 350be6d (#233) taken out
 // @passes-on-base invariant check of existing behaviour (950fe1ad, ab24020c, dd4c11b8, cea12723); no behaviour change
 // brook 2026-12-09 (refactor phase 5): invariants of the background job lifecycle and session reload, model-based over
@@ -19,7 +20,7 @@ import { check, fc } from "../helpers/props.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-clock-model-"));
 const { createCheckClock } = await import("../../plugins/shared/check-clock.ts");
 const { createTracker, WAIT_CHECKS } = await import("../../plugins/shared/tracker.ts");
-const { singleInterval, stopSingle } = await import("../../plugins/core/single-timer.ts");
+const { interval, stopInterval } = await import("../../plugins/shared/timers.ts");
 
 const M = 60_000;
 function fakeTimers() {
@@ -110,11 +111,16 @@ test("J1 J2 L1: tracker and check schedule under starts, ends, questions, time, 
 	check(fc.property(fc.array(cmd, { maxLength: 30 }), run), 300);
 });
 
-test("L2: one running timer per name after any number of reloads", () => {
+test("L2: one running timer per name after any number of reloads", t => {
+	const running = new Map(), { setInterval: set, clearInterval: clear } = globalThis; // the real timers, by handle
+	globalThis.setInterval = (fn, ms) => { const h = set(fn, ms); running.set(h, ms); return h; };
+	globalThis.clearInterval = h => { running.delete(h); clear(h); };
+	t.after(() => { for (const h of running.keys()) clear(h); Object.assign(globalThis, { setInterval: set, clearInterval: clear }); });
 	check(fc.property(fc.array(fc.constantFrom("a", "b", "c"), { maxLength: 20 }), names => {
-		for (const n of names) singleInterval(`model-${n}`, () => {}, 60_000);
-		const live = [...(globalThis.__phiReloadResources ?? new Map()).keys()].filter(k => k.startsWith("model-"));
-		assert.deepEqual(live.sort(), [...new Set(names)].map(n => `model-${n}`).sort());
-		for (const n of new Set(names)) stopSingle(`model-${n}`);
+		const ms = { a: 60_001, b: 60_002, c: 60_003 }, want = [...new Set(names)];
+		for (const n of names) interval(`model-${n}`, () => {}, ms[n]);
+		assert.deepEqual([...running.values()].sort(), want.map(n => ms[n]).sort());
+		for (const n of want) stopInterval(`model-${n}`);
+		assert.equal(running.size, 0, "stopped");
 	}));
 });

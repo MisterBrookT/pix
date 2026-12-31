@@ -10,7 +10,7 @@ import { setTalk, talkSend, talkText, talkOn } from "../../plugins/shared/talk.t
 test("subagent completion/failure notices (\"Background task failed: worker\") are held too", async () => {
 	const { createJiti } = await import("jiti");
 	const { toolsOnly } = await createJiti(import.meta.url).import("../../plugins/subagents/index.ts");
-	const { hostEvents } = await import("../helpers/host-events.mjs");
+	const { hostEvents } = await import("../session/host-bus.mjs");
 	const sent = [];
 	const api = toolsOnly({ events: hostEvents(), sendMessage: (m, o) => sent.push([m.content, o]) });
 	setTalk(true);

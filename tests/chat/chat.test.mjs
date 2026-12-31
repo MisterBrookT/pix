@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
-import { hostEvents } from "../helpers/host-events.mjs";
+import { hostEvents } from "../session/host-bus.mjs";
 const jiti = createJiti(import.meta.url);
 const chat = await jiti.import("../../plugins/chat/chat.ts");
 const { format } = await jiti.import("../../plugins/chat/index.ts");

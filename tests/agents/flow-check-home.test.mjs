@@ -30,7 +30,7 @@ test("the pinned helper isolates a session; accidental real-home claims stop bef
 		import agents from './plugins/agents/index.ts';
 		import { userInfo } from 'node:os';
 		import assert from 'node:assert/strict';
-		import { hostEvents } from './tests/helpers/host-events.mjs';
+		import { hostEvents } from './tests/session/host-bus.mjs';
 		const handlers = {}, notes = [];
 		// The refusal is the Phi host's: install it on the test bus the way Phi does.
 		agents({ on: (k, f) => handlers[k] = f, registerTool() {}, registerCommand() {}, events: hostEvents() },

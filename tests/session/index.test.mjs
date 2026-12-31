@@ -14,7 +14,7 @@ process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-ag
 process.env.PHI_HOME ??= await mkdtemp(join(tmpdir(), "phi-session-home-"));
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
-import { registerServices } from "../../plugins/remote/session/services.ts";
+import { answerAsHost } from "../session/host-bus.mjs";
 import { tmuxServer } from "../../plugins/shared/tmux-server.ts";
 import registerJob from "../../plugins/job/index.ts";
 import registerSession from "../../plugins/session/index.ts";
@@ -50,7 +50,7 @@ async function harness({ desk, live = [] } = {}) {
 	};
 	const board = [...live], reads = { board: 0 };
 	pi.events.on("pix:session:start", ({ answer, ...o }) => { asked.push(o); const no = refusals.shift(); answer(no ? Promise.reject(new Error(no)) : Promise.resolve()); });
-	registerServices(pi, [process.cwd()]);
+	answerAsHost(pi);
 	registerJob(pi, timers, () => now);
 	registerSession(pi, { board: () => { reads.board++; return board; }, desk: () => desk, now: () => now });
 	const ctx = { cwd: "/tmp", mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };

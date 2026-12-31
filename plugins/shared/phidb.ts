@@ -80,6 +80,7 @@ function attach(db: DatabaseSync, own: string): void {
 	db.exec("PRAGMA own.synchronous=NORMAL");
 	db.function("owns_key", { deterministic: true }, k => Number(ownsKey(String(k))));
 	db.function("owns_kind", { deterministic: true }, k => Number(ownsKind(String(k))));
+	db.function("in_both", { deterministic: true }, k => Number(inBoth(String(k))));
 	db.function("phi_too", { deterministic: true }, k => Number(phiWritesToo(String(k))));
 	both.add(db);
 	syncState(db);
@@ -87,6 +88,9 @@ function attach(db: DatabaseSync, own: string): void {
 
 /** Does pix read its own copy? Asked at each read: another process may set it. */
 const moved = (db: DatabaseSync): boolean => both.has(db) && db.prepare("SELECT value FROM own.kv WHERE key='moved'").get()?.value === "true";
+/** Does pix write pix.db alone (own-data.mjs stop-old, PLAN step 14)? Then phi.db keeps pix's old rows as they were: a key only pix writes is
+ * read in pix.db alone, or a deleted one would come back. */
+const only = (db: DatabaseSync): boolean => moved(db) && db.prepare("SELECT value FROM own.kv WHERE key='only'").get()?.value === "true";
 /** All of `work` in one write transaction on both files, or in the one that is open already. */
 function whole<T>(db: DatabaseSync, work: () => T): T {
 	if (db.isTransaction) return work();
@@ -122,7 +126,7 @@ export function syncState(db = open()): void {
 	if (!both.has(db) || userVersion(db) > USER_VERSION) return;
 	const any = (sql: string) => !!db.prepare(`SELECT 1 FROM (${sql}) LIMIT 1`).get();
 	const state = () => !moved(db) && (any(DIFFERENT) || any(GONE)), logs = () => any(`SELECT 1 ${NEW_ROWS}`), counts = () => !moved(db) && hasUsage(db);
-	const older = () => moved(db) && any(OLDER_WROTE);
+	const older = () => moved(db) && !only(db) && any(OLDER_WROTE);
 	if (!older() && !state() && !logs() && !counts()) return; // most starts: no lock
 	whole(db, () => {
 		if (older()) fallBack(db);
@@ -135,7 +139,7 @@ export function syncState(db = open()): void {
 }
 /** What differs between the two places: keys, and slash command counts. Empty: equal. */
 export function stateDiffers(db = open()): string[] {
-	if (!both.has(db)) return [];
+	if (!both.has(db) || only(db)) return [];
 	const now = moved(db), keys = db.prepare(`SELECT key FROM (${DIFFERENT}) UNION SELECT key FROM (${GONE}) ORDER BY key`).all().map(r => String(r.key)).filter(k => !now || !phiWritesToo(k));
 	const pairs = (from: string) => `SELECT name, day, count FROM ${from}.usage WHERE ${COUNTS}`;
 	const n = hasUsage(db) && db.prepare(`SELECT 1 FROM (${pairs("main")} EXCEPT ${pairs("own")}) UNION ALL SELECT 1 FROM (${pairs("own")} EXCEPT ${pairs("main")}) LIMIT 1`).get();
@@ -151,14 +155,39 @@ export function setStateMoved(on: boolean, also: () => void): void {
 		syncState(db);
 		if (!moved(db)) {
 			const keys = stateDiffers(db); if (keys.length) throw new Error(`these are not the same in both places: ${keys.join(", ")}`);
-		} else if (!on) {
-			const mine = "SELECT * FROM own.kv WHERE owns_key(key)";
-			db.exec(`DELETE FROM main.kv WHERE owns_key(key) AND NOT phi_too(key) AND key NOT IN (SELECT key FROM own.kv);
-				INSERT INTO main.kv(key,value,updated) ${mine} ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated WHERE NOT phi_too(main.kv.key) OR excluded.updated>main.kv.updated;
-				${USAGE()} DELETE FROM main.usage WHERE ${COUNTS}; INSERT INTO main.usage SELECT name, day, count FROM own.usage WHERE ${COUNTS};`);
-		}
+		} else if (!on) toOld(db);
 		also();
 		if (on) db.prepare(PUT("own")).run("moved", "true", Date.now()); else db.exec("DELETE FROM own.kv WHERE key='moved'");
+	});
+}
+/** phi.db gets pix's state as pix.db has it. */
+function toOld(db: DatabaseSync): void {
+	db.exec(`DELETE FROM main.kv WHERE owns_key(key) AND NOT phi_too(key) AND key NOT IN (SELECT key FROM own.kv);
+		INSERT INTO main.kv(key,value,updated) SELECT * FROM own.kv WHERE owns_key(key) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated WHERE NOT phi_too(main.kv.key) OR excluded.updated>main.kv.updated;
+		${USAGE()} DELETE FROM main.usage WHERE ${COUNTS}; INSERT INTO main.usage SELECT name, day, count FROM own.usage WHERE ${COUNTS};`);
+}
+export const stateOnlyOwn = (): boolean => { const d = open(); return !both.has(d) || only(d); };
+/** PLAN step 14, by scripts/own-data.mjs. On: pix writes pix.db alone from now on. Off: phi.db first gets all that was written since: state, the claims (or
+ * an older version sends an alert again), and the log rows it decides by. `also` runs in the same transaction. */
+export function setStateOnly(on: boolean, also: () => void): void {
+	const db = writable();
+	if (!both.has(db)) throw new Error("there is no ~/.phi: pix writes only ~/.pix already");
+	whole(db, () => {
+		if (!moved(db)) throw new Error("pix still reads ~/.phi: `own-data.mjs switch` comes first");
+		syncState(db);
+		if (!moved(db)) throw new Error("an older pix wrote to ~/.phi after the switch: look at /health, then `own-data.mjs switch` again");
+		if (on) { const keys = stateDiffers(db); if (keys.length) throw new Error(`these are not the same in both places: ${keys.join(", ")}`); }
+		else if (only(db)) {
+			toOld(db);
+			db.exec(`INSERT OR IGNORE INTO main.kv(key,value,updated) SELECT key, value, updated FROM own.kv WHERE key LIKE 'alert-claim:%';
+				INSERT INTO main.log(at,kind,data) SELECT at, kind, data FROM own.log WHERE in_both(kind) AND id>coalesce((SELECT upto FROM own.copied WHERE path='only'),0) ORDER BY id;`);
+			db.exec(SET_LOG_END);
+		}
+		also();
+		if (on) {
+			db.prepare(PUT("own")).run("only", "true", Date.now());
+			db.exec("INSERT INTO own.copied(path,upto) SELECT 'only', coalesce(max(id),0) FROM own.log WHERE true ON CONFLICT(path) DO UPDATE SET upto=excluded.upto");
+		} else db.exec("DELETE FROM own.kv WHERE key='only'");
 	});
 }
 export function closePhiDb() { for (const d of dbs.values()) try { d.close(); } catch { /* already closed */ } dbs.clear(); }
@@ -179,7 +208,7 @@ export function writable(h = phiHome()): DatabaseSync {
 const PUT = (at: string) => `INSERT INTO ${at}.kv(key,value,updated) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated`;
 export function kvGet<T = unknown>(key: string, fallback?: T, h = phiHome()): T {
 	try {
-		const d = open(h), from = ownsKey(key) && moved(d) ? "(SELECT *, 1 AS mine FROM own.kv UNION ALL SELECT *, 0 FROM main.kv)" : "(SELECT *, 0 AS mine FROM main.kv)";
+		const d = open(h), from = ownsKey(key) && only(d) && !phiWritesToo(key) ? "(SELECT *, 1 AS mine FROM own.kv)" : ownsKey(key) && moved(d) ? "(SELECT *, 1 AS mine FROM own.kv UNION ALL SELECT *, 0 FROM main.kv)" : "(SELECT *, 0 AS mine FROM main.kv)";
 		const r = d.prepare(`SELECT value FROM ${from} WHERE key=? ORDER BY updated DESC, mine DESC LIMIT 1`).get(key);
 		return r ? JSON.parse(r.value as string) : fallback as T;
 	} catch { return fallback as T; }
@@ -188,12 +217,12 @@ export function kvGet<T = unknown>(key: string, fallback?: T, h = phiHome()): T 
 export function kvSet(key: string, value: unknown, h = phiHome()): void {
 	const d = writable(h), row = [key, JSON.stringify(value), Date.now()] as const;
 	if (!ownsKey(key) || !both.has(d)) { d.prepare(PUT("main")).run(...row); return; }
-	whole(d, () => { d.prepare(PUT("main")).run(...row); d.prepare(PUT("own")).run(...row); });
+	whole(d, () => { if (!only(d)) d.prepare(PUT("main")).run(...row); d.prepare(PUT("own")).run(...row); });
 }
 export function kvDel(key: string, h = phiHome()): void {
 	const d = writable(h), del = (at: string) => d.prepare(`DELETE FROM ${at}.kv WHERE key=?`).run(key);
 	if (!ownsKey(key) || !both.has(d)) { del("main"); return; }
-	whole(d, () => { del("main"); del("own"); });
+	whole(d, () => { if (!only(d) || phiWritesToo(key)) del("main"); del("own"); }); // phi's own row of a shared key goes too
 }
 
 /** dev-loop 12-21 ("one send"): several processes run the same health check; the first to claim the key sends, the rest see it taken.
@@ -201,7 +230,8 @@ export function kvDel(key: string, h = phiHome()): void {
 export function claimOnce(key: string, now = Date.now()): boolean {
 	const d = writable(), put = (at: string) => d.prepare(`INSERT OR IGNORE INTO ${at}.kv(key,value,updated) VALUES(?,?,?)`).run(key, "1", now).changes === 1;
 	if (!both.has(d)) return put("main");
-	return whole(d, () => { const old = put("main"), own = put("own"); return old && own; });
+	const free = () => !d.prepare("SELECT 1 FROM main.kv WHERE key=?").get(key);
+	return whole(d, () => { const old = only(d) ? free() : put("main"), own = put("own"); return old && own; });
 }
 
 /** The file that takes a new row of this kind. */
@@ -209,7 +239,7 @@ const logAt = (d: DatabaseSync, kind: string) => both.has(d) && ownsKind(kind) ?
 export function logAdd(kind: string, data: unknown, at = Date.now(), h?: string): void {
 	const d = current(h), row = [at, kind, JSON.stringify(data)] as const, put = (place: string) => d.prepare(`INSERT INTO ${place}.log(at,kind,data) VALUES(?,?,?)`).run(...row);
 	if (!both.has(d) || !inBoth(kind)) { put(logAt(d, kind)); return; }
-	whole(d, () => { put("main"); d.exec(COPY_LOGS); d.exec(SET_LOG_END); });
+	whole(d, () => { if (only(d)) { put("own"); return; } put("main"); d.exec(COPY_LOGS); d.exec(SET_LOG_END); });
 }
 export function logRead<T = unknown>(kind: string, since = 0, h?: string): { at: number; data: T }[] {
 	const rows = (from: string, more = "") => `SELECT at, data, id, '${from}' AS place FROM ${from}.log WHERE kind=$kind AND at>=$since${more}`;
@@ -223,14 +253,14 @@ const places = (d: DatabaseSync) => both.has(d) ? ["main", "own"] : ["main"];
 /** Keep the last `n` rows of a kind. */
 export function logKeep(kind: string, n: number): void {
 	const d = writable();
-	for (const at of inBoth(kind) ? places(d) : [logAt(d, kind)]) d.prepare(`DELETE FROM ${at}.log WHERE kind=? AND id NOT IN (SELECT id FROM ${at}.log WHERE kind=? ORDER BY id DESC LIMIT ?)`).run(kind, kind, n);
+	for (const at of inBoth(kind) && !only(d) ? places(d) : [logAt(d, kind)]) d.prepare(`DELETE FROM ${at}.log WHERE kind=? AND id NOT IN (SELECT id FROM ${at}.log WHERE kind=? ORDER BY id DESC LIMIT ?)`).run(kind, kind, n);
 }
 /** SQLite gives the id of a deleted last row again, so `copied` never stays above phi.db's last id. */
 const lowerEnd = (d: DatabaseSync) => { if (both.has(d)) d.exec("UPDATE own.copied SET upto=min(upto, (SELECT coalesce(max(id),0) FROM main.log)) WHERE path='log'"); };
 /** Drop old rows: 90 days, or the kind's own time. */
 export function prune(now = Date.now(), h?: string): void {
 	const d = current(h);
-	for (const at of places(d)) {
+	for (const at of only(d) ? ["own"] : places(d)) { // phi drops its own old rows
 		d.prepare(`DELETE FROM ${at}.log WHERE at<?`).run(now - LOG_KEEP_MS);
 		for (const [k, ms] of Object.entries(LOG_KEEP_KIND_MS)) d.prepare(`DELETE FROM ${at}.log WHERE kind=? AND at<?`).run(k, now - ms);
 	}
@@ -243,7 +273,7 @@ export function logClear(kind: string, h?: string): void { const d = current(h);
 export function usageAdd(name: string, day: string, h?: string): void {
 	const d = writable(h);
 	d.exec(USAGE());
-	whole(d, () => { for (const at of name.startsWith("/") ? places(d) : ["main"]) d.prepare(`INSERT INTO ${at}.usage(name,day,count) VALUES(?,?,1) ON CONFLICT(name,day) DO UPDATE SET count=count+1`).run(name, day); });
+	whole(d, () => { for (const at of !name.startsWith("/") ? ["main"] : only(d) ? ["own"] : places(d)) d.prepare(`INSERT INTO ${at}.usage(name,day,count) VALUES(?,?,1) ON CONFLICT(name,day) DO UPDATE SET count=count+1`).run(name, day); });
 }
 export function usageSince(day: string, h?: string): { name: string; count: number }[] {
 	const d = open(h), old = hasUsage(d);

@@ -34,7 +34,7 @@ import type { SubagentKnobs } from "../subagents/defaults.ts";
 import { config as update, type UpdateKnobs } from "../update/config.ts";
 import { merge, obj, object, pick, str, type ConfigPart, type ModelRef, type Node } from "./config-nodes.ts";
 import { locked } from "./index-db.ts";
-import { hasPhi, ownHome, phiHome, settingsHome } from "./phi-home.ts";
+import { hasPhi, onlyOwn, ownHome, phiHome, settingsHome } from "./phi-home.ts";
 import { open, writable } from "./phidb.ts";
 import { replaceJson } from "./replace-file.ts";
 
@@ -161,7 +161,7 @@ const twoFiles = () => {
 };
 /** Make the file pix does not read equal in pix's keys, unless it was edited by hand. */
 export function syncConfig(): void {
-	if (!hasPhi()) return;
+	if (onlyOwn()) return; // the file in ~/.phi is not ours to write any more
 	const { own, old, read, other } = twoFiles();
 	const state = () => {
 		const a = readText(read), b = readText(other), from = parseText(read, a), to = parseText(other, b), copied = (read === own ? from : to).copied;
@@ -181,7 +181,7 @@ export function syncConfig(): void {
 }
 /** pix's keys that are not the same in both files, after a sync: hand edits in the file that is not read. */
 export function configDiffers(): string[] {
-	if (!hasPhi()) return [];
+	if (onlyOwn()) return [];
 	const { read, other } = twoFiles(), b = readText(other);
 	if (b === undefined) return [];
 	const x = lines(parseText(read, readText(read))), y = lines(parseText(other, b));
@@ -196,6 +196,14 @@ export function setSettingsMoved(on: boolean): void {
 	if (text === undefined && readText(read) === undefined && !on) return;
 	const { moved: _was, ...file } = parseText(own, text);
 	replaceJson(own, on ? { ...file, moved: true } : file);
+}
+/** PLAN step 14: ~/.pix/config.json gets or loses `"only": true`. After it is gone the caller runs syncConfig(), and ~/.phi's file follows again. */
+export function setSettingsOnly(on: boolean): void {
+	const { own } = twoFiles(), keys = on ? configDiffers() : [];
+	if (keys.length) throw new Error(`${configEdited()}. Nothing was changed`);
+	const { only: _was, ...file } = parseText(own, readText(own));
+	if (on && file.moved !== true) throw new Error("pix still reads its settings in ~/.phi: `own-data.mjs switch` comes first");
+	replaceJson(own, on ? { ...file, only: true } : file);
 }
 /** What /health says about them. */
 export function configEdited(): string | undefined {

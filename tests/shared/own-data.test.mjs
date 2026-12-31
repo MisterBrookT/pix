@@ -367,6 +367,52 @@ test("after the switch, what phi itself writes in phi.db is still seen: when bro
 	assert.match(await flip(h, "readOld"), /reads/); assert.deepEqual(await h.pix("out([db.kvGet('brook-last-message'), db.kvGet('pr-owner:o/r#1'), db.stateDiffers()])"), [2, "s", []]);
 });
 
+// PLAN step 14: "stop writing the old places", and the way back.
+const phiRows = h => JSON.stringify(["kv", "log", "usage"].map(t => sql(join(h.old, "phi.db"), `SELECT * FROM ${t} ORDER BY 1, 2`)));
+const only = async (h, was = oldPix(h)) => { was.set("fast", 1); was.set("strip", 1); settings(h, "old", { accounts: [{ id: "a" }], remote: { x: 1 } }); await flip(h); await h.pix("db.usageAdd('/x', '2026-12-30')"); assert.match(await flip(h, "stopOld"), /writes only ~\/\.pix/); };
+const WORK = `db.kvSet('fast', 2); db.kvDel('strip'); db.kvSet('desk', 'd'); db.kvSet('brook-last-message', 1); db.logAdd('route-event', { n: 1 }); db.logAdd('health', { n: 2 }); db.usageAdd('/x', '2026-12-30');
+	const first = db.claimOnce('alert-claim:n'), again = db.claimOnce('alert-claim:n'); conf.writeAccounts([{ id: 'a' }, { id: 'b' }]);`;
+test("stop-old: nothing of pix's is written in ~/.phi any more, and pix reads all of it", async () => {
+	const h = fresh(); await only(h); assert.match(await flip(h, "stopOld"), /nothing to do/);
+	const rows = phiRows(h), file = readFileSync(join(h.old, "config.json"), "utf8"), names = readdirSync(h.old).sort();
+	assert.deepEqual(await h.pix(`${WORK} out([first, again])`), [true, false]);
+	assert.deepEqual(await h.pix("out([db.kvGet('fast'), db.kvGet('strip', null), db.kvGet('desk'), db.logRead('route-event').length, db.logRead('health').length, db.usageSince('2026-12-01'), conf.readConfig().accounts.length, db.stateDiffers(), conf.configDiffers(), !!db.fellBack(), homes.lockHomes()])"),
+		[2, null, "d", 1, 1, [{ name: "/x", count: 2 }], 2, [], [], false, [h.own]], "a deleted key does not come back from the old file");
+	await h.pix("db.prune(); db.logKeep('route-event', 1)");
+	assert.equal(phiRows(h), rows); assert.equal(readFileSync(join(h.old, "config.json"), "utf8"), file); assert.deepEqual(readdirSync(h.old).sort(), names);
+});
+test("stop-old: what phi writes itself is still seen, deleted when pix is done with it, and a claim it holds counts", async () => {
+	const h = fresh(); await only(h);
+	const phi = (k, v) => sql(join(h.old, "phi.db"), "INSERT OR REPLACE INTO kv VALUES(?,?,?)", k, JSON.stringify(v), Date.now() + 1000);
+	phi("brook-last-message", 9); phi("talk:S", { on: true }); phi("alert-claim:old", 1); sql(join(h.old, "phi.db"), "INSERT INTO log(at,kind,data) VALUES(?,?,?)", Date.now(), "health", "{}");
+	assert.deepEqual(await h.pix("out([db.kvGet('brook-last-message'), db.kvGet('talk:S'), db.claimOnce('alert-claim:old'), db.logRead('health').length])"), [9, { on: true }, false, 1]);
+	assert.deepEqual(await h.pix("db.kvDel('talk:S'); out([db.kvGet('talk:S', null), db.logRead('health').length])"), [null, 1]);
+});
+test("write-old: the older version finds all that was written since, sends no alert again, and both are written", async () => {
+	const h = fresh(), was = oldPix(h); await only(h, was); await h.pix(WORK);
+	assert.match(await flip(h, "writeOld"), /has all of pix's data again/); assert.match(await flip(h, "writeOld"), /nothing to do/);
+	const kv = Object.fromEntries(was.kv().map(r => [r.key, r.value]));
+	assert.deepEqual([kv.fast, kv.strip, kv.desk, kv["alert-claim:n"]], ["2", undefined, '"d"', "1"]); assert.equal(h.json(".phi/config.json").accounts.length, 2); assert.equal(h.json(".phi/config.json").only, undefined);
+	assert.deepEqual(sql(join(h.old, "phi.db"), "SELECT count(*) n FROM log WHERE kind='route-event'"), [{ n: 1 }]); assert.deepEqual(sql(join(h.old, "phi.db"), "SELECT count FROM usage WHERE name='/x'"), [{ count: 2 }]);
+	assert.deepEqual(await h.pix("db.kvSet('fast', 3); out([db.logRead('route-event').length, db.stateDiffers(), conf.configDiffers(), !!db.fellBack(), homes.lockHomes()])"), [1, [], [], false, [h.old, h.own]]);
+	assert.equal(was.kv().find(r => r.key === "fast").value, "3");
+	await flip(h, "stopOld"); await h.pix("db.kvSet('fast', 4)"); assert.match(await flip(h, "readOld"), /reads ~\/\.phi/); assert.equal(was.kv().find(r => r.key === "fast").value, "4", "unswitch copies too");
+});
+test("stop-old refuses: pix still reads ~/.phi, or a session runs a version that does not know the mark", async () => {
+	const h = fresh(); oldPix(h).set("fast", 1); settings(h, "old", { accounts: [{ id: "a" }] }); await h.pix("conf.readConfig(); db.open()");
+	assert.match(await flip(h, "stopOld"), /refused: .*switch/); await flip(h);
+	const code = join(h.own, "releases/before"); mkdirSync(join(code, "plugins/shared"), { recursive: true }); mkdirSync(join(h.own, "run"), { recursive: true });
+	writeFileSync(join(code, "plugins/shared/own-keys.ts"), ""); writeFileSync(join(code, "plugins/shared/phi-home.ts"), "");
+	const q = spawn("sleep", ["60"]), gone = new Promise(r => q.once("exit", r)); writeFileSync(join(h.own, "run", `${q.pid}.json`), JSON.stringify({ pid: q.pid, root: code, name: "before-14", loadedAt: Date.now() }));
+	assert.match(await flip(h, "stopOld"), /refused: .*before-14/); assert.equal(h.json(".pix/config.json").only, undefined);
+	q.kill(); await gone; assert.match(await flip(h, "stopOld"), /writes only/);
+});
+test("killed inside stop-old or write-old: check names it, and running it again puts it right", async () => {
+	const h = fresh(); await only(h);
+	settings(h, "own", { ...h.json(".pix/config.json"), only: undefined });
+	assert.match(JSON.parse((await h.script("check")).text).writes, /unclear/); await flip(h, "stopOld"); assert.equal(JSON.parse((await h.script("check")).text).writes, "~/.pix");
+});
+
 test("every kv key and log kind the code names has an owner", async () => {
 	const root = new URL("../../", import.meta.url).pathname, unknown = [];
 	const { stdout } = await run("git", ["ls-files", "plugins", "scripts"], { cwd: root });

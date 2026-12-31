@@ -172,15 +172,10 @@ const SESSION_READ_ALLOWED = {
 	"footer/index.ts": "the token sums read the entries only when the leaf moves",
 	"agents/index.ts": "restore the role once on session_start",
 	"agents/run.ts": "restore the subagent's run token once on session_start",
-	"core/session-cache.ts": "Phi's own memoized helper",
 	"shared/kept.ts": "which kept messages the session has: on session_start, when a turn has ended, and per message sent",
 	"shared/session-cache.ts": "the one memoized helper",
 	"context/index.ts": "/context command and alt+e export, run on demand",
-	"core/capabilities.ts": "restore on session_start / tree change",
-	"core/tool.ts": "only when the user runs /tool restore",
-	"core/tool-overrides.ts": "readOverrides has no callers in plugins/; not on a render path",
 	"pi-anthropic/index.ts": "moveRetiredProvider: one branch read on session start / model select, not a render path",
-	"remote/mac/reopen.ts": "reopens a saved session at hub start, reads only the first line of its file",
 	"account/chain.ts": "the session's role, read on session_start and once per routed request, not on a render or key path",
 	"fast-mode/index.ts": "the warned-once check on model_select",
 	"subagents/wake-after-restart.ts": "once per subagent result that was saved before a restart",
@@ -194,10 +189,11 @@ test("plugins read the session only through shared/session-cache.ts or a listed 
 	const root = new URL("../../plugins/", import.meta.url).pathname;
 	const read = /\.(getEntries|getBranch|getContextUsage)\??\.?\(|readFileSync\([^)]*(getSessionFile|jsonl\b)/;
 	const found = new Set();
-	for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".ts")))
+	// pix's own folders; a linked phi folder is a link (phi's own reads: flow-session-reads-phi.test.mjs).
+	const own = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+	for (const file of own.flatMap((d) => readdirSync(root + d, { recursive: true }).map((f) => `${d}/${f}`)).filter((f) => f.endsWith(".ts")))
 		if (readFileSync(root + file, "utf8").split("\n").some((l) => read.test(l) && !/^\s*(\/\/|\*)/.test(l))) found.add(file);
-	// remote/ is phi's: phi may drop a read before this list does, or the two repos could only change together.
-	const listed = Object.keys(SESSION_READ_ALLOWED).filter(f => found.has(f) || !f.startsWith("remote/"));
+	const listed = Object.keys(SESSION_READ_ALLOWED);
 	assert.deepEqual([...found].sort(), listed.sort(), "move the read into shared/session-cache.ts, or list a non-render call site with its reason");
 });
 

@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 11-10, on phi-architecture-review item 1: "one writer, i agree. this ensures cleaner code."
 // inbox.jsonl had three writers (plugin, 4u daemon, migrateFlat's whole-file rewrite); an append landing between
 // the rewrite's read and write was lost. Now the inbox is append-only through plugins/foryou/inbox-log.ts.
@@ -16,7 +17,7 @@ const jiti = createJiti(import.meta.url);
 const OWNERS = {
 	"inbox.jsonl": [], // brook 11-20: nothing writes it any more
 	"me.json": ["plugins/chat/chat.ts"],
-	"registered.json": ["plugins/core/launch-guard.ts"],
+	"registered.json": [], // phi's; its tests/one-owner.json names the writer there
 };
 const root = new URL("../..", import.meta.url).pathname;
 /* Tracked files only: untracked dot-folders (worktrees, caches) are not the code. */

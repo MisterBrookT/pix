@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // @passes-on-base flake fix (condition wait instead of a fixed window); same behaviour checked
 // Audit 11-13 (bugs 1 and 5) and 4u 11-13: "one reader/one writer of the usage file", "Kaji = display only: reads,
 // writes nothing to accounts-usage.json", "accountkit = data only ... never picks". A reading is the only proof an
@@ -27,8 +28,6 @@ const sources = ["plugins", "apps", "state", "scripts"].filter(d => existsSync(j
 test("accounts-usage has one writer, plugins/account; Kaji and the CLI write nothing to it", () => {
 	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /(?:write|kvSet|update)(?:<[^\n]+>)?\("accounts-usage"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
 	assert.deepEqual(writers, ["plugins/account/accounts.ts"]);
-	// Kaji ships in the base repo, not in its npm files; checked when present (repo split 12-10).
-	if (existsSync(join(root, "apps/kaji/Resources/quota.py"))) assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);
 });
 
 test("only the hub service takes usage readings (account/hub.ts job): no session plugin polls", () => {

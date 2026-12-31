@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-19: "Account sign-in: a hub route POST /api/accounts/signin {id} ... creates or reuses tmux session
 // signin-<id> (cwd home) running the official login ... returns {attach: 'tmux -L phi-hub attach -t =signin-<id>'}.
 // Add it to the relay rule. The row's signIn becomes a shell line that asks the hub then attaches." (phi#87: the hub
@@ -21,8 +22,6 @@ writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [{ id: "cx", la
 const K = await import("../../plugins/account/accounts.ts");
 const H = await import("../../plugins/account/hub.ts");
 const { accountRows } = await import("../../plugins/account/account-rows.ts");
-const { registerHubPlugin } = await import("../../plugins/shared/hub-plugin.ts");
-const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 
 /** A fake tmux: records each call; has-session answers from `live`. */
 function fakeTmux(live = new Set()) {
@@ -60,7 +59,6 @@ test("signin: claude and google rows; unknown id is 404, no tmux call", async ()
 });
 
 test("relay forwards the sign-in route", () => {
-	registerHubPlugin("accounts", H.accountsHub(), H.relay);
-	assert.ok(relayAllowed("/api/accounts/signin", "POST"));
-	assert.ok(!relayAllowed("/api/accounts/signin", "GET"));
+	assert.ok(H.relay("/api/accounts/signin", "POST"));
+	assert.ok(!H.relay("/api/accounts/signin", "GET"));
 });

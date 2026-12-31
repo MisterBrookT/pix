@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-30 ("pix knows nothing of phi", PLAN.md steps 10 to 12): "Build pix's own data home and try it, and its rollback, on a
 // COPY of the data." One release that is safe to roll back: state is in both places, logs once, folders move with a link left behind.
 import "../helpers/hermetic.mjs";
@@ -283,7 +284,7 @@ test("history.db: copied whole once, and used from then on", async () => {
 test("events: pix writes in its own folder and reads both; a line in both counts once", async () => {
 	const h = fresh(), code = `const e = await import(${JSON.stringify(url("../../plugins/shared/event-log.ts"))});`, at = join(h.env.HOME, process.platform === "darwin" ? ".phi/state/events" : ".cache/mlkit/events", "loop");
 	await h.pix(`${code} e.emit("loop", "x", "note", { ts: 2 })`);
-	const line = readFileSync(join(h.own, "state/events/loop/x.jsonl"), "utf8"); mkdirSync(at, { recursive: true });
+	const line = readFileSync(join(h.own, "state/events", "loop", "x.jsonl"), "utf8"); mkdirSync(at, { recursive: true });
 	writeFileSync(join(at, "x.jsonl"), line + JSON.stringify({ v: 1, ts: 1, id: "old", event: "note" }) + "\n"); writeFileSync(join(at, "y.jsonl"), "");
 	assert.deepEqual(await h.pix(`${code} out([e.read("loop", "x").map(r => r.ts), e.subjects("loop")])`), [[1, 2], ["x", "y"]]);
 });

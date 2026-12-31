@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-10 (invariants report, gap #1): "Model and context window across reload: a fast-check model test over pick,
 // reload, turn-end, scope change and fast-mode rejection. It must reproduce e1c3ba9d, d6605193 and bd46152d."
 // The real chain plugin (account/chain.ts) and context cap run against a fake Pi: a catalog that hands out fresh model
@@ -22,7 +23,7 @@ writeFileSync(join(process.env.PHI_HOME, "models.yaml"), "desk:\n  - other/none\
 const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-window-agent-"));
 const { default: register } = await import("../../plugins/account/chain.ts");
 const { contextLimit } = await import("../../plugins/account/context-cap.ts");
-const fast = await import("../../plugins/core/fast-mode.ts");
+const fast = await import("../../plugins/shared/fast-mode.ts");
 
 const CATALOG = [["phi-anthropic", "claude-opus-5-5", 1_000_000], ["phi-anthropic", "claude-haiku-4-5", 200_000], ["phi-codex", "gpt-6", 400_000], ["other", "big", 2_000_000]];
 const SCOPES = [["*"], ["phi-anthropic/claude-opus-5-5"], ["phi-codex/*"], [], ["phi-anthropic/*", "other/big"]];

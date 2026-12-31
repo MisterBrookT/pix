@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-19: "After a login, the account is tested end to end with one real call and a failure shows its reason."
 // "acme-3: desk says its Claude login has expired but the row shows `stale` with no signIn ... Make an expired or refused
 // login show ... signIn." "iPhone: brook sometimes only has his phone. Use device-code style logins ... GET
@@ -24,8 +25,6 @@ const K = await import("../../plugins/account/accounts.ts");
 const H = await import("../../plugins/account/hub.ts");
 const { accountRows } = await import("../../plugins/account/account-rows.ts");
 const { checkFinished, checkPassedAt } = await import("../../plugins/account/signin.ts");
-const { registerHubPlugin } = await import("../../plugins/shared/hub-plugin.ts");
-const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 
 // What the logins print (captured 12-19 on this Mac: codex 0.163 --device-auth, claude auth login; agy from its --help text).
 const CODEX = `Welcome to Codex [v0.163.0]
@@ -105,11 +104,10 @@ test("POST /api/accounts/signin/<id>/input types one literal line then Enter; lo
 });
 
 test("relay forwards the status and input routes", () => {
-	registerHubPlugin("accounts", H.accountsHub(), H.relay);
-	assert.ok(relayAllowed("/api/accounts/signin/cx", "GET"));
-	assert.ok(relayAllowed("/api/accounts/signin/google-agy/input", "POST"));
-	assert.ok(!relayAllowed("/api/accounts/signin/cx/input", "GET"));
-	assert.ok(!relayAllowed("/api/accounts/signin/../x/input", "POST"));
+	assert.ok(H.relay("/api/accounts/signin/cx", "GET"));
+	assert.ok(H.relay("/api/accounts/signin/google-agy/input", "POST"));
+	assert.ok(!H.relay("/api/accounts/signin/cx/input", "GET"));
+	assert.ok(!H.relay("/api/accounts/signin/../x/input", "POST"));
 });
 
 test("after the login ends, one real call checks the account; a failure keeps Sign in and shows the reason; a pass clears it", async () => {

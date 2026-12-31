@@ -70,7 +70,7 @@ test("brook 11-09: two changes and modest cache writes pass with exit 0 and clea
 	assert.equal(ok.status, 0); assert.equal(existsSync(join(home, "cache-watch.txt")), false);
 	seed(home, [], { "2025-11-09": { s1: { name: "4u", cacheRead: 10000, cacheWrite: 2500 } } });
 	const bad = run(home, "2025-11-09");
-	assert.equal(bad.status, 1); assert.equal(bad.stdout.trim(), "cache: 4u cache writes 25% of reads");
+	assert.equal(bad.status, 3); assert.equal(bad.stdout.trim(), "cache: 4u cache writes 25% of reads");
 });
 
 // brook 11-09 ("check if cache is still bad"; 4u found phi reading only 12,468 cached tokens per call while a background job

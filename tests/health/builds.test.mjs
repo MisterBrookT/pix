@@ -1,4 +1,5 @@
 // @area health @speed commit
+// brook 2027-01-01: they go to the one receiver of Health's alerts (flow-one-receiver); whose PR it is, is a hint (`likely`), by the rule below.
 // brook 2026-12-30 ("health alerts are too frequent"): each build alert goes to one session: the one that opened the PR, else the
 // repo's owner in owners.json, else the lead. This replaces "the owning session and its lead" below.
 // brook 2026-12-21 (root-causes item 3, "A red build is loud"): "A PR red or blocked for 15 min, or a release the check
@@ -8,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 process.env.PHI_HOME = mkdtempSync("/tmp/phi-builds-");
-const { buildsRun, recipient, STATE } = await import("../../plugins/health/builds.ts");
+const { buildsRun, likely, STATE } = await import("../../plugins/health/builds.ts");
 const { kvGet, kvSet } = await import("../../plugins/shared/phidb.ts");
 
 test("build scans use the app and extension repositories, not the config repo", async () => {
@@ -29,15 +30,15 @@ test("a scan stored before 2026-12-30, with phi's refused release in it, keeps i
 const nameOf = async id => id === "s1" ? "dev-loop" : undefined;
 
 const owners = { lead: "main", repos: { phi: "phi-dev", pix: "pix-dev", site: "web" }, checks: {}, skip: [], atOnce: 1, asks: {} };
-const heard = (a, repos) => recipient({ kind: "red", text: "x", ...a }, nameOf, () => owners, repos);
+const heard = (a, repos) => likely({ kind: "red", text: "x", ...a }, nameOf, () => owners, repos);
 
-test("a build alert has one receiver: the PR's session, else the repo's owner, else the lead", async () => {
+test("whose a stuck PR probably is: its session's, else the repo's owner's, else the lead's", async () => {
 	assert.equal(await heard({ repo: "MisterBrookT/phi", owner: "s1" }), "dev-loop", "no copy to its lead or to the repo's owner");
 	assert.equal(await heard({ repo: "MisterBrookT/phi" }), "phi-dev", "a bot's PR has no session");
 	assert.equal(await heard({ repo: "MisterBrookT/pi-x", owner: "gone" }), "pix-dev", "a session nobody knows, and the repo's old name");
 	assert.equal(await heard({ repo: "o/website" }, () => [{ name: "site", slug: "o/website" }]), "web", "listed under its name in knobs.dev.repos");
 	assert.equal(await heard({ repo: "o/unlisted" }), "main");
-	assert.equal(await recipient({ repo: "o/phi", kind: "red", text: "x", owner: "s1" }, async () => { throw new Error("no board"); }, () => owners), "phi-dev");
+	assert.equal(await likely({ repo: "o/phi", kind: "red", text: "x", owner: "s1" }, async () => { throw new Error("no board"); }, () => owners), "phi-dev");
 });
 
 test("a build alert is one line; a failed delivery throws so the scan does not mark it sent", async () => {
@@ -55,7 +56,7 @@ test("the scan gets repos and previous state; its state is stored; a release phi
 	assert.equal(await buildsRun({ now: 1_000_000, scan, deliver, nameOf, repos: ["MisterBrookT/phi"] }), true);
 	assert.deepEqual(calls[0].repos, ["MisterBrookT/phi"]);
 	assert.deepEqual(kvGet(STATE, null), { n: 1 });
-	assert.deepEqual(sent.map(s => [s.to, s.key, s.run]), [["dev-loop", "build:MisterBrookT/phi#7:red", "r1"]]);
+	assert.deepEqual(sent.map(s => [s.likely, s.key, s.run]), [["dev-loop", "build:MisterBrookT/phi#7:red", "r1"]]);
 	assert.equal(await buildsRun({ now: 1_000_010, scan, deliver, nameOf, repos: [] }), false, "throttled");
 	kvSet("release-refusal", { sha: "abc", why: "tests red", at: 5 });
 	assert.equal(await buildsRun({ now: 1_000_020, scan, deliver, nameOf, repos: [] }), false);
@@ -78,12 +79,12 @@ test("#155: a draft PR and a closed PR raise nothing (already true on main: isDr
 	assert.deepEqual(said, []);
 });
 
-test("#155: one alert per red state, to the owner alone", async () => {
+test("#155: one alert per red state, naming the owner", async () => {
 	const sent = [], gh = fakeGh([red(3)]);
 	const notify = makeNotifyFor(sent);
 	let prev = {};
 	for (const now of [0, 16 * 60_000, 30 * 60_000, 90 * 60_000]) prev = await scanBuilds({ repos: ["o/r"], previous: prev, notify, now, gh, owner: () => "s1" });
-	assert.deepEqual(sent.map(s => s.to), ["dev-loop"]);
+	assert.deepEqual(sent.map(s => s.likely), ["dev-loop"]);
 });
 const makeNotifyFor = sent => async a => (await import("../../plugins/health/builds.ts")).makeNotify(async r => { sent.push(r); }, nameOf)(a);
 

@@ -4,15 +4,16 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { limitsOf } from "./settings.ts";
 import { quietly } from "../shared/stale.ts";
 
 type Answer = { fail?: string; skip?: boolean };
 // After a wake msgsync gets two runs (one every 15 min), as the first can fail before the network is back.
-const HOUR_MS = 3_600_000, AFTER_WAKE_MS = 45 * 60_000, LIMIT_MS = 60_000;
+const AFTER_WAKE_MS = 45 * 60_000, LIMIT_MS = 60_000;
 
-/** `tick`: the start of the last finished round (foryou.db meta). Late = 3 rounds, at least an hour. */
+/** `tick`: the start of the last finished round (foryou.db meta). Late = 3 rounds, at least the rule's hours. */
 export function checkDaemon(o: { tick: string | undefined; everyMs: number; wokeAt: number }, now = Date.now()): Answer {
-	const at = Date.parse(o.tick ?? ""), late = Math.max(HOUR_MS, 3 * o.everyMs);
+	const at = Date.parse(o.tick ?? ""), late = Math.max(limitsOf("4u-daemon").hours! * 3_600_000, 3 * o.everyMs);
 	if (!Number.isFinite(at)) return { skip: true };
 	if (now - at <= late) return {};
 	if (now - o.wokeAt <= late) return { skip: true };

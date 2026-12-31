@@ -1,7 +1,7 @@
 // One view model for /health (brook 12-19): each subview is a list of sections; the terminal draws them as text
-// (renderText) and the phone page draws the same JSON as HTML (web/view.ts). Display only: never sent to the model.
+// (renderText) and the phone page draws the same JSON as HTML (web/view.ts). Display only: never sent to the model. `data`: the same for a page piece that draws it itself (alerts.ts).
 type Table = { head: string[]; rows: string[][]; link?: string[] };
-export type Section = { title: string; lines?: string[]; table?: Table; red?: boolean };
+export type Section = { title: string; lines?: string[]; table?: Table; red?: boolean; data?: unknown };
 
 const pad = (s: string, w: number) => s + " ".repeat(Math.max(0, w - [...s].length));
 function tableText(t: Table): string[] {

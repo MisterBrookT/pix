@@ -1,18 +1,17 @@
 // brook 12-21 (root-causes item 3, "a red build is loud"): a PR red, blocked or DIRTY for 15 min sends one
 // chat line to one session, once per state change; phi tells its refused releases itself. The scan itself is
 // build-scan.ts scanBuilds; this side gives it the repos, the stored state (phi.db kv build-scan) and the routing:
-// the session the PR recorded; none known (a bot's PR) -> the repo's owner in owners.json, which gives its lead for a repo
-// that is not listed (owners.ts). No copy to anyone else (brook 2026-12-30: health alerts are too frequent). Delivery is
-// deliverAlert with `run`, so the same state is said once.
+// the one receiver of Health's alerts (tell.ts; brook 2027-01-01), with a hint whose PR it is: the session that opened it, else the
+// repo's owner in owners.json. Told with `run`, so the same state is said once; a PR that is no longer stuck ends it without a note.
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { repoNames } from "./dev-repos.ts";
 import { readOwners, repoOwner } from "./owners.ts";
+import { over, tell, type Tell } from "./tell.ts";
 import { readKnobs } from "../shared/config.ts";
-const HEALTH = "health"; // runner.ts HEALTH; not imported so this loads without the accounts plugin
 
 export type BuildAlert = { repo: string; number?: number; owner?: string; kind: string; text: string; run?: string };
-export type ScanBuilds = (o: { repos: string[]; previous: unknown; notify: (a: BuildAlert) => Promise<void>; now: number }) => Promise<unknown>;
-type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
+export type ScanBuilds = (o: { repos: string[]; previous: unknown; notify: (a: BuildAlert) => Promise<void>; ended: (id: string, kind: string) => void; now: number }) => Promise<unknown>;
+type Deliver = (r: Tell) => Promise<unknown>;
 /** Session id -> board name (undefined when unknown). */
 export type NameOf = (session: string) => Promise<string | undefined>;
 
@@ -24,7 +23,6 @@ const AT = "build-scan-at";
 const BUILD_EVERY_MS = 2 * 60_000;
 
 const scanDefault: ScanBuilds = async o => (await import("./build-scan.ts")).scanBuilds(o);
-const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
 const nameOfDefault: NameOf = async session => (await import("../chat/chat.ts")).nameOfSession(session);
 
 /** Who opened the PR, from the bash call that opened it: `gh pr create` prints the URL. agent-config/bin/pr records only when used;
@@ -47,10 +45,10 @@ async function slugs(): Promise<string[]> {
 	return devRepos().filter(r => BUILD_REPOS.includes(r.name)).map(r => r.slug);
 }
 
-/** The one session that hears an alert: the PR's own, else the repo's owner. owners.json has repo names, an alert has the slug. */
-export async function recipient(a: BuildAlert, nameOf: NameOf, owners = () => readOwners(), repos = () => readKnobs().dev.repos): Promise<string> {
+/** Whose it probably is: the session that opened the PR, else the repo's owner. owners.json has repo names, an alert has the slug. */
+export async function likely(a: BuildAlert, nameOf: NameOf, owners = () => readOwners(), repos = () => readKnobs().dev.repos): Promise<string | undefined> {
 	const own = a.owner ? await nameOf(a.owner).catch(() => undefined) : undefined;
-	return own ?? repoOwner(owners(), repos().find(r => r.slug === a.repo)?.name ?? a.repo.split("/").pop());
+	try { return own ?? repoOwner(owners(), repos().find(r => r.slug === a.repo)?.name ?? a.repo.split("/").pop()); } catch { return undefined; } // no list: no hint
 }
 
 export function makeNotify(deliver: Deliver, nameOf: NameOf): (a: BuildAlert) => Promise<void> {
@@ -58,7 +56,8 @@ export function makeNotify(deliver: Deliver, nameOf: NameOf): (a: BuildAlert) =>
 		const key = `build:${a.repo}${a.number ? `#${a.number}` : ""}:${a.kind}`;
 		const text = `${a.text}${a.owner ? "" : " (no owner recorded)"}`.replace(/\s+/g, " ").trim();
 		// A failed delivery throws, so scanBuilds keeps the state unsent and tries again next tick.
-		await deliver({ to: await recipient(a, nameOf), from: HEALTH, key, text, ...(a.run ? { run: a.run } : {}) });
+		const who = await likely(a, nameOf);
+		await deliver({ key, text, ...(who ? { likely: who } : {}), ...(a.run ? { run: a.run } : {}) });
 	};
 }
 
@@ -69,7 +68,7 @@ export async function buildsRun(o: { now?: number; scan?: ScanBuilds; deliver?: 
 	kvSet(AT, now);
 	const state = await (o.scan ?? scanDefault)({
 		repos: o.repos ?? await slugs(), previous: kvGet(STATE, undefined), now,
-		notify: makeNotify(o.deliver ?? deliverDefault, o.nameOf ?? nameOfDefault),
+		notify: makeNotify(o.deliver ?? tell, o.nameOf ?? nameOfDefault), ended: (id, kind) => over(`build:${id}:${kind}`),
 	});
 	kvSet(STATE, state ?? null);
 	return true;

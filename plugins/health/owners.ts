@@ -1,9 +1,10 @@
-// Who gets each repo's issues and each health alert: ~/.pix/config/owners.json, the user's own list (this repo is public and names
+// Who gets each repo's issues, and whom a health alert is probably for (the alert itself goes to one receiver, settings.ts): ~/.pix/config/owners.json, the user's own list (this repo is public and names
 // no session). Example, with made-up names:
 //   { "lead": "main", "repos": { "app": "app-dev" }, "checks": { "disk": "ops" }, "skip": ["question"], "atOnce": 1 }
-// `repos`: the names in knobs.dev.repos. `checks`: runner.ts check ids; null = told to nobody. `lead`: everything not listed.
-// `asks`: whom an owner asks when stuck, null = nobody; not listed = the lead. `send: false` is the off switch for all of it.
-// No list, one that cannot be read, or switched off: nothing is sent to anyone, and /health says so in red.
+// `repos`: the names in knobs.dev.repos. `checks`: runner.ts check ids, a hint only. `lead`: everything not listed, and the alerts when
+// health.json cannot be used.
+// `asks`: whom an owner asks when stuck, null = nobody; not listed = the lead. `send: false` is the off switch for
+// the issues. No list, one that cannot be read, or switched off: no issue is given to anyone, and /health says so in red.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownCopy } from "../shared/phi-home.ts";
@@ -57,5 +58,5 @@ export function ifStuck(o: Owners, owner: string): string {
 
 /** The summary's red line when the list cannot be used. */
 export function ownersProblem(read: () => Owners = readOwners): string | undefined {
-	try { read(); return undefined; } catch (e) { return `health alerts and nightly tasks go to nobody: ${(e as Error).message}`; }
+	try { read(); return undefined; } catch (e) { return `issues go to nobody: ${(e as Error).message}`; }
 }

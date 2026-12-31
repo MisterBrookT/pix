@@ -2,7 +2,7 @@
 // tools 2026-12-26: "an alert when a session's heap passes about 1.2 GB". Rule: one alert per climb, naming session, heap and limit, only for memory that stays.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkSessionMemory } from "../../plugins/health/session-memory.ts";
@@ -24,11 +24,18 @@ test("a heap that stays above the limit fails; a peak, a young process and a sub
 	assert.deepEqual(checkSessionMemory(T, restarted), [{ id: "session-memory:kairos" }]);
 });
 
+test("brook 2027-01-01: the limits come from health.json", () => {
+	const file = join(process.env.PHI_HOME, "config/health.json"); mkdirSync(join(process.env.PHI_HOME, "config"), { recursive: true });
+	writeFileSync(file, JSON.stringify({ receiver: "lead", rules: { "session-memory": { aboveGB: 0.8, clearGB: 0.6 } } }));
+	try { assert.match(one([900, 900, 900, 900, 900]).fail, /holds 0\.9 GB .*above 0\.8 GB/); } finally { rmSync(file); }
+	assert.equal(one([900, 900, 900, 900, 900]).fail, undefined, "without the file: 1.2 GB");
+});
+
 test("the lead gets one alert per climb while the numbers move, one note when it is over, and a new alert for the next climb", async () => {
 	const root = mkdtempSync(join(tmpdir(), "mem-alert-")); mkdirSync(join(root, "lead/inbox"), { recursive: true });
 	writeFileSync(join(root, "lead/me.json"), JSON.stringify({ name: "lead", cwd: "/", pid: process.pid, session: "s", at: T, status: "idle" }));
 	const owners = () => ({ lead: "lead", repos: {}, checks: {}, skip: [], atOnce: 1, asks: {} });
-	const run = (now, heap) => { for (let i = 0; i < 9; i++) recordUsage({ cpu: 1, rss: 1, heap: heap + i }, { name: "kairos", cwd: "/" }, now - i * MIN); return applyResults(checkSessionMemory(now), r => deliverAlert(r, { root, now, launch: async () => {} }), owners); };
+	const run = (now, heap) => { for (let i = 0; i < 9; i++) recordUsage({ cpu: 1, rss: 1, heap: heap + i }, { name: "kairos", cwd: "/" }, now - i * MIN); return applyResults(checkSessionMemory(now), r => deliverAlert({ to: "lead", from: "health", ...r }, { root, now, launch: async () => {} }), owners); };
 	const got = () => readdirSync(join(root, "lead/inbox")).map(f => JSON.parse(readFileSync(join(root, "lead/inbox", f), "utf8")).text);
 	const alerts = () => got().filter(t => !/fixed/.test(t)).length, fixed = () => got().filter(t => /fixed/.test(t)).length;
 	for (let m = 0; m < 200; m += 10) await run(T + m * MIN, 1300 + m);

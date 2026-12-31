@@ -189,7 +189,7 @@ test("plugins read the session only through shared/session-cache.ts or a listed 
 	const root = new URL("../../plugins/", import.meta.url).pathname;
 	const read = /\.(getEntries|getBranch|getContextUsage)\??\.?\(|readFileSync\([^)]*(getSessionFile|jsonl\b)/;
 	const found = new Set();
-	// pix's own folders; a linked phi folder is a link (phi's own reads: flow-session-reads-phi.test.mjs).
+	// pix's own folders; a linked phi folder is a link (phi checks its own: its tests/core/flow-session-reads.test.mjs).
 	const own = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
 	for (const file of own.flatMap((d) => readdirSync(root + d, { recursive: true }).map((f) => `${d}/${f}`)).filter((f) => f.endsWith(".ts")))
 		if (readFileSync(root + file, "utf8").split("\n").some((l) => read.test(l) && !/^\s*(\/\/|\*)/.test(l))) found.add(file);

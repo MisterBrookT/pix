@@ -10,8 +10,8 @@ import { dirname, join } from "node:path";
 import { look, movedFiles, notReadLive } from "../../scripts/follow.mjs";
 
 function world(o = {}) {
-	const w = { on: true, live: "aaa", main: "aaa111", state: {}, tried: [], told: [], moved: ["plugins/a.ts"], result: { code: 0, out: "[update] live" }, ...o };
-	w.look = () => look({ enabled: () => w.on, live: () => w.live, newest: () => w.main, moved: () => w.moved, load: () => w.state, save: s => { w.state = s; }, log() {}, tell: async (_s, t) => { w.told.push(t); },
+	const w = { on: true, live: "aaa", main: "aaa111", state: {}, tried: [], told: [], logged: [], moved: ["plugins/a.ts"], result: { code: 0, out: "[update] live" }, ...o };
+	w.look = () => look({ enabled: () => w.on, live: () => w.live, newest: () => w.main, moved: () => { if (w.moved instanceof Error) throw w.moved; return w.moved; }, load: () => w.state, save: s => { w.state = s; }, log: m => { w.logged.push(m); }, tell: async (_s, t) => { w.told.push(t); },
 		update: sha => { w.tried.push(sha); if (w.result.code === 0) w.live = sha.slice(0, 3); return w.result; } });
 	return w;
 }
@@ -53,7 +53,20 @@ test("tests or docs only: nothing is installed, nobody is told; the next code co
 	w.main = "ccc111"; w.moved = ["tests/a/b.test.mjs", "plugins/a.ts"]; assert.equal(await w.look(), "updated"); assert.deepEqual(w.tried, ["ccc111"]);
 });
 
-test("git cannot tell what moved: it is installed", async () => {
+// 2027-01-01: a tests-only merge (72fc6452) reloaded every session, and the log did not say why.
+test("git cannot tell what moved: the next looks ask again, and the log says why", async () => {
+	const w = world({ main: "bbb111", moved: Object.assign(new Error("Command failed: git diff"), { stderr: "fatal: bad object bbb111\nUse '--' to separate paths" }) });
+	assert.equal(await w.look(), "cannot tell"); assert.deepEqual(w.tried, []); assert.match(w.logged[0], /look 1 of 4: fatal: bad object/);
+	w.moved = ["tests/a.test.mjs"]; assert.equal(await w.look(), "no release"); assert.deepEqual([w.tried, w.told, w.live], [[], [], "aaa"]);
+});
+
+test("git never can tell: the commit is installed on the fourth look, so code is not held back; a new commit counts from one", async () => {
+	const w = world({ main: "bbb111", moved: new Error("no") });
+	assert.equal(await w.look(), "cannot tell"); w.main = "ccc111";
+	for (let i = 0; i < 3; i++) assert.equal(await w.look(), "cannot tell"); assert.equal(await w.look(), "updated"); assert.deepEqual(w.tried, ["ccc111"]);
+});
+
+test("git says that no file moved: it is installed", async () => {
 	const w = world({ main: "bbb111", moved: [] }); assert.equal(await w.look(), "updated");
 });
 
@@ -72,7 +85,7 @@ test("everything since the live commit counts, not only the last merge; a file m
 	const tested = commit("tests/a.test.mjs", "1"); assert.deepEqual(movedFiles(home, live, tested, repo), ["tests/a.test.mjs"]);
 	git("mv", "plugins/a.mjs", "tests/a.mjs"); git("commit", "-qm", "moved"); const doc = commit("docs/a.md", "a");
 	assert.deepEqual(movedFiles(home, live, doc, repo), ["docs/a.md", "plugins/a.mjs", "tests/a.mjs", "tests/a.test.mjs"]);
-	assert.deepEqual(movedFiles(home, "000000000000", doc, repo), []);
+	assert.throws(() => movedFiles(home, "000000000000", doc, repo));
 });
 
 // The rule names what live code reads; this fails when a plugin or script starts to load other test code.

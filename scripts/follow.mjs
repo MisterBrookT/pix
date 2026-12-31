@@ -3,6 +3,7 @@
 // Only with `knobs.update.follow` true. launchd (scripts/dev.brook.pix-follow.plist) starts one look every 30 s, never two at once.
 // - A commit is taken once. After `update.mjs --back` the version stays back until main has a newer commit.
 // - When all that moved since the live version is tests, docs or lists CI reads, nothing is installed and no session reloads.
+//   When git cannot say what moved, the next looks ask again; after ASKS of them the commit is installed. The log says why.
 // - A commit that fails twice is left alone and its owner is told once; the version before stays live.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
@@ -12,19 +13,27 @@ import { lookPin, realPin } from "./pi-pin.mjs";
 import { pixHome } from "../plugins/shared/phi-home.ts";
 import { resolveCommit } from "./update.mjs";
 
-const REPO = "https://github.com/MisterBrookT/pix.git", TRIES = 2, UPDATE_MS = 20 * 60_000;
+const REPO = "https://github.com/MisterBrookT/pix.git", TRIES = 2, ASKS = 4, UPDATE_MS = 20 * 60_000;
 
 /** The same rule as phi's scripts/release.mjs notReadLive (phi owns it; tools 12-26). tests/helpers and tests/fixtures are not in it. */
 const CI_LISTS = ["quarantine", "file-size-baseline", "knip-baseline", "types-baseline"].map(n => `tests/${n}.json`);
 const UNREAD = /^(tests\/(?!helpers\/|fixtures\/).+\.mjs|docs\/.+\.md)$/;
 /** True when the live version reads none of these files. Nothing known to have moved: false, so it is installed. */
 export const notReadLive = changed => changed.length > 0 && changed.every(f => CI_LISTS.includes(f) || UNREAD.test(f));
-/** The files that differ between the live commit and `sha`; [] when git cannot tell. */
+/** The files that differ between the live commit and `sha`. Throws when git cannot tell. */
 export function movedFiles(home, live, sha, repo) {
-	try {
-		resolveCommit(home, sha, repo);
-		return execFileSync("git", ["-C", join(home, "repo.git"), "diff", "--no-renames", "--name-only", "-z", live, sha], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
-	} catch { return []; }
+	resolveCommit(home, sha, repo);
+	return execFileSync("git", ["-C", join(home, "repo.git"), "diff", "--no-renames", "--name-only", "-z", live, sha], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean);
+}
+
+/** The files that moved; undefined = git cannot say yet, ask at the next look; [] after ASKS of them, so it is installed. */
+function whatMoved(d, live, sha, s) {
+	try { return d.moved(live, sha); } catch (e) {
+		const asked = (s.unsure === sha ? s.asked : 0) + 1, lines = String(e.stderr || e.message).trim().split("\n"), err = (lines.find(l => /^(fatal|error):/.test(l)) ?? lines[0]).slice(0, 300);
+		d.log(`${sha.slice(0, 12)}: git cannot say what moved since ${live}, look ${asked} of ${ASKS}: ${err}`);
+		if (asked >= ASKS) return [];
+		d.save({ ...s, unsure: sha, asked });
+	}
 }
 
 /** One look. `d` = the outside world (real() below). State: {seen: the last commit dealt with, sha + tries: the one failing now}. */
@@ -34,7 +43,8 @@ export async function look(d) {
 	const sha = d.newest(), s = d.load();
 	if (sha.startsWith(live)) { if (s.seen !== sha) d.save({ seen: sha }); return "up to date"; }
 	if (s.seen === sha) return "dealt with";
-	if (notReadLive(d.moved(live, sha))) { d.save({ seen: sha }); d.log(`${sha.slice(0, 12)} changes only tests, docs or lists that CI reads; ${live} stays`); return "no release"; }
+	const moved = whatMoved(d, live, sha, s); if (!moved) return "cannot tell";
+	if (notReadLive(moved)) { d.save({ seen: sha }); d.log(`${sha.slice(0, 12)} changes only tests, docs or lists that CI reads; ${live} stays`); return "no release"; }
 	const r = d.update(sha), text = r.out.trim();
 	if (r.code === 0) {
 		d.save({ seen: sha }); d.log(`${sha.slice(0, 12)} is live\n${text}`);

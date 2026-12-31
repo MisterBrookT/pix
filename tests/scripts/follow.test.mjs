@@ -55,7 +55,7 @@ test("tests or docs only: nothing is installed, nobody is told; the next code co
 
 // 2027-01-01: a tests-only merge (72fc6452) reloaded every session, and the log did not say why.
 test("git cannot tell what moved: the next looks ask again, and the log says why", async () => {
-	const w = world({ main: "bbb111", moved: new Error("fatal: bad object bbb111") });
+	const w = world({ main: "bbb111", moved: Object.assign(new Error("Command failed: git diff"), { stderr: "fatal: bad object bbb111\nUse '--' to separate paths" }) });
 	assert.equal(await w.look(), "cannot tell"); assert.deepEqual(w.tried, []); assert.match(w.logged[0], /look 1 of 4: fatal: bad object/);
 	w.moved = ["tests/a.test.mjs"]; assert.equal(await w.look(), "no release"); assert.deepEqual([w.tried, w.told, w.live], [[], [], "aaa"]);
 });

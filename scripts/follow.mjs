@@ -29,7 +29,7 @@ export function movedFiles(home, live, sha, repo) {
 /** The files that moved; undefined = git cannot say yet, ask at the next look; [] after ASKS of them, so it is installed. */
 function whatMoved(d, live, sha, s) {
 	try { return d.moved(live, sha); } catch (e) {
-		const asked = (s.unsure === sha ? s.asked : 0) + 1, err = String(e.stderr || e.message).trim().split("\n").at(-1).slice(0, 300);
+		const asked = (s.unsure === sha ? s.asked : 0) + 1, lines = String(e.stderr || e.message).trim().split("\n"), err = (lines.find(l => /^(fatal|error):/.test(l)) ?? lines[0]).slice(0, 300);
 		d.log(`${sha.slice(0, 12)}: git cannot say what moved since ${live}, look ${asked} of ${ASKS}: ${err}`);
 		if (asked >= ASKS) return [];
 		d.save({ ...s, unsure: sha, asked });

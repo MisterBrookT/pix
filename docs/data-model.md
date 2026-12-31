@@ -29,6 +29,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `phi.db` kv `alert-sent`, `alert-sent-at`, `alert-sent-run`, `alert-started` | sqlite | what was sent to each owner and when, and when a sleeping owner was started | `chat/alert.ts` |
 | `pix.db` and `phi.db` kv `kept:<session>` | sqlite | messages a session has not saved yet; the row goes when it has them all | `shared/kept.ts` |
 | `phi.db` kv `health-old-versions` | sqlite | the sessions already named for running an old Pi, pix or phi | `health/old-versions.ts` |
+| `phi.db` kv `wake-tried` | sqlite | sessions that were to be woken and how often it was tried; gone once their mail is read | `chat/wake.ts` / `health/unread-wakes.ts` |
 | `phi.db` kv `health-lost-messages` | sqlite | the lost-messages check: how far it looked, what waits, what was lost in 24 h | `health/lost-messages.ts` |
 | `phi.db` kv `session-accounts` | sqlite | account each session last ran on | `account/accounts.ts` |
 | `phi.db` kv `route` | sqlite | the last route, for people and Kaji; changing it changes nothing | `account/route-log.ts` |

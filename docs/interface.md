@@ -121,7 +121,7 @@ pix asks someone to act (new names only):
 |---|---|---|
 | 0 | taken | does nothing |
 | 3 | the app's server does not run | starts it in tmux |
-| other, or no answer in 30 s | refused, or not clear | does nothing; the message waits in the inbox |
+| other, or no answer in 30 s | refused, or not clear | does not try another way; Health's next run asks again, and after 3 tries in all tells its receiver once |
 
 - No script set, or its file is not there: pix starts it in tmux.
 

@@ -23,13 +23,18 @@ import { livePiPid, requireNoLivePi } from "./live-session-id.ts";
 type Peer = { name: string; cwd: string; session?: string };
 export type WakeLaunch = (cwd: string, session?: string) => Promise<void>;
 /** `pi`: this session's bus, to ask its host. `launch`: a test's stand-in for tmux. `endMs`: how long the old process may take to end.
- *  `commandMs`: how long the host's command may take. */
-export interface WakeDeps { pi?: Pick<ExtensionAPI, "events">; launch?: WakeLaunch; endMs?: number; commandMs?: number }
+ *  `commandMs`: how long the host's command may take. `again`: a further try for the same mail, so the cooldown does not count. */
+export interface WakeDeps { pi?: Pick<ExtensionAPI, "events">; launch?: WakeLaunch; endMs?: number; commandMs?: number; again?: boolean }
 
 /** A session that is not asleep is started at most once per this long, so a burst of alerts opens one session, not many. */
 export const START_COOLDOWN_MS = 10 * 60_000;
-const STARTED = "alert-started", END_MS = 10_000, POLL_MS = 250, COMMAND_MS = 30_000, NO_SERVER = 3;
+const STARTED = "alert-started", TRIED = "wake-tried", END_MS = 10_000, POLL_MS = 250, COMMAND_MS = 30_000, NO_SERVER = 3;
 const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(dirOf(root, name), "me.json"), "utf8")); } catch { return undefined; } };
+
+/** Sessions that were to be woken, and how often it was tried. Health (unread-wakes.ts) tries again and forgets them once their mail is read. */
+export const wakesTried = (): Record<string, number> => kvGet<Record<string, number>>(TRIED, {});
+function noteWake(name: string): void { locked(writable(), () => { const all = wakesTried(); kvSet(TRIED, { ...all, [name]: (all[name] ?? 0) + 1 }); }); }
+export function forgetWake(name: string): void { locked(writable(), () => { const { [name]: _, ...rest } = wakesTried(); kvSet(TRIED, rest); }); }
 
 /** The saved session in its own folder, with its lead and its name in tmux. */
 async function startSaved(id: string, name: string): Promise<void> {
@@ -72,7 +77,7 @@ async function wakeSleeping(p: Peer & { session: string }, root: string, o: Wake
 		// "other" = someone else is starting it at this moment, and it reads the same inbox.
 		return await startOutside({ id, name, cwd }, o) !== "refused";
 	} catch (e) {
-		if (e instanceof NoSavedSession) endSleep(name, root); // its chat was deleted: the name is free again
+		if (e instanceof NoSavedSession) { endSleep(name, root); forgetWake(name); } // its chat was deleted: the name is free again
 		return false;
 	}
 }
@@ -80,11 +85,12 @@ async function wakeSleeping(p: Peer & { session: string }, root: string, o: Wake
 /** Start `name` in its folder on its own session file; one that is not asleep once per cooldown. Rejects with the host's own words. */
 export async function startAsleep(name: string, root: string, now: number, o: WakeDeps = {}): Promise<boolean> {
 	const p = peerOf(name, root), recent = () => now - (kvGet<Record<string, number>>(STARTED, {})[name] ?? 0) < START_COOLDOWN_MS;
-	if (p?.session && isAsleep(name, root)) return wakeSleeping({ ...p, name, session: p.session }, root, o);
-	if (!p?.cwd || recent()) return false;
+	if (p?.session && isAsleep(name, root)) { noteWake(name); return wakeSleeping({ ...p, name, session: p.session }, root, o); }
+	if (!p?.cwd || (!o.again && recent())) return false;
+	noteWake(name);
 	try { await requireNoLivePi(p.session, tmuxServer()); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)} Refusing to wake duplicate.`); }
 	// Two processes can bring two alerts for one session at the same moment: the first to write the time starts it.
-	const mine = locked(writable(), () => { if (recent()) return false; kvSet(STARTED, { ...kvGet<Record<string, number>>(STARTED, {}), [name]: now }); return true; });
+	const mine = locked(writable(), () => { if (!o.again && recent()) return false; kvSet(STARTED, { ...kvGet<Record<string, number>>(STARTED, {}), [name]: now }); return true; });
 	if (!mine) return false;
 	const { cwd, session } = p;
 	if (!session) { await (o.launch ?? (dir => launchPi(dir, {})))(cwd); return true; }

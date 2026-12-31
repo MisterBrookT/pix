@@ -8,8 +8,8 @@ import { readOwners } from "./owners.ts";
 import { readSettings, ruleOf, type Settings } from "./settings.ts";
 
 export const HEALTH = "health";
-/** `likely`: who probably handles it, a hint for the receiver. */
-export interface Tell { key: string; text?: string; fixed?: boolean; run?: string; daily?: boolean; once?: boolean; likely?: string }
+/** `likely`: who probably handles it, a hint for the receiver. `not`: the session it is about, which cannot read it. */
+export interface Tell { key: string; text?: string; fixed?: boolean; run?: string; daily?: boolean; once?: boolean; likely?: string; not?: string }
 export type Told = { status: "sent" | "unchanged" | "fixed" | "not_open" | "page"; to?: string };
 export interface TellDeps extends AlertDeps { settings?: () => Settings; lead?: () => string }
 
@@ -39,7 +39,7 @@ const leadOf = () => readOwners().lead;
 function whom(a: Tell, s: Settings, lead: () => string, now: number): string[] {
 	const has = holdersOf(a.key).find(h => a.once ? true : a.daily ? now - h.at < DAY : h.text === a.text!.replace(/\s+/g, " ").trim() && (h.run ?? "") === (a.run ?? ""));
 	let last: string | undefined; try { last = lead(); } catch (e) { if (!has && !s.receiver) throw e; }
-	return [...new Set([has?.to, s.receiver, last].filter(x => x !== undefined))];
+	return [...new Set([has?.to, s.receiver, last].filter(x => x !== undefined && x !== a.not))] as string[];
 }
 
 async function fixed(a: Tell, now: number, deps: TellDeps): Promise<Told> {
@@ -63,8 +63,10 @@ export async function tell(a: Tell, deps: TellDeps = {}): Promise<Told> {
 async function send(a: Tell, s: Settings, now: number, deps: TellDeps): Promise<Told> {
 	const hint = `${a.likely ? `Probably for ${a.likely}. ` : ""}To hand it on, start your message with: Alert (${a.key})`;
 	const alert: Omit<AlertReq, "to"> = { from: HEALTH, key: a.key, text: a.text!, hint, remindMs: s.remindHours * HOUR, ...(a.run ? { run: a.run } : {}), ...(a.daily ? { daily: true } : {}), ...(a.once ? { once: true } : {}) };
+	const names = whom(a, s, deps.lead ?? leadOf, now);
+	if (!names.length) { quiet({ key: a.key, at: now, text: a.text! }); return { status: "page" }; } // the only one to tell is the one that is down
 	let failed: unknown;
-	for (const to of whom(a, s, deps.lead ?? leadOf, now)) {
+	for (const to of names) {
 		try {
 			const r = await deliverAlert({ to, ...alert }, deps);
 			if (r.status === "unchanged" && !holdersOf(a.key).length) quiet({ key: a.key, at: now, text: a.text! }); // it is back, and nobody hears it

@@ -17,10 +17,11 @@ import { githubLate, githubNight, readGithubNights } from "./github-nightly.ts";
 import { nightSources, trackNightly, type Nightly, type NightSource } from "./nightly-issues.ts";
 import { checkOwner, readOwners, repoOwner, type Owners } from "./owners.ts";
 import { limitsOf } from "./settings.ts";
+import { checkUnreadWakes } from "./unread-wakes.ts";
 import { tell, type Tell } from "./tell.ts";
 
-/** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. `repo`: the repo it is about. */
-export type Result = { id: string; fail?: string; skip?: boolean; run?: string; repo?: string };
+/** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. `repo`: the repo it is about. `down`: the session it is about, which cannot be told. */
+export type Result = { id: string; fail?: string; skip?: boolean; run?: string; repo?: string; down?: string };
 export type Check = { id: string; run: () => Omit<Result, "id"> | Promise<Omit<Result, "id">> };
 // foryou.db is 4u's store; loaded lazily so health loads without the 4u plugin (and no static cross-plugin import).
 const store = () => import("../foryou/db.ts");
@@ -101,7 +102,7 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 /** Told at most once a day (brook 2026-12-24): their numbers move all the time. A nightly alert is news each time it changes. */
 const DAILY = new Set(["memory", "disk", "sources"]);
 /** Told each time it happens, once: its numbers move too, but a second time on one day is news (tools 2027-01-01). */
-const ONCE = new Set(["memory-critical"]);
+const ONCE = new Set(["memory-critical", "unread-wake"]);
 
 /** A hint for the receiver: owners.json's session for the repo or the check, when it names one. */
 function likelyFor(x: Result, owners: () => Owners): string | undefined {
@@ -113,7 +114,7 @@ export async function applyResults(results: Result[], send: (a: Tell) => Promise
 		if (x.skip) continue;
 		const likely = x.fail ? likelyFor(x, owners) : undefined;
 		try {
-			await send({ key: x.id, ...(x.fail ? { text: x.fail } : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}), ...(ONCE.has(x.id) ? { once: true } : {}), ...(likely ? { likely } : {}) });
+			await send({ key: x.id, ...(x.fail ? { text: x.fail } : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}), ...(ONCE.has(x.id.split(":")[0]!) ? { once: true } : {}), ...(x.down ? { not: x.down } : {}), ...(likely ? { likely } : {}) });
 			if (x.fail) sent.push(x.id);
 		} catch { /* Nobody could be told; try again next run. */ }
 	}
@@ -129,7 +130,7 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	kvSet("health-run-at", now.getTime());
 	syncState(); // what a session on an older version wrote
 	await readGithubNights(devRepos(), now.getTime());
-	const results = [...await runChecks(), ...checkLate(toldHere(devRepos())), ...checkSessionMemory(now.getTime()), ...leftJobs(now.getTime())];
+	const results = [...await runChecks(), ...checkLate(toldHere(devRepos())), ...checkSessionMemory(now.getTime()), ...leftJobs(now.getTime()), ...await checkUnreadWakes(now.getTime())];
 	for (const { source, night } of nights()) await trackNightly({ nightly: () => night }, source);
 	// No list or switched off: /health shows it in red (owners.ts ownersProblem). Anything else is tried again at the next run.
 	await handOutIssues().catch(e => { logAdd("health", { at: now.toISOString(), problem: `issues not handed out: ${(e as Error).message}` }); });

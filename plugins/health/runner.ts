@@ -16,9 +16,10 @@ import { devRepos } from "./dev-store.ts";
 import { githubLate, githubNight, readGithubNights } from "./github-nightly.ts";
 import { nightSources, trackNightly, type Nightly, type NightSource } from "./nightly-issues.ts";
 import { checkOwner, readOwners, repoOwner, type Owners } from "./owners.ts";
+import { limitsOf } from "./settings.ts";
+import { tell, type Tell } from "./tell.ts";
 
-export const HEALTH = "health";
-/** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. `repo`: it goes to that repo's owner. */
+/** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. `repo`: the repo it is about. */
 export type Result = { id: string; fail?: string; skip?: boolean; run?: string; repo?: string };
 export type Check = { id: string; run: () => Omit<Result, "id"> | Promise<Omit<Result, "id">> };
 // foryou.db is 4u's store; loaded lazily so health loads without the 4u plugin (and no static cross-plugin import).
@@ -36,7 +37,8 @@ export function checkSources(rows: SourceRow[], now = Date.now(), hours = 1, wok
 
 /** The 4u round's model call: the same error 3 rounds in a row (foryou.db meta model_error = {error, n}). The text has no running count: a changed text is a new alert. */
 export function checkModel(streak: { error: string; n: number } | null | undefined) {
-	return streak && streak.n >= 3 ? { fail: `4u model step failed 3 rounds in a row: ${streak.error.slice(0, 200)}` } : {};
+	const { rounds } = limitsOf("4u-model");
+	return streak && streak.n >= rounds! ? { fail: `4u model step failed ${rounds} rounds in a row: ${streak.error.slice(0, 200)}` } : {};
 }
 
 /** One night's full run. No record yet = skip. */
@@ -63,19 +65,27 @@ const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undef
 export const toldHere = <R extends { name: string }>(repos: R[]): R[] => repos.filter(r => r.name !== "phi");
 /** The 4u interval; the default when config.json does not load (the config check names that). */
 const roundMs = () => { try { return 1000 * readConfig().foryou.intervalSec; } catch { return 1000 * configDefaults().foryou.intervalSec; } };
+/** Two rules, one sample: the first reads it, the second is asked right after. */
+function memoryChecks(): Check[] {
+	let last: ReturnType<typeof checkMemory> | undefined;
+	return [
+		{ id: "memory", run: () => { last = undefined; last = checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }); return last.held; } },
+		{ id: "memory-critical", run: () => last?.critical ?? { skip: true } },
+	];
+}
 // No check for a signed-out account (brook 2026-12-25): he handles accounts himself, and /account shows it.
 export const CHECKS: Check[] = [
 	// brook 12-06: a config.json edit that breaks the schema while Phi runs: the running processes keep the last good one; say what to fix.
 	{ id: "config", run: () => { const p = configProblem(); if (p) return { fail: `${p}; running sessions keep the last good config, a new one will not start` }; syncConfig(); const e = configEdited(); return e ? { fail: e } : {}; } },
 	{ id: "data-home", run: () => fellBack() ? { fail: "a pix from before the switch ran after it and wrote to ~/.phi; pix reads ~/.phi again and nothing is lost. Once no session runs that version: node ~/.pix/live/scripts/own-data.mjs switch (or unswitch, to stay)" } : {} },
-	{ id: "sources", run: async () => checkSources((await store()).sourceRows(), Date.now(), 1, readWakeMs()) },
+	{ id: "sources", run: async () => checkSources((await store()).sourceRows(), Date.now(), limitsOf("sources").hours, readWakeMs()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "4u-daemon", run: async () => checkDaemon({ tick: (await store()).getMeta("tick"), everyMs: roundMs(), wokeAt: readWakeMs() }) },
 	{ id: "msgsync", run: () => checkMsgsync({ wokeAt: readWakeMs() }) },
 	{ id: "lost-messages", run: () => checkLostMessages() },
 	{ id: "old-versions", run: () => checkOldVersions() },
 	{ id: "nightly", run: () => checkNights(nightSources(toldHere(devRepos()), githubNight, undefined)) },
-	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
+	...memoryChecks(),
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
 ];
 
@@ -90,20 +100,22 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 
 /** Told at most once a day (brook 2026-12-24): their numbers move all the time. A nightly alert is news each time it changes. */
 const DAILY = new Set(["memory", "disk", "sources"]);
-type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }) => Promise<unknown>;
-const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
+/** Told each time it happens, once: its numbers move too, but a second time on one day is news (tools 2027-01-01). */
+const ONCE = new Set(["memory-critical"]);
 
-export async function applyResults(results: Result[], deliver: Deliver = deliverDefault, owners: () => Owners = readOwners): Promise<{ sent: string[] }> {
+/** A hint for the receiver: owners.json's session for the repo or the check, when it names one. */
+function likelyFor(x: Result, owners: () => Owners): string | undefined {
+	try { const list = owners(), who = x.repo ? repoOwner(list, x.repo) : checkOwner(list, x.id); return who === list.lead ? undefined : who; } catch { return undefined; }
+}
+export async function applyResults(results: Result[], send: (a: Tell) => Promise<unknown> = tell, owners: () => Owners = readOwners): Promise<{ sent: string[] }> {
 	const sent: string[] = [];
-	let list: Owners;
-	try { list = owners(); } catch { return { sent }; } // /health shows it in red (owners.ts ownersProblem)
 	for (const x of results) {
-		const to = x.repo ? repoOwner(list, x.repo) : checkOwner(list, x.id);
-		if (x.skip || !to) continue;
+		if (x.skip) continue;
+		const likely = x.fail ? likelyFor(x, owners) : undefined;
 		try {
-			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}) });
+			await send({ key: x.id, ...(x.fail ? { text: x.fail } : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}), ...(ONCE.has(x.id) ? { once: true } : {}), ...(likely ? { likely } : {}) });
 			if (x.fail) sent.push(x.id);
-		} catch { /* Owner may not be available yet; try again next run. */ }
+		} catch { /* Nobody could be told; try again next run. */ }
 	}
 	return { sent };
 }

@@ -5,10 +5,9 @@ import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "nod
 import { basename, delimiter, dirname, join } from "node:path";
 import { phiHome, pixHome } from "../shared/phi-home.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
+import { limitsOf } from "./settings.ts";
 import { runFiles, type Processes } from "../shared/run-files.ts";
 
-/** Sessions move by themselves within minutes; one that has not after this long does not. */
-const SETTLE_MS = 3_600_000;
 const KEY = "health-old-versions";
 interface Row { pid: number; name?: string; root?: string; loadedAt?: number; pi?: string; child?: boolean; held?: boolean }
 /** `ids`: every session and version named so far. `text`: the alert that is open now, empty when none is; `open`: the ids it names (a row from before 2026-12-27 has none: all). */
@@ -91,12 +90,13 @@ export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fa
 		const pi = r.pi && live.pi && older(r.pi, live.pi.version) ? [{ id: `Pi ${r.pi}`, text: `Pi ${r.pi}, installed ${live.pi.version}`, at: live.pi.at }] : [];
 		return { r, name: r.name || String(r.pid), loadedAt: r.loadedAt ?? 0, old: [...pi, ...releases], reloads: releases.length > 0 };
 	});
-	const since = sinceOf(all);
+	// Sessions move by themselves within minutes; one that has not after this long does not.
+	const since = sinceOf(all), settleMs = limitsOf("old-versions").hours! * 3_600_000;
 	const found = all.flatMap(({ r, name, old, reloads }) => {
 		// Its reload is due and something holds it (a turn, a draft, a job, a question): it moves when that ends.
 		if (reloads && r.held) return [];
-		// One part an hour behind names the session, with all its old parts.
-		return old.some(x => now - since[name]![x.id]! >= SETTLE_MS) ? [{ ids: old.map(x => `${name} ${x.id}`), text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${old.map(x => x.text).join("; ")}` }] : [];
+		// One part that long behind names the session, with all its old parts.
+		return old.some(x => now - since[name]![x.id]! >= settleMs) ? [{ ids: old.map(x => `${name} ${x.id}`), text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${old.map(x => x.text).join("; ")}` }] : [];
 	});
 	const saved = kvGet<Told | null>(KEY, null) ?? { ids: [], text: "", run: "" };
 	// Before 2026-12-27 pix was saved as "pi-x": the same version, already named.

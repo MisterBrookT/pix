@@ -8,10 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { quietly } from "../shared/stale.ts";
+import { limitsOf } from "./settings.ts";
 import type { DevRepo } from "./dev-repos.ts";
 
-// GitHub starts a schedule up to some hours late (4 h on 2026-12-26), so two good nights can be 28 h apart.
-const LATE_MS = 32 * 3_600_000, HANDOUTS = 2;
+// The rule's 32 h: GitHub starts a schedule up to some hours late (4 h on 2026-12-26), so two good nights can be 28 h apart.
+const HANDOUTS = 2;
 type Result = { sha?: string; at: string; ok: boolean; files: number; breaks: string[]; flaky: string[]; known: { file: string; at?: string }[]; problem: string; seed?: number };
 /** `handout`: the breaks to hand out from this night. */
 export type GithubNight = Result & { url: string; ms?: number; handout: string[] };
@@ -63,7 +64,7 @@ async function readRun(slug: string, run: Run, saved: Saved, gh: Gh): Promise<Sa
 async function lateness(slug: string, now: number, gh: Gh): Promise<string | undefined> {
 	const [last] = JSON.parse(await gh(["run", "list", "-R", slug, "--workflow", "nightly.yml", "-a", "--event", "schedule", "-L", "1", "--json", "startedAt"])) as Pick<Run, "startedAt">[];
 	const since = last?.startedAt ?? (await gh(["api", `repos/${slug}/actions/workflows/nightly.yml`, "--jq", ".created_at"])).trim();
-	if (now - Date.parse(since) <= LATE_MS) return undefined;
+	if (now - Date.parse(since) <= limitsOf("nightly-late").hours! * 3_600_000) return undefined;
 	return last ? `no scheduled nightly run has started since ${since}` : `the nightly schedule has never started a run (workflow made ${since})`;
 }
 

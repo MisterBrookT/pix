@@ -3,16 +3,17 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { kvGet } from "../shared/phidb.ts";
+import { limitsOf } from "./settings.ts";
 import type { BuildAlert } from "./builds.ts";
 
-const exec = promisify(execFile), GRACE = 15 * 60_000;
+const exec = promisify(execFile);
 interface Check { name?: string; context?: string; conclusion?: string; state?: string; detailsUrl?: string; description?: string }
 interface Pr { number: number; headRefOid: string; isDraft?: boolean; mergeable?: string; mergeStateStatus?: string; statusCheckRollup?: Check[] }
 interface Row { state: string; since: number; sent?: boolean }
 /** The stored scan: a row per PR ("owner/repo#1"). */
 type Rows = Record<string, Row>;
 type Gh = (args: string[]) => Promise<unknown>;
-interface Ctx { previous: Rows; next: Rows; notify: (a: BuildAlert) => Promise<void>; now: number; gh: Gh; owner: (repo: string, n: number) => string | undefined }
+interface Ctx { previous: Rows; next: Rows; notify: (a: BuildAlert) => Promise<void>; ended?: (id: string, kind: string) => void; now: number; gh: Gh; owner: (repo: string, n: number) => string | undefined }
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0];
 async function github(args: string[]): Promise<unknown> {
@@ -46,7 +47,7 @@ async function scanPr(ctx: Ctx, repo: string, pr: Pr): Promise<void> {
 	if (!p) return;
 	const label = p.check?.name ?? p.check?.context ?? p.kind, state = `${pr.headRefOid}:${p.kind}:${label}`, last = ctx.previous[id];
 	const row = ctx.next[id] = last?.state === state ? { ...last } : { state, since: ctx.now };
-	if (row.sent || ctx.now - row.since < GRACE) return;
+	if (row.sent || ctx.now - row.since < limitsOf("build").minutes! * 60_000) return;
 	const why = p.check ? await detail(repo, p.check, ctx.gh) : p.kind === "DIRTY" ? "merge conflict; rebase required" : "merge blocked by branch rules";
 	await ctx.notify({ repo, number: pr.number, owner: ctx.owner(repo, pr.number), kind: p.kind, text: `${id} ${label}: ${why}`, run: `${state}:${row.since}` });
 	row.sent = true;
@@ -63,9 +64,11 @@ async function scanRepo(ctx: Ctx, repo: string): Promise<void> {
 	for (const pr of prs) await scanPr(ctx, repo, pr);
 }
 
-export async function scanBuilds(o: { repos: string[]; previous: unknown; notify: Ctx["notify"]; now?: number; gh?: Gh; owner?: Ctx["owner"] }): Promise<unknown> {
+export async function scanBuilds(o: { repos: string[]; previous: unknown; notify: Ctx["notify"]; ended?: Ctx["ended"]; now?: number; gh?: Gh; owner?: Ctx["owner"] }): Promise<unknown> {
 	const owner = o.owner ?? ((repo: string, n: number) => kvGet<string | undefined>(`pr-owner:${repo.toLowerCase()}#${n}`, undefined));
-	const ctx: Ctx = { previous: (o.previous ?? {}) as Rows, next: {}, notify: o.notify, now: o.now ?? Date.now(), gh: o.gh ?? github, owner };
+	const ctx: Ctx = { previous: (o.previous ?? {}) as Rows, next: {}, notify: o.notify, ended: o.ended, now: o.now ?? Date.now(), gh: o.gh ?? github, owner };
 	for (const repo of o.repos) await scanRepo(ctx, repo);
+	const kindOf = (row: Row | undefined) => row?.state.split(":")[1];
+	for (const [id, row] of Object.entries(ctx.previous)) if (row?.sent && kindOf(ctx.next[id]) !== kindOf(row)) ctx.ended?.(id, kindOf(row)!); // green, merged, closed, or stuck in another way
 	return ctx.next;
 }

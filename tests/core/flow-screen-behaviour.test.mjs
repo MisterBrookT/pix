@@ -1,4 +1,5 @@
 // @area ui-mac @speed pr
+// @passes-on-base 2027-01-01: the same checks, only the stand-in host changed (tests/footer/phi-host.mjs); no plugin code changed
 // @passes-on-base 2026-12-27: must pass with phi before and after phi #420 (it no longer names phi's inner function or word); the rule is unchanged
 // brook 11-10: "stale one can of course removed... consistency part, agreed" (Phi core audit, steps 3-4).
 // Behaviour, not source text: fake statuses in, then check what the Mac draws (status row, Working row, footer line) and
@@ -31,7 +32,7 @@ export async function macHarness(t) {
 	const footerData = { getGitBranch: () => "main", getExtensionStatuses: () => data.getExtensionStatuses(), getAvailableProviderCount: () => 1, onBranchChange: (h) => data.onBranchChange(h) };
 	const handlers = new Map(), sm = SessionManager.inMemory("/tmp");
 	let footer, row, working;
-	const pi = withPhiHost({ events: createEventBus(), on: (e, h) => handlers.set(e, [...(handlers.get(e) ?? []), h]), registerTool() {}, registerCommand() {}, registerShortcut() {}, getActiveTools: () => [], getAllTools: () => [], appendEntry() {}, sendMessage() {} });
+	const pi = withPhiHost({ events: createEventBus(), on: (e, h) => handlers.set(e, [...(handlers.get(e) ?? []), h]), registerTool() {}, registerCommand() {}, registerShortcut() {}, getActiveTools: () => [], getAllTools: () => [], appendEntry() {}, sendMessage() {} }, setScreenPart);
 	const ctx = {
 		cwd: "/tmp", sessionManager: sm, mode: "tui", hasUI: true, isIdle: () => true, hasPendingMessages: () => false, thinkingLevel: "high",
 		model: { provider: "p", id: "opus-x", name: "Opus X", reasoning: true, contextWindow: 200_000 },

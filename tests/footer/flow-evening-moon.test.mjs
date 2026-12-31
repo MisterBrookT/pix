@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base 2027-01-01: the same checks, only the stand-in host changed (tests/footer/phi-host.mjs); no plugin code changed
 // brook 12-16: "Footer: replace the 'evening: wrap up' text with one small moon icon (same spot, same rule: only in the
 // evening; tooltip 'evening' on the page). Remove the output speed (tok/s) from the footer and its code; keep the
 // cache-hit rate and context." End to end: the Mac footer plugin builds the footer from real statuses and a finished
@@ -14,7 +15,7 @@ const { launch, settle, startFakeHub, STATE } = await import("../helpers/ui-net.
 const jiti = (await import("jiti")).createJiti(import.meta.url);
 const { remoteAppHtml } = await import("../../plugins/remote/web/build.ts");
 const { default: footer } = await jiti.import("../../plugins/footer/index.ts");
-const { phoneFooter } = await jiti.import("../../plugins/core/screen-state.ts");
+const { phoneFooter, setScreenPart } = await jiti.import("../../plugins/core/screen-state.ts");
 const { healthStatus } = await jiti.import("../../plugins/health/index.ts");
 const { loadConfig } = await jiti.import("../../plugins/health/rules.ts");
 
@@ -27,7 +28,7 @@ async function macFooter(t, hour) {
 	const health = healthStatus(at(hour), loadConfig());
 	if (health) statuses.set("phi-health", health);
 	const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	withPhiHost(pi); footer(pi);
+	withPhiHost(pi, setScreenPart); footer(pi);
 	let fac;
 	const usage = { input: 1000, output: 300, cacheRead: 9000, cacheWrite: 0, cost: { total: 0 } };
 	const reply = { role: "assistant", usage, timestamp: Date.now() - 5000, content: [] };

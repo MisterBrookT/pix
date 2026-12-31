@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/core/model-auto.test.mjs with the plugins they test.
 // brook 11-04: the footer said only "(auto low)". It shows the real model behind Auto, by its short name since 12-21
 // (footer/short-name.ts): "Auto: Sol 6.1, low",

@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 11-10: "todo we also use update_plan, that's simpler way to understand", plus "we can also add explanation".
 // One call sends the whole plan, like Codex: { plan: [{ step, status: pending|in_progress|completed, after?, job? }], explanation? }.
 // No ids, parentId, agent or blocked style. Keep inline "(after 1, 2)" and the job-end reminder. Old todo state still

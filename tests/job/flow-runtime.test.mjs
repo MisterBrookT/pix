@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";

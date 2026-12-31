@@ -1,4 +1,5 @@
 // @area ui-mac @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-22 (task standalone-ui): "decouple UI plugins from Phi for Pi standalone. Use Pi native behavior and
 // optional lazy host via shared/host-services.ts; no dropped features." update_plan works in plain Pi: the plan text,
 // the widget, the restore from the session and the job-end reminder need no Phi app.

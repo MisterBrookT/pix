@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // @passes-on-base 12-10: only removes two cap examples now covered by tests/account/flow-model-window-model.test.mjs
 import "./phi-host.mjs";

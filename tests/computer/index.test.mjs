@@ -1,4 +1,5 @@
 // @area tools @speed commit @mac
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";

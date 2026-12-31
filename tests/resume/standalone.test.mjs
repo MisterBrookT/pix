@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-22: resume loads and works in plain Pi without the Phi app; callback errors go to the host when it
 // reports them and to the console otherwise.
 import assert from "node:assert/strict";

@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // @passes-on-base brook 2026-12-10 (timer never crashes): one assertion removed (other errors are now logged, not rethrown)
 // brook 11-12 23:17 (via 4u): a Pi session crashed, "pi exiting due to uncaughtException: This extension ctx is stale
 // after session replacement or reload" at showStatus <- update <- bash emitOutputUpdate <- Socket.handleData.

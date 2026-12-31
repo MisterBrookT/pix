@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/flow-package.test.mjs with the plugins they test.
 import test from "node:test";
 import assert from "node:assert/strict";

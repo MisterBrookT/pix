@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // 2026-12-16: "only brook puts items on his 4u list"; intake may still surface a person's ask.
 import assert from "node:assert/strict";
 import test from "node:test";

@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // tools 2026-12-26: with a macOS permission missing, a computer call opened a dialog and hung until the script timed out.
 // Rule: the call fails at once, names the switch and the app, and never asks; only the check action asks. Real bridge, fake helper.
 import assert from "node:assert/strict";

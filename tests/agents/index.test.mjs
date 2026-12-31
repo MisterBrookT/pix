@@ -1,4 +1,5 @@
 // @area agents @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 12-13 (docs/agents.md): "the agents extension reads PHI_AGENT at session start and applies the role
 // (prompt replace/append, tools allowlist, model, thinking); /agent <role> in a running session. With no workflow, nothing
 // changes: every session is plain pi."

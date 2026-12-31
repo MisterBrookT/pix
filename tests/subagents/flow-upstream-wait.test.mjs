@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 11-10 "do them all" (flaky tests): run from inside a Pi subagent, PI_SUBAGENT_CHILD=1 leaked in and the plugin
 // under test acted as a child (health lets children through; subagents registers no subagent tool), so these failed
 // whenever the suite ran from a worker. This file tests a top-level session: clear it before any plugin loads.

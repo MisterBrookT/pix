@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-21: "Auto routes Gemini 4 Neon first: Neon -> Fable 5.2 -> Opus 5.5 -> Astra 6.3 (the order of
 // settings.json enabledModels). A Neon limit costs at most one failed request, then Auto stays on Fable until Neon's
 // reset time and comes back to Neon after it. Footer shows 'Auto: Fable 5.2' while Neon is out." Also: 'fetch failed'

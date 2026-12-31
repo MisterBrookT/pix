@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: only the event name changed (phi: to pix:), and the base heard both; tests/scripts/interface.test.mjs fails there
 // brook 2026-12-22: history, editor and resume load and work in plain Pi without the Phi app; under Phi the host adds
 // the specialist exposure through the lazy host services.
 import assert from "node:assert/strict";

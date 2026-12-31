@@ -1,4 +1,4 @@
-// @area tools @speed pr
+// @area tools @speed pr @both
 // brook 2026-12-25 ("do all, autonomous and ambitious": pi-x works without phi): "Give the pi-x repo its own phi.db,
 // phi-home and tmux-server helpers, so its plugins stop importing phi's core for them."
 // Two programs, one file: phi's helper (plugins/core/phidb.ts) and ours (plugins/shared/phidb.ts) follow one written format.

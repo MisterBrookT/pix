@@ -9,17 +9,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { notReadLive } from "./not-read-live.mjs";
 import { lookPin, realPin } from "./pi-pin.mjs";
 import { pixHome } from "../plugins/shared/phi-home.ts";
 import { resolveCommit } from "./update.mjs";
 
 const REPO = "https://github.com/MisterBrookT/pix.git", TRIES = 2, ASKS = 4, UPDATE_MS = 20 * 60_000;
 
-/** The same rule as phi's scripts/release.mjs notReadLive (phi owns it; tools 12-26). tests/helpers and tests/fixtures are not in it. */
-const CI_LISTS = ["quarantine", "file-size-baseline", "knip-baseline", "types-baseline"].map(n => `tests/${n}.json`);
-const UNREAD = /^(tests\/(?!helpers\/|fixtures\/).+\.mjs|docs\/.+\.md)$/;
-/** True when the live version reads none of these files. Nothing known to have moved: false, so it is installed. */
-export const notReadLive = changed => changed.length > 0 && changed.every(f => CI_LISTS.includes(f) || UNREAD.test(f));
 /** The files that differ between the live commit and `sha`. Throws when git cannot tell. */
 export function movedFiles(home, live, sha, repo) {
 	resolveCommit(home, sha, repo);

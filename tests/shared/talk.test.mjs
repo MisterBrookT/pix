@@ -1,4 +1,4 @@
-// @area chat @speed commit
+// @area chat @speed commit @both
 // 2026-12-25 (milestone 5): pi-x has its own talk mode, open-question list and presence rule. While phi still sends through
 // its own copies, both run in one Pi process on the same state: what one queues or registers, the other must see.
 import assert from "node:assert/strict";

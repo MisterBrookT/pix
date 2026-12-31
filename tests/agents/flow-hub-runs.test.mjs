@@ -1,4 +1,4 @@
-// @area agents @speed pr
+// @area agents @speed pr @both
 // brook 12-14 (docs/agents.md): "The hub runs subagents: a run store replayed with engine.replay, the
 // engine's effects carried out by the hub (start_session through launchPi in a tmux the hub owns, PHI_AGENT, PHI_RUN, parent
 // = the starting session), finish/heartbeat routes, deadlines, at most 2 subagents at once (the rest queue). On hub start,

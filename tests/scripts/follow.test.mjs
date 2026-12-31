@@ -7,7 +7,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { look, movedFiles, notReadLive } from "../../scripts/follow.mjs";
+import { look, movedFiles } from "../../scripts/follow.mjs";
+import { notReadLive } from "../../scripts/not-read-live.mjs";
 
 function world(o = {}) {
 	const w = { on: true, live: "aaa", main: "aaa111", state: {}, tried: [], told: [], logged: [], moved: ["plugins/a.ts"], result: { code: 0, out: "[update] live" }, ...o };

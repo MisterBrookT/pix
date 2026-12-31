@@ -3,13 +3,13 @@
 // files the diff can affect (scripts/test-select.mjs). These cases run the runner; none reads its source or the workflows.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { runFiles } from "../../scripts/test-run.mjs";
-import { affected } from "../../scripts/test-select.mjs";
+import { affected, bothSides } from "../../scripts/test-select.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const read = f => readFileSync(root + f, "utf8");
@@ -31,6 +31,19 @@ test("a change to the 4u page picks the tests that open it, in CI and not in the
 });
 
 // 2026-12-26: the nightly said flow-hub-runs failed once and passed alone, without its error, so nobody could find the cause.
+// tools 2027-01-01: the 10 riskiest tests with real phi run on every PR that makes a release, not only when an import leads to them.
+test("@both: only on the first line; the runner adds them to a code change and not to a tests-only one", () => {
+	const dir = mkdtempSync(join(tmpdir(), "both-")); writeFileSync(join(dir, "a.mjs"), "// @area x @speed pr @both\n"); writeFileSync(join(dir, "b.mjs"), "// @area x\n// @both\n");
+	assert.deepEqual(bothSides(["a.mjs", "b.mjs"], dir), ["a.mjs"]);
+	const repo = mkdtempSync(join(tmpdir(), "both-repo-")), git = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...a], { cwd: repo, encoding: "utf8" }).stdout.trim();
+	cpSync(join(root, "scripts"), join(repo, "scripts"), { recursive: true }); cpSync(join(root, "plugins/shared"), join(repo, "plugins/shared"), { recursive: true });
+	for (const [f, text] of Object.entries({ "package.json": "{}", "tests/x/marked.test.mjs": "// @area x @speed pr @both\n", "tests/x/other.test.mjs": "// @area x @speed pr\n", "docs/a.md": "a", "plugins/z/a.ts": "" })) { mkdirSync(dirname(join(repo, f)), { recursive: true }); writeFileSync(join(repo, f), text); }
+	symlinkSync(realpathSync(join(root, "node_modules")), join(repo, "node_modules"));
+	git("init", "-q"); git("add", "scripts", "plugins", "tests", "docs", "package.json"); git("commit", "-qm", "base"); const base = git("rev-parse", "HEAD");
+	const picked = f => { writeFileSync(join(repo, f), "// changed\n"); const r = spawnSync(process.execPath, ["scripts/test.mjs", "--affected", "--base", base, "--list"], { cwd: repo, encoding: "utf8", env: { ...process.env, CI: "1" } }); assert.equal(r.status, 0, r.stderr); return r.stdout.split("\n").filter(l => l.startsWith("tests/")); };
+	assert.deepEqual(picked("docs/a.md"), [], "docs only"); assert.deepEqual(picked("plugins/z/a.ts"), ["tests/x/marked.test.mjs"], "code no import leads from");
+});
+
 test("a flaky file is printed with the error of its first run", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "flaky-")), file = join(dir, "once.test.mjs"), printed = [];
 	writeFileSync(file, `import test from "node:test"; import { existsSync, writeFileSync } from "node:fs";

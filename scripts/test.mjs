@@ -8,7 +8,8 @@
 //                             or tmux or ran > 2 s (the base's scripts/test-fast.mjs); prints what it left to CI
 //   --slow                    npm run test:slow: those left-out files, under the machine-wide heavy lock (scripts/heavy-lock.mjs)
 //   --all                     the whole tier, unfiltered: CI and the nightly; refused on the Mac
-//   --affected --base <sha>   CI: only the files the diff since <sha> can affect (the whole tier on a foundation change)
+//   --affected --base <sha>   CI: only the files the diff since <sha> can affect (the whole tier on a foundation change), and those
+//                             marked @both, unless the diff makes no release (tests, docs)
 //   --base-check              of the selected files, the new or changed ones must fail on the base's code (base-check.mjs);
 //                             CI runs it in each job, where the browser and phi those files need are there
 //   --list-browser            print how many selected files need a browser (CI installs Playwright only then)
@@ -28,8 +29,9 @@ import { fileURLToPath } from "node:url";
 import { runFiles, shardOf, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
 import { leftLine, localPick } from "./test-fast.mjs";
 import { heavyLock } from "./heavy-lock.mjs";
-import { affected } from "./test-select.mjs";
+import { affected, bothSides } from "./test-select.mjs";
 import { phiFilesOf, phiLinked } from "./needs-phi.mjs";
+import { notReadLive } from "./not-read-live.mjs";
 import { quarantinedFiles } from "./quarantine.mjs";
 import { baseCheck } from "./base-check.mjs";
 import { withoutPreload } from "./preload-check.mjs";
@@ -69,7 +71,9 @@ const changed = base ? [...new Set([...git(["diff", "--name-only", base]), ...(l
 if ((args.includes("--affected") || local) && base) {
 	const a = affected(changed, pick, { root, ...(fastOnly ? { near: false, direct: true } : {}) });
 	console.log(`[test] affected: ${a.files.length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
-	pick = pick.filter(f => a.files.includes(f));
+	const both = local || notReadLive(changed) ? [] : bothSides(pick, root), more = both.filter(f => !a.files.includes(f));
+	if (more.length) console.log(`[test] marked @both, always run: ${more.length} more`);
+	pick = pick.filter(f => a.files.includes(f) || more.includes(f));
 	// brook 2026-12-21 (via tools): "npm test on the Mac takes <= 10 s ... anything that starts a browser, a hub, a Pi or tmux
 	// is CI-only; keep one explicit command for the slow affected ones."
 	if (fastOnly) {
@@ -95,8 +99,9 @@ console.log(`[test] ${pick.length} files (tier ${tier}${browser ? ", browser" : 
 if (tier === "nightly") console.log(`[test] property tests: PHI_FC_SEED=${process.env.PHI_FC_SEED ??= String((Number(process.env.GITHUB_RUN_ID) || Date.now()) % 2 ** 31)}`);
 const saveResult = r => { if (resultOut) writeFileSync(resultOut, JSON.stringify({ ...r, ...(tier === "nightly" ? { seed: Number(process.env.PHI_FC_SEED) } : {}) })); };
 if (!pick.length) { saveResult({ files: 0, failed: [], flaky: [] }); process.exit(0); }
+const marked = new Set(bothSides(pick, root)); // a marked file blocks, quarantined or not
 const own = new Set(changed.filter(p => /\.test\.mjs$/.test(p)));
-const r = await runFiles(pick, { cwd: root, rerun: f => !own.has(f), nonBlocking: ci && tier !== "nightly" ? q.filter(f => !own.has(f)) : [] });
+const r = await runFiles(pick, { cwd: root, rerun: f => !own.has(f), nonBlocking: ci && tier !== "nightly" ? q.filter(f => !own.has(f) && !marked.has(f)) : [] });
 // The detached base has no linked Phi checkout. Only explicit quarantine can make a failure non-blocking.
 if (flakyOut && r.flaky.length) appendFileSync(flakyOut, r.flaky.map(file => JSON.stringify({ file, why: r.why[file] }) + "\n").join(""));
 saveResult({ files: pick.length, failed: r.failed, flaky: r.flaky });

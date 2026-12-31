@@ -6,7 +6,7 @@
 // If mac side have it, also remove it, keep consistent." So no "remote on" and no Memory link, Mac or phone.
 // links.json is dropped from the footer entirely. brook 12-20: ONE line: path (branch)  metrics  notices (talk, health) | model
 // right-aligned; narrow widths drop pieces in a fixed order (tests/footer/flow-one-line.test.mjs).
-import { withPhiHost } from "./phi-host.mjs";
+import { shown, withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -27,7 +27,6 @@ const { createJiti } = await import("jiti");
 const jiti = createJiti(import.meta.url);
 const footer = await jiti.import("../../plugins/footer/index.ts", { default: true });
 const { footerNotices } = await jiti.import("../../plugins/footer/status-text.ts");
-const { phoneFooter } = await jiti.import("../../plugins/core/screen-state.ts");
 
 const strip = (s) => s.replace(/\x1b\]8;;[^\x07]*\x07/g, "");
 async function mac(t, statuses) {
@@ -66,9 +65,9 @@ test("Mac footer: narrow, the path shortens from the left and the model stays", 
 });
 
 // brook 11-17: phone gets the same model, no memory field; 11-24: no pins, no state.
-test("phone footer fields come from the same model: metrics, notices, model; no pins or state", async (t) => {
+test("the fields handed to the phone come from the same model: metrics, notices, model; no pins or state", async (t) => {
 	await mac(t, working());
-	const p = phoneFooter();
+	const p = shown.footer;
 	assert.ok(!("pins" in p) && !("state" in p));
 	assert.equal(p.notices, "Working late until 22:09");
 	assert.ok(!("memory" in p) || !p.memory, "no memory (brook 11-17)");

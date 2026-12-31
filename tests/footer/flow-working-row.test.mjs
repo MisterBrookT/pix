@@ -1,7 +1,7 @@
 // @area ui-mac @speed commit
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-02: one row above the input for jobs and the check time; health and talk in the footer.
-import { withPhiHost } from "./phi-host.mjs";
+import { shown, withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -23,7 +23,6 @@ test("the status row: jobs and the one check time; health goes to the footer (br
 // to the phone went stale. Since 11-10 (core step 4d) the store is written by a status listener; no query event.
 test("the phone's status row is read live from the statuses, not from the last footer paint", async () => {
 	const { default: footer } = await createJiti(import.meta.url).import("../../plugins/footer/index.ts");
-	const { phoneFooter } = await createJiti(import.meta.url).import("../../plugins/core/screen-state.ts");
 	const handlers = new Map(), statuses = new Map();
 	const pi = { events: { on: (n, f) => handlers.set(n, f), emit: (n, d) => handlers.get(n)?.(d) }, on: (n, f) => handlers.set("pi:" + n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {} };
 	withPhiHost(pi); footer(pi);
@@ -31,7 +30,7 @@ test("the phone's status row is read live from the statuses, not from the last f
 	const ctx = { hasUI: true, cwd: "/tmp", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => [] }, ui: { setFooter: f => { footerFactory = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {}, onTerminalInput: () => () => {} }, model: { id: "m" }, getContextUsage: () => undefined };
 	await handlers.get("pi:session_start")?.({}, ctx);
 	const f = footerFactory({ requestRender() {} }, { fg: (_c, t) => t }, { getExtensionStatuses: () => statuses, onBranchChange: () => () => {}, getGitBranch: () => null });
-	const ask = () => phoneFooter().status;
+	const ask = () => shown.statusText;
 	assert.equal(ask(), undefined);
 	statuses.set("phi-background", "1 job running");  // set with no footer paint following
 	assert.equal(ask(), "1 background job running");

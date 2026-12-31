@@ -28,7 +28,7 @@ test("the lead gets one alert per climb while the numbers move, one note when it
 	const root = mkdtempSync(join(tmpdir(), "mem-alert-")); mkdirSync(join(root, "lead/inbox"), { recursive: true });
 	writeFileSync(join(root, "lead/me.json"), JSON.stringify({ name: "lead", cwd: "/", pid: process.pid, session: "s", at: T, status: "idle" }));
 	const owners = () => ({ lead: "lead", repos: {}, checks: {}, skip: [], atOnce: 1, asks: {} });
-	const run = (now, heap) => { for (let i = 0; i < 9; i++) recordUsage({ cpu: 1, rss: 1, heap: heap + i }, { name: "kairos", cwd: "/" }, now - i * MIN); return applyResults(checkSessionMemory(now), r => deliverAlert(r, { root, now, launch: async () => {} }), owners); };
+	const run = (now, heap) => { for (let i = 0; i < 9; i++) recordUsage({ cpu: 1, rss: 1, heap: heap + i }, { name: "kairos", cwd: "/" }, now - i * MIN); return applyResults(checkSessionMemory(now), r => deliverAlert({ to: "lead", from: "health", ...r }, { root, now, launch: async () => {} }), owners); };
 	const got = () => readdirSync(join(root, "lead/inbox")).map(f => JSON.parse(readFileSync(join(root, "lead/inbox", f), "utf8")).text);
 	const alerts = () => got().filter(t => !/fixed/.test(t)).length, fixed = () => got().filter(t => /fixed/.test(t)).length;
 	for (let m = 0; m < 200; m += 10) await run(T + m * MIN, 1300 + m);

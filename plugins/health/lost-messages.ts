@@ -1,14 +1,15 @@
 // Chat messages that were sent but never reached the receiver's session (tools 2026-12-26: 5 of 223 in one evening, found by
-// comparing the chat log with the session files by hand). Once an hour: every message of the log that is at least 30 min old
+// comparing the chat log with the session files by hand). Once an hour: every message of the log that is old enough (30 min)
 // is looked up once in the receiver's session files. One that still waits (inbox, kept, talk mode) is looked up again later.
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { limitsOf } from "./settings.ts";
 import { chatRoot, dirOf, forward, type Peer } from "../chat/chat.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { userAgent } from "../shared/phi-home.ts";
 
-const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS, SETTLE_MS = HOUR_MS / 2, CHUNK = 4 << 20;
+const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS, CHUNK = 4 << 20;
 interface Sent { at: string; from: string; to: string; text: string }
 interface State { ran: number; upTo: string; waiting: Sent[]; lost: Sent[]; text?: string }
 const KEY = "health-lost-messages";
@@ -87,7 +88,7 @@ function tellOf(lost: Sent[]): string {
 
 /** The next look: what was sent since the last one, and what still waited then. */
 async function look(s: State | undefined, now: number, o: { root: string; sessions: string }): Promise<State> {
-	const day = stamp(now - DAY_MS), upTo = stamp(now - SETTLE_MS), fresh = await sentSince(join(o.root, "log.md"), s && s.upTo > day ? s.upTo : day).catch(() => []);
+	const day = stamp(now - DAY_MS), upTo = stamp(now - limitsOf("lost-messages").minutes! * 60_000), fresh = await sentSince(join(o.root, "log.md"), s && s.upTo > day ? s.upTo : day).catch(() => []);
 	const r = await lookUp([...s?.waiting ?? [], ...fresh.filter(m => m.at <= upTo)], o), lost = [...s?.lost ?? [], ...r.lost].filter(m => m.at > day);
 	// 2026-12-26: the alert came again each time an old message left the 24 h and the count fell. Only a newly lost one is news.
 	return { ran: now, upTo, waiting: r.waiting, lost, text: !r.lost.length && s?.text ? s.text : tellOf(lost) };

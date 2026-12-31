@@ -11,9 +11,13 @@
 
 ## When an alert comes
 
-- An alert goes to the session that owns the check, never to 4u. The owners are in `~/.phi/config/owners.json` (format: `owners.ts`); a check that is not listed goes to the lead. Without that file nobody is told, and `/health` says so in red.
-- The checks are in `runner.ts`, the memory and disk limits in `resources.ts`. A session whose own memory stays over 1.2 GB is told once per climb (`session-memory.ts`). Run them once by hand: `node plugins/health/runner.ts`.
-- A nightly failure keeps one issue per test file. At most 2 files a night are handed out, to the session that opened the PR that broke it, else to the repo's owner. Still broken 2 nights later, the lead is told once.
+- Every alert goes to one session, the `receiver` in `~/.pix/config/health.json`. It judges, then hands it to the right session; the alert names who that probably is. An alert that is open stays with the session that has it, up to its "fixed" note.
+- The same file holds all limits and on/off per rule (`settings.ts` has the format and the defaults). A rule that is off is still checked and shown on the Health page, but nobody is told. A missing or wrong file: the lead in `owners.json` gets the alerts, and `/health` says so in red.
+- `/health alerts` and the page's Health section (the inspector's +) show what happened in 7 days and the rules. "Handed to" is only shown when the receiver's message has `Alert (<key>)` in it.
+- `owners.json` gives out the issues (`owners.ts`). Without it no issue is given out.
+- The checks are in `runner.ts`. Run them once by hand: `node plugins/health/runner.ts`.
+- A nightly failure keeps one issue per test file. At most 2 files a night are told; still broken 2 nights later, once more.
+- Other programs send with `scripts/alert.mjs` to a session they choose; the page lists those apart.
 - The first full index of agent time runs by hand: `node plugins/health/time-store.ts [days]`.
 
 Check: `node scripts/test.mjs tests/health/*.test.mjs`.

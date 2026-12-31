@@ -6,6 +6,7 @@ import { devSections, devSummary, repoSections, type DevCache } from "./dev.ts";
 import { DEV_REPOS, type DevRepo, repoNames } from "./dev-repos.ts";
 import { macSections, macSummary, readMac, type MacSample, type ProcUsage } from "./mac.ts";
 import { reportText } from "./report.ts";
+import { alertsData, alertsSections } from "./alerts.ts";
 import type { Section } from "./view.ts";
 import { claudeCodeVersion } from "../pi-anthropic/fingerprint.ts";
 import { execFileSync } from "node:child_process";
@@ -15,7 +16,7 @@ import { basename, join } from "node:path";
 import { userPhi } from "../shared/phi-home.ts";
 
 const DAY = 86400_000;
-export const VIEWS = ["dev", "agents", "mac", "rhythm"] as const;
+export const VIEWS = ["alerts", "dev", "agents", "mac", "rhythm"] as const;
 /** What the Phi app adds to /health: the dev cache the runner fills, the configured repos, the per-session CPU rows, slash-command counts. */
 export type HealthParts = { dev?: () => DevCache | undefined; repos?: () => DevRepo[]; procUsage?: ProcUsage; usage?: () => string; owners?: () => string | undefined; issues?: () => string | undefined };
 export type Sources = { dev: () => DevCache | undefined; mac: () => MacSample; repos?: () => DevRepo[]; usage?: () => string; owners?: () => string | undefined; issues?: () => string | undefined; agents: (args: string, now: number) => string[]; sessions: (now: number) => string[]; cores: number; host?: () => { running?: string; live?: string }; claude?: () => ClaudeVersions };
@@ -74,6 +75,7 @@ export function view(args: string, src: Sources = realSources(), now = Date.now(
 	const [w = "", ...rest] = String(args ?? "").trim().split(/\s+/), more = rest.join(" ");
 	const safe = (f: () => Section[]): Section[] => { try { return f(); } catch (e) { return [{ title: "Error", red: true, lines: [String((e as Error)?.message ?? e)] }]; } };
 	if (w === "dev") return safe(() => devSections(src.dev(), now, devRepos(), src.repos || src.dev() ? undefined : NO_DEV));
+	if (w === "alerts") return safe(() => alertsSections(alertsData(now)));
 	if (w === "mac") return safe(() => macSections(src.mac(), src.cores));
 	if (w === "agents") return safe(() => [{ title: "Agents", lines: more === "usage" ? (src.usage?.() ?? NO_USAGE).split("\n") : src.agents(more, now) }]);
 	if (w === "rhythm") return safe(() => [{ title: "Rhythm", lines: reportText(Math.min(90, Math.max(1, parseInt(more, 10) || 14)), now).split("\n") }]);
@@ -90,4 +92,4 @@ export function view(args: string, src: Sources = realSources(), now = Date.now(
 	].filter((p): p is { red: boolean; text: string } => !!p).sort((a, b) => Number(b.red) - Number(a.red));
 	return [{ title: "Health", lines: [...parts.map(p => `${p.red ? "✗" : "-"} ${p.text}`), "", usage(devRepos())] }];
 }
-export const usage = (repos: DevRepo[] = DEV_REPOS) => `/health dev | /health <repo> (${repos.map(r => r.name).join(", ")}) | /health agents [week|day] [repo] | /health mac | /health rhythm [days]`;
+export const usage = (repos: DevRepo[] = DEV_REPOS) => `/health alerts | /health dev | /health <repo> (${repos.map(r => r.name).join(", ")}) | /health agents [week|day] [repo] | /health mac | /health rhythm [days]`;

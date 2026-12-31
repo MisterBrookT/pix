@@ -13,7 +13,7 @@ import { join } from "node:path";
 const owners = () => ({ lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 });
 const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
-const { applyResults, runChecks, CHECKS, checkSources, checkModel, checkNightly, toldHere, HEALTH } = await import("../../plugins/health/runner.ts");
+const { applyResults, runChecks, CHECKS, checkSources, checkModel, checkNightly, toldHere } = await import("../../plugins/health/runner.ts"), { HEALTH } = await import("../../plugins/health/tell.ts");
 
 test("health alerts never change the 4u list", async () => {
 	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:sources" }, dir, { kind: "direct-prompt" });
@@ -25,7 +25,7 @@ test("health alerts never change the 4u list", async () => {
 
 // brook 12-06 (config PR 2): + config, a config.json that breaks the schema while Phi runs.
 test("the checks are the small agreed list, Mac load is not one of them", () => {
-	assert.deepEqual(CHECKS.map(c => c.id), ["config", "data-home", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "old-versions", "nightly", "memory", "disk"]);
+	assert.deepEqual(CHECKS.map(c => c.id), ["config", "data-home", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "old-versions", "nightly", "memory", "memory-critical", "disk"]);
 	assert.ok(!existsSync(new URL("../../plugins/health/load-watch.ts", import.meta.url)), "load-watch is gone");
 	assert.ok(!existsSync(new URL("../../plugins/foryou/account-alert.ts", import.meta.url)), "account-alert folded into the runner");
 });
@@ -108,18 +108,19 @@ test("a red night on a reverted pi: main's own failure is told", () => {
 
 // memory, disk and sources carry daily: their hours and counts move all the time, and a changed text would be a new alert.
 // brook 12-10 (approved plan): "health check goes directly to corresponding agents, deterministic, by rule match".
-test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", async () => {
+// brook 2027-01-01: to the one receiver (flow-one-receiver); the check's owner in owners.json is a hint.
+test("a failing check names its owner; a pass sends 'fixed'", async () => {
 	const sent = [], deliver = async r => { sent.push(r); };
 	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "sources", fail: "no good read" }], deliver, owners);
-	assert.deepEqual(sent, [{ to: "ops", from: HEALTH, key: "memory", text: "swap 4 of 5 GB", daily: true }, { to: "app", from: HEALTH, key: "nightly", text: "", fixed: true },
-		{ to: "main", from: HEALTH, key: "sources", text: "no good read", daily: true }], "a check nobody listed goes to the lead");
+	assert.deepEqual(sent, [{ key: "memory", text: "swap 4 of 5 GB", daily: true, likely: "ops" }, { key: "nightly", fixed: true },
+		{ key: "sources", text: "no good read", daily: true }], "a check nobody listed has no hint");
 	assert.deepEqual(r.sent, ["memory", "sources"]);
 });
 
 test("a nightly alert carries its run to delivery, so it is sent once per run", async () => {
 	const sent = [], deliver = async r => { sent.push(r); };
 	await applyResults([{ id: "nightly", fail: "nightly: red", run: "2026-12-16T20:12:14Z" }], deliver, owners);
-	assert.deepEqual(sent, [{ to: "app", from: HEALTH, key: "nightly", text: "nightly: red", run: "2026-12-16T20:12:14Z" }]);
+	assert.deepEqual(sent, [{ key: "nightly", text: "nightly: red", run: "2026-12-16T20:12:14Z", likely: "app" }]);
 });
 
 test("4u model step: one error is one alert, however many rounds it lasts", async () => {

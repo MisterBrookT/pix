@@ -11,8 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { answerAsHost } from "../session/host-bus.mjs";
 
-const PLUGINS = ["../../plugins/core/capabilities.ts", "../../plugins/footer/index.ts", "../../plugins/health/index.ts", "../../plugins/pi-anthropic/index.ts", "../../plugins/pi-codex/index.ts", "../../plugins/terminal-support/index.ts"];
+const PLUGINS = ["../../plugins/footer/index.ts", "../../plugins/health/index.ts", "../../plugins/pi-anthropic/index.ts", "../../plugins/pi-codex/index.ts", "../../plugins/terminal-support/index.ts"];
 
 // Track live intervals: every setInterval adds its handle, clearInterval removes it.
 const live = new Set();
@@ -38,8 +39,7 @@ async function session() {
 			setFooter: f => { if (typeof f === "function") keep(f(fake, theme, footerData)); },
 		}, { get: (t, k) => k in t ? t[k] : () => {} }),
 	};
-	const { registerServices } = await jiti.import("../../plugins/remote/session/services.ts");
-	registerServices(pi, [process.cwd()]);
+	answerAsHost(pi);
 	for (const p of PLUGINS) (await jiti.import(p, { default: true }))(pi);
 	const emit = async (e, ev = {}) => { for (const h of handlers.get(e) ?? []) { try { await h(ev, ctx); } catch {} } };
 	await emit("session_start", { reason: "startup" });

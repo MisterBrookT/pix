@@ -15,7 +15,7 @@ const chat = await jiti.import("../../plugins/chat/chat.ts");
 const peer = (name, extra = {}) => ({ name, cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", ...extra });
 
 // One fake Pi with a real session name; returns its handlers and the chat tool.
-const { hostEvents } = await import("../helpers/host-events.mjs");
+const { hostEvents } = await import("../session/host-bus.mjs");
 async function session(root, t, { cwd, sid, name }) {
   process.env.PHI_CHAT_DIR = root;
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });

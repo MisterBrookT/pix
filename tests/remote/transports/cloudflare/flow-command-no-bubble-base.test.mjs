@@ -10,13 +10,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { statusPart } from "../../../../plugins/core/screen-state.ts";
 import { setTalk } from "../../../../plugins/shared/talk.ts";
-import { hostEvents } from "../../../helpers/host-events.mjs";
-import { bindStatusHost, footerNotices, statusRowText } from "../../../../plugins/footer/status-text.ts";
+import { hostEvents } from "../../../session/host-bus.mjs";
+import { bindStatusHost, footerNotices, statusPart, statusRowText } from "../../../../plugins/footer/status-text.ts";
 import { createJiti } from "jiti";
-import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { piSession, say } from "../../../helpers/pi-session.mjs";
 
 process.env.PHI_HOME ??= mkdtempSync(join(tmpdir(), "phi-cmd-")); // talk state stays out of ~/.phi

@@ -9,7 +9,7 @@ import { join } from "node:path";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-presence-"));
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hostEvents } from "../helpers/host-events.mjs";
+import { hostEvents } from "../session/host-bus.mjs";
 const { brookOnline, markBrookMessage, lastBrookMessage, BROOK_ONLINE_MIN, offlineNote } = await import("../../plugins/shared/presence.ts");
 const { askQuestion } = await import("../../plugins/shared/ask-question.ts");
 const { default: register } = await import("../../plugins/question/index.ts");

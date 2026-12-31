@@ -19,7 +19,6 @@ const w = (f, v) => { mkdirSync(join(f, ".."), { recursive: true }); writeFileSy
 w(join(H, "config.json"), { knobs: { reload: { afterDeploy: "now" } }, accounts: [{ id: "a", label: "A" }] });
 
 const jiti = createJiti(import.meta.url);
-const cfg = await jiti.import("../../plugins/core/config.ts");
 const db = await jiti.import("../../plugins/shared/phidb.ts");
 w(join(H, "accounts-usage.json"), { a: { left: 40, checkedAt: 1 } }); // an old file: never read
 db.kvSet("accounts-usage", { a: { left: 41, checkedAt: 1 } });
@@ -32,7 +31,7 @@ db.kvSet("session-accounts", { s1: { active: "a", at: 1 } });
 test("kv fast is a boolean", async () => {
 	db.kvSet("fast", { enabled: true });
 	const { default: fastMode } = await jiti.import("../../plugins/fast-mode/index.ts");
-	const { hostEvents } = await import("../helpers/host-events.mjs");
+	const { hostEvents } = await import("../session/host-bus.mjs");
 	const on = {}; fastMode({ on: (e, h) => { on[e] = h; }, registerCommand() {}, registerTool() {}, events: hostEvents() });
 	await on.session_start?.({}, { hasUI: false, ui: { notify() {}, setStatus() {} }, model: undefined });
 	assert.equal(db.kvGet("fast"), true);

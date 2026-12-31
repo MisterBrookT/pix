@@ -2,25 +2,29 @@
 // @passes-on-base 2026-12-29: registers the settings (phi #406) and gateway (phi #473) routes where phi has them; the released phi has no gateway yet, and the rule is older
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { pageRoutes, sessionRoutes } from "../../../../plugins/remote/api/session-routes.ts";
 import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { registerHubPlugin } from "../../../../plugins/shared/hub-plugin.ts";
-import { forYouRelayAllowed } from "../../../../plugins/foryou/hub.ts";
-import { relay as accountsRelayAllowed } from "../../../../plugins/account/hub.ts";
 import { macControlsRelayAllowed } from "../../../../plugins/remote/mac/mac-controls.ts";
 import { codeRelayAllowed } from "../../../../plugins/remote/hub/code-server.ts";
 import { inspectorRelayAllowed } from "../../../../plugins/remote/hub/inspector-routes.ts";
 import { groupsRelayAllowed } from "../../../../plugins/remote/hub/groups.ts";
-import { relay as agentsRelayAllowed } from "../../../../plugins/agents/hub.ts";
-import { relay as boardRelayAllowed } from "../../../../plugins/board/hub.ts";
 import { modelRolesRelayAllowed } from "../../../../plugins/remote/hub/model-roles.ts";
 import { openQuicklyRelayAllowed } from "../../../../plugins/remote/hub/open-quickly.ts"; // base 9caf3be9: the switcher's Open quickly
 
-// The plugins register these when Pi loads them (foryou, question, phi-anthropic, remote index.ts); the hub service reads
-// each plugin's hub.ts `relay` (agents).
-for (const [name, rule] of [["board", boardRelayAllowed], ["open-quickly", openQuicklyRelayAllowed], ["foryou", forYouRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
+// pix's plugins: each hub.ts's `relay`, found in the folder as the hub service finds them. No list to forget (2027-01-01: Health was missing
+// from it), and reading the folder makes CI run this test for any change in it (scripts/test-select.mjs).
+const plugins = new URL("../../../../plugins/", import.meta.url), found = [];
+for (const name of readdirSync(plugins)) {
+	const file = new URL(`${name}/hub.ts`, plugins);
+	if (!existsSync(file)) continue;
+	const { relay } = await import(file.href);
+	if (relay) { registerHubPlugin(name, () => ({}), relay); found.push(name); }
+}
+// phi's own, by name.
+for (const [name, rule] of [["open-quickly", openQuicklyRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
 	registerHubPlugin(name, () => ({}), rule);
 
 // phi's own accounts routes. A phi without that file has none, so there is nothing to register.
@@ -96,7 +100,7 @@ export function blockedRoutes(html) {
 // Rule (brook 11-09): every user-visible change reaches the iPhone too: each route the phone page calls is in
 // relayAllowed, so it works through the relay and not only on the Mac.
 test("every api route the phone page calls passes relayAllowed", () => {
-	assert.ok(phoneRoutes(remoteAppHtml).length > 50, "the scan finds the page's api calls");
+	assert.ok(phoneRoutes(remoteAppHtml).length > 50, "the scan finds the page's api calls"); assert.ok(["foryou", "health"].every(x => found.includes(x)), String(found));
 	// brook 12-13: Reveal in Finder / Open in VS Code act on the Mac itself; the phone hides them (base inspector PR 3).
 	assert.deepEqual(blockedRoutes(remoteAppHtml), ["POST /api/reveal"]);
 });

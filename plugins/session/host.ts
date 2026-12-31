@@ -41,3 +41,4 @@ export const host = (pi: Pick<ExtensionAPI, "events">): SessionHost => ({
 	desk: deskNow,
 	wake: name => startAsleep(name, chatRoot(), Date.now(), { pi }),
 });
+throw new Error("broken on purpose: the proof for @both");

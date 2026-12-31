@@ -28,6 +28,7 @@ export const RULES: Rule[] = [
 	rule("4u-daemon", "4u stopped", { hours: 1 }, l => `4u finished no round for ${n(l.hours!, "hour")}`),
 	rule("msgsync", "Message sync", {}, () => "msgsync's own check says it is late or failing"),
 	rule("lost-messages", "Lost messages", { minutes: 30 }, l => `A chat message has not reached its session after ${n(l.minutes!, "minute")}`),
+	rule("unread-wake", "Session not woken", { tries: 3 }, l => `A session with unread mail could not be woken in ${l.tries} tries`),
 	rule("job-left", "Unheard job", { hours: 1 }, l => `A job ended ${n(l.hours!, "hour")} ago and its session never came back`),
 	rule("config", "Config file", {}, () => "config.json has a mistake in it"),
 	rule("data-home", "Data folder", {}, () => "An older pix wrote its data in the old folder"),

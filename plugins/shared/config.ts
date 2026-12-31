@@ -19,6 +19,7 @@ import { config as account } from "../account/config.ts";
 import type { RoutingSpec } from "../account/routing-spec.ts";
 import type { AccountEntry } from "../account/store.ts";
 import { config as agents } from "../agents/config.ts";
+import { config as chat, type ChatKnobs } from "../chat/config.ts";
 import { config as foryou } from "../foryou/config.ts";
 import type { ForyouSettings } from "../foryou/defaults.ts";
 import { config as health } from "../health/config.ts";
@@ -40,6 +41,7 @@ import { replaceJson } from "./replace-file.ts";
 
 interface Config {
 	knobs: {
+		chat: ChatKnobs;
 		health: HealthKnobs;
 		dev: { repos: DevRepo[]; issueRepo?: string };
 		jobs: JobKnobs;
@@ -55,7 +57,7 @@ interface Config {
 }
 
 /** Every plugin's config part. */
-export const configParts: readonly ConfigPart[] = [account, agents, foryou, health, job, piAnthropic, phiCodex, session, subagents, update];
+export const configParts: readonly ConfigPart[] = [account, agents, chat, foryou, health, job, piAnthropic, phiCodex, session, subagents, update];
 
 const model = (role: string) => obj({
 	provider: str(/^[a-z][a-z0-9-]*$/, "provider name", "the Pi provider that serves it"),

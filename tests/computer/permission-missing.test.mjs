@@ -25,7 +25,7 @@ function start(now, fresh = now) {
 	const ui = { select: async () => { asked++; return "Cancel"; }, notify: (message, level) => notices.push({ message, level }) };
 	const ctx = { mode: "tui", hasUI: true, ui };
 	const query = { capabilityId: "computer", actions: [] };
-	events.emit("phi:capability-actions:query", query);
+	events.emit("pix:capability-actions:query", query);
 	return { run: () => tool.execute("id", { script: "return 1;" }, undefined, undefined, ctx), check: () => query.actions.find(a => a.verb === "check").run(ctx), asked: () => asked, notices };
 }
 

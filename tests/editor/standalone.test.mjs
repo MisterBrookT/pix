@@ -40,7 +40,7 @@ test("word completion suggests the rest of a word with no host", async () => {
 test("a word lookup that throws is reported to the Phi host, or to the console when none listens", async t => {
 	const boom = new Error("boom");
 	const bus = new EventEmitter(), seen = [];
-	bus.on("phi:services:query", services => { services.reportCallbackError = e => seen.push(e); });
+	bus.on("pix:services:query", services => { services.reportCallbackError = e => seen.push(e); });
 	new WordCompletion(() => { throw boom; }, { events: { emit: (e, d) => bus.emit(e, d) } }).suffix("abc");
 	assert.deepEqual(seen, [boom]);
 	const logged = t.mock.method(console, "error", () => {});

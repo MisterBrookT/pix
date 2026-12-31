@@ -55,9 +55,9 @@ test("the extension reports Pi events to Otty, and a wait, helpers and jobs from
 		assert.equal(out.at(-1), osc("idle"));
 		handlers.agent_start();
 		assert.equal(out.at(-1), osc("working", msg("Thinking...")));
-		events.emit("phi:question:open", { id: "q" });
+		events.emit("pix:question:open", { id: "q" });
 		assert.equal(out.at(-1), "\x1b]7501;state=blocked:app=pi:kind=question\x1b\\");
-		events.emit("phi:question:close", { id: "q" });
+		events.emit("pix:question:close", { id: "q" });
 		handlers.agent_settled();
 		assert.equal(out.at(-1), osc("idle"));
 		const parts = await import("../../plugins/shared/screen-parts.ts"), pi = { events };
@@ -69,7 +69,7 @@ test("the extension reports Pi events to Otty, and a wait, helpers and jobs from
 		handlers.agent_settled();
 		assert.equal(out.at(-1), osc("working", msg("1 worker running")));
 		parts.setPart(pi, "subagents", undefined);
-		listeners["phi:background-state:query"] = [state => { state.running = 2; }];
+		listeners["pix:background-state:query"] = [state => { state.running = 2; }];
 		handlers.agent_settled();
 		assert.equal(out.at(-1), osc("working", msg("2 jobs running")));
 		handlers.session_shutdown({ reason: "reload" });

@@ -71,7 +71,7 @@ for (const finishWhileBusy of [false, true]) {
 		else await prompting;
 		assert.equal(contexts.length, 2);
 		const before = { running: 0 };
-		api.events.emit("phi:background-state:query", before); // the public consumer's independent event contract
+		api.events.emit("pix:background-state:query", before); // the public consumer's independent event contract
 		assert.deepEqual(before, backgroundState(api));
 		assert.equal(before.running, 1);
 		assert.equal(before.jobs[0].state, "running");

@@ -39,7 +39,7 @@ function harness(entries = []) {
 	register({ on: (n, f) => { h[n] = f; }, registerVirtualModel: v => { vm = v; }, events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, sendMessage() {}, setModel: async m => { set.push(m); return true; } });
 	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s1", getEntries: () => entries }, modelRegistry: { getAll: () => CATALOG, find: (p, id) => CATALOG.find(m => m.provider === p && m.id === id) } };
 	const routed = async () => { const m = (await vm.route({}, ctx)).model; return `${m.provider}/${m.id}`; };
-	const label = () => { const q = {}; bus.get("phi:auto-model:query")(q); return `Auto: ${q.model.name}`; };
+	const label = () => { const q = {}; bus.get("pix:auto-model:query")(q); return `Auto: ${q.model.name}`; };
 	const fail = async (errorMessage, entry) => { h.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage }, messageEntryId: entry }, ctx); return h.agent_before_settle({ outcome: "error" }, ctx); };
 	return { h, ctx, routed, label, fail, set };
 }

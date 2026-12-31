@@ -56,7 +56,7 @@ test("no host: a step waiting on a job gets a reminder as a plain Pi message whe
 	const h = plain();
 	h.handlers.get("session_start")({}, h.ctx);
 	await h.tool.execute("t", { plan: [{ step: "wait for it", status: "in_progress", job: "j1" }] }, undefined, undefined, h.ctx);
-	h.events.emit("phi:background-job-end", { id: "j1", state: "completed" });
+	h.events.emit("pix:background-job-end", { id: "j1", state: "completed" });
 	const [m, o] = h.sent.at(-1);
 	assert.equal(m.customType, "phi-todo-state");
 	assert.match(m.content, /Job j1 completed: update step 1 \(wait for it\)/);

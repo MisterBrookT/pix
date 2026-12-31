@@ -37,7 +37,7 @@ test("under the Phi app fast mode has no command of its own: on, off and status 
   const { host } = await import("../plugins/fast-mode/host.ts"), actions = [];
   const { pi, names } = await registered("fast-mode", host());
   assert.deepEqual(names, { commands: [], tools: [] });
-  pi.events.emit("phi:capability-actions:query", { capabilityId: "fast", actions }); // what /tool asks
+  pi.events.emit("pix:capability-actions:query", { capabilityId: "fast", actions }); // what /tool asks
   assert.deepEqual(actions.map(a => a.verb).sort(), ["off", "on", "status"]);
 });
 

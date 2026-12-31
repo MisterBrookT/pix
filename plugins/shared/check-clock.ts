@@ -103,7 +103,7 @@ const SCHEDULES = Symbol.for("phi.check-schedules");
 export type CheckClock = ReturnType<typeof createCheckClock>;
 
 /** Asked on the bus as { clock }: the plugin that made the session's clock answers. */
-const CLOCK_QUERY = "phi:check-clock:query";
+const CLOCK_QUERY = "pix:check-clock:query";
 
 /** The session's one clock. The bus is what the plugins of a session share: Pi gives each plugin its own `pi.events` object,
  *  so keying by that object gave jobs and sessions a clock each. A /reload drops the listener, and the new plugins make a new clock. */
@@ -118,7 +118,7 @@ export function sharedClock(pi: ExtensionAPI, o: { timers?: Timers; now?: () => 
 	return clock;
 }
 /** Emitted when the shared next check moves (status rows repaint). */
-export const CHECK_CHANGED = "phi:check-changed";
+export const CHECK_CHANGED = "pix:check-changed";
 
 /** brook 12-17: the one way to say "next check in N min", for every source (jobs, subagents, sessions). Registered once, by the job plugin. */
 export function registerCheckTool(pi: ExtensionAPI, checks: CheckClock, now: () => number = Date.now): void {

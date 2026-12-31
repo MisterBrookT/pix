@@ -6,7 +6,7 @@ import { validateToolArguments } from "@earendil-works/pi-ai";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 const capabilityActions = (pi, capabilityId) => {
 	const query = { capabilityId, actions: [] };
-	pi.events.emit("phi:capability-actions:query", query);
+	pi.events.emit("pix:capability-actions:query", query);
 	return query.actions;
 };
 import registerComputer from "../../plugins/computer/index.ts";

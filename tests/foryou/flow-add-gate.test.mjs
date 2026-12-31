@@ -45,7 +45,7 @@ test("the add tool accepts direct input only for the run that starts with it", a
 		await fire("agent_end", {});
 		assert.match(await add(), /4u add refused/);
 	}
-	const phone = events.get("phi:brook-input");
+	const phone = events.get("pix:brook-input");
 	const runExtension = async () => {
 		await fire("input", { source: "extension", text });
 		await fire("before_agent_start", { messageType: "user", prompt: text });

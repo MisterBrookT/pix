@@ -108,7 +108,7 @@ test("the shared helper swallows the stale-instance error", () => {
 test("the shared guard drops stale errors but surfaces every other callback error", async () => {
 	const { guard } = await import("../../plugins/shared/host-services.ts");
 	const reported = [], stalePi = { events: { emit() { throw new Error(STALE); } } };
-	const livePi = { events: { emit: (name, services) => { if (name === "phi:services:query") services.reportCallbackError = e => reported.push(String(e.message)); } } };
+	const livePi = { events: { emit: (name, services) => { if (name === "pix:services:query") services.reportCallbackError = e => reported.push(String(e.message)); } } };
 	assert.equal(guard(() => { throw new Error(STALE); }, stalePi), undefined);
 	assert.equal(guard(() => { throw new Error(STALE); }, livePi), undefined);
 	assert.deepEqual(reported, [], "stale is never reported");

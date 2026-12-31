@@ -47,7 +47,7 @@ test("under Phi with PHI_HOME unset, the host's phi home is the one models.yaml"
 	const js = `const m = await import(${JSON.stringify(join(root, "plugins/shared/role-models.ts"))});
 		const { default: roles } = await import(${JSON.stringify(join(root, "plugins/model-roles/index.ts"))});
 		const handlers = new Map();
-		roles({ on() {}, events: { on() {}, emit: (e, bag) => { if (e === "phi:services:query") bag.phiHome = () => ${JSON.stringify(join(dir, ".phi"))}; } } });
+		roles({ on() {}, events: { on() {}, emit: (e, bag) => { if (e === "pix:services:query") bag.phiHome = () => ${JSON.stringify(join(dir, ".phi"))}; } } });
 		console.log(m.roleModelsFile());
 		process.exit(0);`;
 	const r = spawnSync(process.execPath, ["--input-type=module", "-e", js], { env, encoding: "utf8" });

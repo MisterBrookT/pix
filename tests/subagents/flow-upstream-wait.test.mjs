@@ -31,7 +31,7 @@ test("real upstream registration omits bg_wait but retains delegation and other 
 		// OVER-TESTS.md row 10 (2026-12-25): was a regex over the plugin's source in flow-package.test.mjs.
 		assert.deepEqual(loaded.extensions.flatMap(extension => [...extension.commands.keys()]), [], "upstream's slash commands are left out");
 		assert.equal(process.env.PI_SUBAGENT_MAX_DEPTH, "1", "a subagent starts no subagents of its own");
-		const query = { capabilityId: "subagent", actions: [] }; bus.emit("phi:capability-actions:query", query);
+		const query = { capabilityId: "subagent", actions: [] }; bus.emit("pix:capability-actions:query", query);
 		assert.deepEqual(query.actions, [], "no per-role picker (brook 11-09)");
 		assert.ok(!tools.includes("bg_wait"), "removed rather than merely disabled by default");
 		for (const name of ["subagent", "web_search", "lsp_diagnostics"]) assert.ok(tools.includes(name), name);

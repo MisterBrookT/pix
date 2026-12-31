@@ -54,7 +54,7 @@ export function completionSuggestion(text: string, wordCompletion: Pick<WordComp
 
 /** brook 12-19 (/model roles tab): `/model`, `/model <term>` and Ctrl+L go to plugins/model-roles first (pi.events);
  * when nothing takes them (that plugin off, or not in the TUI) they stay Pi's. Returns true when taken. */
-export const MODEL_OPEN_EVENT = "phi:model-selector:open";
+export const MODEL_OPEN_EVENT = "pix:model-selector:open";
 export function openModelSelector(pi: Pick<ExtensionAPI, "events">, search?: string): boolean {
 	const req: { search?: string; handled?: boolean } = { search };
 	pi.events.emit(MODEL_OPEN_EVENT, req);

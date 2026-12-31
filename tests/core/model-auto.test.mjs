@@ -17,7 +17,7 @@ test("Mac footer: Auto shows 'Auto: <route>, <thinking>' from the chain's route 
 	const handlers = new Map(), bus = new Map();
 	let route = sol;
 	const pi = withPhiHost({ events: { on: (n, f) => bus.set(n, [...(bus.get(n) ?? []), f]), emit: (n, d) => (bus.get(n) ?? []).forEach(f => f(d)) }, on: (n, f) => handlers.set(n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {} });
-	pi.events.on("phi:auto-model:query", q => { q.model = route; });
+	pi.events.on("pix:auto-model:query", q => { q.model = route; });
 	footer(pi);
 	let make;
 	const ctx = { hasUI: true, cwd: "/tmp", model: auto, thinkingLevel: "low", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getBranch: () => [], getEntries: () => [], getLeafId: () => null }, ui: { setFooter: f => { make = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {}, onTerminalInput: () => () => {} }, getContextUsage: () => undefined };

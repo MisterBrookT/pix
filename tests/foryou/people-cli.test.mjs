@@ -26,6 +26,24 @@ test("add, update, find, show, list, rm", () => {
 	assert.equal(run("nope").status, 2);
 });
 
+// Lead, 2026-12-30 (removing the foryou tool): "`people update --background` replaces the text, so a session that wants to add
+// one fact can wipe a person's notes. Keep the tool's behaviour as a command: `people fact <name> [--add <line>]...
+// [--remove <text>]... [--alias <a>]...` (appends each fact once, drops the given text, no question)."
+test("fact: adds and drops single facts and keeps the rest; a new person is added", () => {
+	const run = sandbox(), person = () => JSON.parse(run("show", "Parker", "--json").stdout);
+	assert.equal(run("fact", "Parker", "--add", "Leads evals at Acme", "--alias", "wxid_person99").stdout, "Saved Parker\n  Leads evals at Acme.\n");
+	run("fact", "wxid_person99", "--add", "Prefers short updates", "--add", "Leads evals at Acme", "--alias", "Pk");
+	assert.equal(person().background, "Leads evals at Acme. Prefers short updates.");
+	assert.deepEqual(person().aliases, ["wxid_person99", "Pk"]);
+	run("fact", "Parker", "--remove", "Leads evals at Acme.", "--add", "Runs the lab");
+	assert.equal(person().background, "Prefers short updates. Runs the lab.");
+	const before = person();
+	for (const bad of [["fact"], ["fact", "Parker"], ["fact", "Parker", "--background", "x"], ["fact", "Parker", "new", "--add", "x"], ["update", "Parker", "--add", "x"]]) assert.equal(run(...bad).status, 2, bad.join(" "));
+	assert.deepEqual(person(), before);
+	assert.equal(JSON.parse(run("list", "--json").stdout).length, 1);
+	assert.match(run().stdout, /people fact <name> \[--add <line>\]/);
+});
+
 // brook 2026-12-02: "people list/find/show shows Feishu/WeChat ids (ou_..., oc_..., wxid_..., WeChat talker ids) next to
 // names; hide id-like aliases in human output (keep them stored for matching; --ids shows them)."
 test("ids: hidden in list/find/show, still matched and in --json, shown with --ids", () => {

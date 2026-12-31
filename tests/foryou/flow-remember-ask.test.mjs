@@ -1,5 +1,5 @@
 // @area 4u @speed commit
-// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
+// @passes-on-base 2026-12-30: the memory-guard test now allows the tool_result hook of 4u.mjs remember, which the base does not have
 // brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";
@@ -72,9 +72,11 @@ test("the tool description no longer sends memory to 4u for approval", () => {
 
 // brook, 2026-11-20 (via 4u): "remove the memory-guard question entirely". No tool_call/tool_result hook asks about
 // edits to the hub or memory files; agents write them like any file. No replacement gate, no flag.
-test("no memory guard: the guard file is gone and foryou registers no tool_call / tool_result hook", () => {
+// 2026-12-30: a tool_result hook is back for scripts/4u.mjs remember (flow-4u-command-ask.test.mjs); it must not turn into a guard.
+test("no memory guard: the guard file is gone, no tool_call hook, and an edit of a memory file passes the tool_result hook untouched", async () => {
 	assert.ok(!existsSync(new URL("../../plugins/foryou/memory-guard.ts", import.meta.url)));
-	const hooks = [];
-	register({ on: (ev) => hooks.push(ev), registerTool() {}, registerCommand() {}, registerShortcut() {}, registerMessageRenderer() {}, events: { on: () => () => {}, emit() {} }, getSessionName: () => "x" }, { dir: mkdtempSync(join(tmpdir(), "fy-noguard-")) });
-	assert.ok(!hooks.includes("tool_call") && !hooks.includes("tool_result"), hooks.join(","));
+	const hooks = {}, d = mkdtempSync(join(tmpdir(), "fy-noguard-"));
+	register({ on: (ev, f) => { hooks[ev] = f; }, registerTool() {}, registerCommand() {}, registerShortcut() {}, registerMessageRenderer() {}, events: { on: () => () => {}, emit() {} }, getSessionName: () => "x" }, { dir: d });
+	assert.ok(!hooks.tool_call);
+	assert.equal(await hooks.tool_result?.({ toolName: "edit", input: { path: join(d, "memory", "SKILL.md") }, content: [] }, ui("Save").ctx), undefined);
 });

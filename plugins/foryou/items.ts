@@ -18,6 +18,8 @@ const backlog = (i: DbItem) => isBacklog({ source: i.source, sourceKey: i.source
 export function listItems(dir?: string): FlatItem[] {
 	return openItems(dir).filter(i => !backlog(i)).map(flat);
 }
+/** The list as a session reads it. */
+export const listText = (dir?: string): string => listItems(dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
 export function backlogItems(dir?: string): FlatItem[] {
 	return openItems(dir).filter(backlog).map(flat);
 }

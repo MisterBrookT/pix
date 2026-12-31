@@ -13,12 +13,13 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "typebox";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
-import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
+import { memoryTarget } from "./proactive-memory.ts";
 import { rememberPerson } from "./people.ts";
-import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
+import { askMemoryEdit } from "./memory-ask.ts";
+import { trackDirectRun } from "./direct-run.ts";
 import { ADD_REFUSED } from "./db.ts";
 import { promptOrigin } from "./prompt-origin.ts";
-import { addItem, listItems, removeItem, updateItem } from "./items.ts";
+import { addItem, listText, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { readOpen } from "./proactive-store.ts";
 import { dropLive, readLive } from "./live-strip.ts";
@@ -66,27 +67,18 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 
 	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
-	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
 	const rememberFact = async (p: { target?: unknown; person?: string; aliases?: string[]; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
 		// brook 12-01: people are written directly to the people table, no Save / Don't save.
 		if (isPerson(p.target, p.person)) return say(rememberPerson(p, deps.dir));
 		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
 		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|person with person=<name>, and lines to add or remove).");
-		const by = sessionName(ctx) || "4u";
-		const c = previewMemoryEdit(dir, t, add, rm, by);
-		if (!c) return say("Nothing to save: already there, or the lines to remove were not found.");
-		const label = "brook";
-		const lines = [...c.removed.map(l => `- ${l}`), ...c.added.map(l => `+ ${l}`)].join("\n");
-		const a = await askBrook(ctx, { id, question: `${by} wants to remember this in ${label} memory. Save it?`, context: lines, events: pi.events });
-		if (a.kind === "noui") return say(noUiText);
-		if (a.kind === "typed") return say(typedText(id, a.text));
-		if (a.kind === "no") return say(declinedText);
-		saveMemoryEdit(dir, t, add, rm, by);
-		return say(`Saved to ${label} memory:\n${lines}`);
+		return say(await askMemoryEdit(ctx, { id, dir, by: sessionName(ctx), add, remove: rm, events: pi.events }));
 	};
 	// Record the session carrying out the user's request. Its name is also the default source.
 	const sessionName = (ctx: any) => ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "";
 	const origin = promptOrigin(pi);
+	// scripts/4u.mjs: add and remember check this record; remember's question is asked here.
+	trackDirectRun(pi, { direct: origin.direct, name: sessionName, dir: deps.dir, ask: (a, ctx, by) => askMemoryEdit(ctx, { id: a.id, dir: memoryDirOf(deps.dir), by, add: a.add, remove: a.remove, events: pi.events }) });
 	const add = (p: { text?: string; source?: string; refs?: string[]; sourceKey?: string }, ctx?: any) => {
 		if (!origin.direct()) return say(ADD_REFUSED);
 		const by = sessionName(ctx);
@@ -117,7 +109,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			...memoryParams,
 		}),
 		async execute(_id, p, _signal, _update, ctx) {
-			if (p.action === "list") return say(listText());
+			if (p.action === "list") return say(listText(deps.dir));
 			if (p.action === "remember") return rememberFact(p, ctx, _id);
 			if (p.action === "add") return add(p, ctx);
 			if (p.action === "update") return update(p.id, p.text);

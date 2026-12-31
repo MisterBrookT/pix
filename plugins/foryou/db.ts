@@ -49,6 +49,10 @@ export function db(dir?: string): DatabaseSync {
 	dbs.set(p, d);
 	return d;
 }
+/** Reads only, never makes the file or a table. The caller closes it. */
+export function readOnlyDb(dir?: string): DatabaseSync {
+	return openAgain(() => { const d = new DatabaseSync(dbPath(dir), { readOnly: true }); d.exec("PRAGMA busy_timeout=5000"); return d; });
+}
 function tables(d: DatabaseSync): DatabaseSync {
 	d.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 		CREATE TABLE IF NOT EXISTS messages(id TEXT, source TEXT, source_key TEXT, time TEXT, sender TEXT, text TEXT, verdict TEXT, item_id TEXT, round INTEGER, PRIMARY KEY(source_key, id));

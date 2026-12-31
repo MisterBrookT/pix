@@ -10,6 +10,7 @@ const row=(h,other)=>'<details class="hl-row" data-state="'+h.state+'" data-key=
 /* Open ones first, then by day. */
 const list=(rows,other)=>{let last='';return rows.map(h=>{const head=h.state==='open'?'Open now':day(h.at),d=head===last?'':'<h3>'+head+'</h3>';last=head;return d+row(h,other)}).join('')};
 const rule=r=>'<div class="hl-rule'+(r.on?'':' off')+'"><span class="hl-top"><b>'+esc(r.name)+'</b><i>'+(r.on?'On':'Page only')+'</i></span><span>'+esc(r.text)+'</span><small>'+(r.times?r.times+'× in 7 days':'Not in 7 days')+'</small></div>';
+const READ_MS=60000; /* the checks run every 10 minutes; a minute is soon enough */
 let on=false,tab='happened',data=null,time='',timer=0,problem='';
 const paint=()=>{const kept=new Set([...box.querySelectorAll('details[open]')].map(x=>x.dataset.key)),d=data;
   box.innerHTML='<div class="hl-tabs" role="tablist">'+[['happened','What happened'],['rules','The rules']].map(([k,t])=>'<button type="button" role="tab" data-hl="'+k+'" aria-selected="'+(tab===k)+'">'+t+'</button>').join('')+'</div>'
@@ -22,7 +23,7 @@ const paint=()=>{const kept=new Set([...box.querySelectorAll('details[open]')].m
   for(const x of box.querySelectorAll('details'))if(kept.has(x.dataset.key))x.open=true};
 const load=async()=>{try{const s=(await api('/api/health/alerts')).sections[0];if(s.data){data=s.data;time=(/as of .*/.exec(s.title)||[''])[0];problem=''}else problem=(s.lines||[s.title]).join(' ')}catch(e){problem='Not loaded: '+(e?.message||e)}if(on)paint()};
 box.addEventListener('click',e=>{const b=e.target.closest('[data-hl]');if(b){tab=b.dataset.hl;paint();box.querySelector('[data-hl="'+tab+'"]').focus({preventScroll:true})}});
-const show=v=>{if(v===on)return;on=v;clearInterval(timer);if(!on)return;paint();void load();timer=setInterval(()=>{if(!document.hidden)void load()},60000)};
+const show=v=>{if(v===on)return;on=v;clearInterval(timer);if(!on)return;paint();void load();timer=setInterval(()=>{if(!document.hidden)void load()},READ_MS)};
 hooks.on('inspector',(open,id)=>{const t=inspCfgTab(id);show(!!open&&!!t&&inspKeys(t).includes('health'))});
 /* About the Mac, not a session: it opens without one too. */hooks.on('inspNoSession',id=>{const t=inspCfgTab(id);return !!t&&inspKeys(t).includes('health')})}
 `;

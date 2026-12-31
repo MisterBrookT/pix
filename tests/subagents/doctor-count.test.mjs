@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: checks moved here from flow-ghost-truth, flow-keep-open and flow-one-count-props; no plugin code changed
 // The two places in phi that count pix's helper rows: `phi doctor` (rows against live runs) and the session list
 // ("2 workers running"). They need a phi checkout; the rows themselves are tested without one (flow-ghost-truth,
 // flow-keep-open and flow-one-count-props, where these cases come from).

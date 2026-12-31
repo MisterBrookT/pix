@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: checks moved here from todo-list.test.mjs; no plugin code changed
 // phi's page draws pix's todo rows with the same plain marks as the Mac (todo-list.test.mjs). Needs a phi checkout.
 import test from "node:test";
 import assert from "node:assert/strict";

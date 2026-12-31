@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 11-10, on phi-architecture-review item 1: "one writer, i agree. this ensures cleaner code."
 // inbox.jsonl had three writers (plugin, 4u daemon, migrateFlat's whole-file rewrite); an append landing between
 // the rewrite's read and write was lost. Now the inbox is append-only through plugins/foryou/inbox-log.ts.

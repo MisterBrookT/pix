@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 import assert from "node:assert/strict";
 import "../account/phi-host.mjs";
 import test from "node:test";

@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-30 ("pix knows nothing of phi", PLAN.md steps 10 to 12): "Build pix's own data home and try it, and its rollback, on a
 // COPY of the data." One release that is safe to roll back: state is in both places, logs once, folders move with a link left behind.
 import "../helpers/hermetic.mjs";

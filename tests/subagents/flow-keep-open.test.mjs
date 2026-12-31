@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook, 2026-11-17 (replaces 11-13 "leaves when received"): "finished subagent rows should close automatically":
 // every finished row (OK, failed, stopped, paused) leaves the rows knobs.json subagents.closeAfterSeconds (default 60)
 // after it finished; the result stays in the chat. Running rows stay. By finish time, so a workflow resumed under a new

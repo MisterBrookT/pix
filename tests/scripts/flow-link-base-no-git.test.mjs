@@ -1,4 +1,5 @@
 // @area scripts @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 12-10: the Mac release failed 48 times: link-base ran `git rev-parse` in ~/.phi/releases/<sha>, which is not a git
 // checkout. Outside git it links the base and skips the exclude step.
 import test from "node:test";

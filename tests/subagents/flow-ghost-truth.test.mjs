@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook, 2026-11-11: "we do have spinner showing the subagent... no need to add them, instead, we'd better checking such
 // consistency, that's the key." / "if you launch a subagent right now, they do have correct render. but sometimes like
 // this, it's gone, while the launched subagent becomes a ghost that i cannot see. instead of just adding another spinner."

@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-14: "The 4u session is retired (no 4u session; each meta session leads its area) ... Make it stop starting
 // a 4u session: route those prompts to the meta session of the item's area if it can tell, else to the session brook has
 // open, else just keep the item on the 4u list."

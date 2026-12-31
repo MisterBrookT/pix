@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // Which tests run without phi (scripts/needs-phi.mjs): a test, or a helper it imports, that names a phi file this repo lacks needs phi.
 import test from "node:test";
 import assert from "node:assert/strict";

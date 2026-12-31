@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 11-08: the todo widget is "1 text", no "#", no "›"/"○" clutter; one mark: "> " active, "✓ " done, none pending.
 import test from "node:test";
 import assert from "node:assert/strict";

@@ -1,4 +1,5 @@
 // @area job/subagents @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-10 (invariants report #7 and #5 rows): "status line, chat busy and phone count agree on running
 // children" and "one row per child". Property over random job lists: singles, workflow wrappers with children, wrappers
 // a /reload stopped and a newer wrapper took over (same child run ids), any statuses:

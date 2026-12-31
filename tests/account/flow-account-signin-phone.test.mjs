@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-19: "After a login, the account is tested end to end with one real call and a failure shows its reason."
 // "acme-3: desk says its Claude login has expired but the row shows `stale` with no signIn ... Make an expired or refused
 // login show ... signIn." "iPhone: brook sometimes only has his phone. Use device-code style logins ... GET

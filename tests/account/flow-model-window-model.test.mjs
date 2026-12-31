@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // brook 2026-12-10 (invariants report, gap #1): "Model and context window across reload: a fast-check model test over pick,
 // reload, turn-end, scope change and fast-mode rejection. It must reproduce e1c3ba9d, d6605193 and bd46152d."
 // The real chain plugin (account/chain.ts) and context cap run against a fake Pi: a catalog that hands out fresh model

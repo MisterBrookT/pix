@@ -1,4 +1,5 @@
 // @area ui-mac @speed commit
+// @passes-on-base 2027-01-01: checks moved here from footer.test.mjs; no plugin code changed
 // What phi's page gets of pix's footer and rows. Needs a phi checkout; the footer itself: footer.test.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";

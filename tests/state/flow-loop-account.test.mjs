@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base 2027-01-01: the same checks without phi files; no plugin code changed
 // Loop and account changes are mirrored into the one event log (state/), from the real write paths.
 import "../account/phi-host.mjs";
 import test from "node:test";

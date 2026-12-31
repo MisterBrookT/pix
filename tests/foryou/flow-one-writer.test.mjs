@@ -16,7 +16,7 @@ const jiti = createJiti(import.meta.url);
 const OWNERS = {
 	"inbox.jsonl": [], // brook 11-20: nothing writes it any more
 	"me.json": ["plugins/chat/chat.ts"],
-	"registered.json": ["plugins/core/launch-guard.ts"],
+	"registered.json": [], // phi's; its tests/one-owner.json names the writer there
 };
 const root = new URL("../..", import.meta.url).pathname;
 /* Tracked files only: untracked dot-folders (worktrees, caches) are not the code. */

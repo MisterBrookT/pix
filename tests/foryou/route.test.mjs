@@ -15,7 +15,6 @@ import { addItem } from "../../plugins/foryou/items.ts";
 import { addLive } from "../helpers/fy-live.mjs";
 import { forYouHub } from "../../plugins/foryou/hub.ts";
 import { areaNames, routeTarget } from "../../plugins/foryou/route.ts";
-import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 
 const s = (id, name, x = {}) => ({ id, name, cwd: "/w", busy: false, ...x });
 // The fake registry: the live sessions the hub knows (as on 12-14: ml leads mlinfra and kestrel; tools leads phi).
@@ -43,16 +42,16 @@ test("area names: line, source, adding session, intake sender", () => {
 test("hub: a batch goes to the area's meta session; nothing open and no area keeps the asks; nothing launches a 4u session", async t => {
 	const d = mkdtempSync(join(tmpdir(), "fy-route-hub-")); mkdirSync(join(d, "memory"));
 	const ask = addLive(d, { source: "mlinfra", sourceKey: "intake:mlinfra:x", why: "pool-ev stuck", who: "mlinfra" });
-	const token = "r".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, parents: () => ({}) })] });
-	t.after(() => hub.close());
-	const H = { authorization: `Bearer ${token}`, "content-type": "application/json" }, base = `http://127.0.0.1:${hub.port}`;
-	const batch = body => fetch(`${base}/api/foryou/batch`, { method: "POST", headers: H, body: JSON.stringify({ items: [{ id: ask.id, kind: "live" }], ...body }) });
+	let open = []; const got = [];
+	const hub = forYouHub({ dir: d, parents: () => ({}) })({ liveSessions: () => open, publish() {}, notify() {}, refreshSession() {}, queue: (id, text) => { got.push([id, text]); return true; } });
+	t.after(() => hub.close?.());
+	const batch = body => hub.route("POST", "/api/foryou/batch", async () => ({ items: [{ id: ask.id, kind: "live" }], ...body }));
 	assert.equal((await batch({})).status, 503, "no meta session, nothing open: kept");
-	for (const x of live) await fetch(`${base}/agent/${x.id}`, { method: "PUT", headers: H, body: JSON.stringify({ ...x, messages: [] }) });
+	open = live;
 	const r = await batch({ session: "travel" });
-	assert.equal(r.status, 200); assert.equal((await r.json()).to, "ml", "the area's meta session, not the open one");
-	const got = (await (await fetch(`${base}/agent/ml/next?wait=0`, { headers: H })).json()).prompts;
-	assert.match(JSON.stringify(got), /answered them together[\s\S]*pool-ev stuck/);
+	assert.equal(r.status, 200); assert.equal(r.body.to, "ml", "the area's meta session, not the open one");
+	assert.equal(got.length, 1); assert.equal(got[0][0], "ml");
+	assert.match(got[0][1], /answered them together[\s\S]*pool-ev stuck/);
 	const src = readdirSync(new URL("../../plugins/foryou/", import.meta.url)).filter(f => f.endsWith(".ts")).map(f => readFileSync(new URL(`../../plugins/foryou/${f}`, import.meta.url), "utf8")).join("\n");
 	assert.doesNotMatch(src, /startForYou|launchPi|phi-foryou"/, "no code path starts a 4u session");
 });

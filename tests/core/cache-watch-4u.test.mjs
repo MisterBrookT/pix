@@ -38,9 +38,7 @@ test("brook 11-09: the daily script flags >2 mid-session changes with one line, 
 	assert.equal(r.stdout.trim(), "cache: 4u prompt changed 3x today, Open loops");
 	process.env.PHI_HOME = home;
 	const { placed } = await createJiti(import.meta.url).import("../../plugins/footer/status-text.ts");
-	const { PLACE } = await import("../../plugins/core/screen-state.ts");
-	const slot = PLACE().health;
 	// brook 11-09: "too complicated, like wrap up, rest at 20:00, cache: phi... should be simple": the file stays, the footer drops it.
-	assert.doesNotMatch(placed(new Map(), slot) ?? "", /cache:/, "the footer health slot leaves the cache line out");
+	assert.doesNotMatch(placed(new Map(), "footer") ?? "", /cache:/, "the footer health slot leaves the cache line out");
 	delete process.env.PHI_HOME;
 });

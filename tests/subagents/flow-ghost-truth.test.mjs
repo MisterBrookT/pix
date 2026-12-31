@@ -2,7 +2,7 @@
 // brook, 2026-11-11: "we do have spinner showing the subagent... no need to add them, instead, we'd better checking such
 // consistency, that's the key." / "if you launch a subagent right now, they do have correct render. but sometimes like
 // this, it's gone, while the launched subagent becomes a ghost that i cannot see. instead of just adding another spinner."
-// The existing line recovers live runs from the run dirs (live pid, owner session), and the doctor compares UI vs truth.
+// The existing line recovers live runs from the run dirs (live pid, owner session), and the doctor compares UI vs truth (doctor-count.test.mjs).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const W = await jiti.import("../../plugins/subagents/subagent-widget.ts");
-const { subagentConsistency } = await import("../../scripts/doctor.mjs");
 
 const DEAD = 2 ** 22 + 12345; // no such pid
 function runs(list) {
@@ -42,17 +41,6 @@ test("upstream clearing the shared 'subagent-async' key (its own widget is off) 
 	W.renderWidget(ctx, jobs); // Phi's 1 s tick
 	assert.ok(mounted.has(W.WIDGET_KEY), "the line is back");
 	assert.equal(W.uiShowsLine(ctx), true);
-});
-
-test("doctor: mismatch when the UI and the truth differ, OK when they match", () => {
-	assert.equal(subagentConsistency("4u", ["a", "b"], { rows: 2, shown: true }).ok, true);
-	const ghost = subagentConsistency("4u", ["a", "b"], { rows: 2, shown: false });
-	assert.equal(ghost.ok, false); assert.match(ghost.msg, /4u.*2 live.*not drawn/);
-	const missing = subagentConsistency("4u", ["a", "b"], { rows: 1, shown: true });
-	assert.equal(missing.ok, false); assert.match(missing.msg, /4u.*2 live.*1 shown/);
-	const dead = subagentConsistency("4u", [], { rows: 1, shown: true });
-	assert.equal(dead.ok, false); assert.match(dead.msg, /0 live.*1 shown/);
-	assert.equal(subagentConsistency("4u", [], { rows: 0 }).ok, true);
 });
 
 test("pi-subagents cannot clear Phi's own 'subagent-async' line through its ctx (its widget is off; Phi owns the key)", async () => {

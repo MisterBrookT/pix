@@ -3,15 +3,14 @@
 // children" and "one row per child". Property over random job lists: singles, workflow wrappers with children, wrappers
 // a /reload stopped and a newer wrapper took over (same child run ids), any statuses:
 //  K1 runningAgents (status line, chat busy) = the running rows the helper lines draw (phoneRows) = the count the session
-//     list shows (liveActivity "N workers running");
+//     list shows (liveActivity "N workers running": doctor-count.test.mjs);
 //  K2 each child run id is drawn at most once.
 // Found a bug: a child whose own record said failed while its wrapper step still said running was counted but drawn
-// stopped (or the reverse); the count and the rows now read one status (core/subagent-line.ts stepStatus).
+// stopped (or the reverse); the count and the rows now read one status (shared/subagent-line.ts stepStatus).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { check, fc } from "../helpers/props.mjs";
 import { runningAgents } from "../../plugins/shared/subagent-line.ts";
-import { liveActivity } from "../../plugins/core/live-line.ts";
 import { phoneRows, widgetRows } from "../../plugins/subagents/subagent-widget.ts";
 
 const STATUS = ["running", "queued", "pending", "complete", "failed", "stopped"];
@@ -38,8 +37,6 @@ test("K1+K2: one count everywhere, one row per child", () => {
 		const n = runningAgents(jobs);
 		const running = shown.filter(r => r.running).length;
 		assert.equal(n, running, `K1 status count ${n} vs running rows ${running}`);
-		const activity = liveActivity({ busy: false, screen: [{ kind: "subagents", subagents: shown }] });
-		assert.equal(activity, running ? `${running} worker${running > 1 ? "s" : ""} running` : "", "K1 session list");
 		// K2: a child id appears in at most one row's job, and that row is drawn from a live wrapper when one owns it.
 		const childRows = rows.filter(r => r.job.asyncId.startsWith("c"));
 		const ids = childRows.map(r => r.job.asyncId);

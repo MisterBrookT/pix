@@ -19,8 +19,8 @@ const SOON = 61000 + 4000, LATER = 61000 + 6000; // status.json lastUpdate is 61
 const W = await jiti.import("../../plugins/subagents/subagent-widget.ts");
 const O = await jiti.import("../../plugins/subagents/open-runs.ts");
 const { simplifySubagent, subagentRequest } = await jiti.import("../../plugins/subagents/simple-subagent.ts");
-const { subagentLine } = await jiti.import("../../plugins/core/subagent-line.ts");
-const { subagentConsistency } = await import("../../scripts/doctor.mjs");
+const { shownRow } = await jiti.import("../../plugins/shared/subagent-line.ts");
+const subagentLine = (row, now) => shownRow(row, now).line; // the text both screens show
 const { configDefaults, readConfig } = await import("../../plugins/shared/config.ts");
 // The plugin passes the knobs to openJobs; with none given openJobs uses the defaults (60 s).
 const KNOBS = readConfig().knobs;
@@ -50,10 +50,9 @@ test("a finished run is listed as done until it leaves; the live list (footer, t
 	assert.equal(subagentLine(done, 999999), "worker  fix the line  done 15m ago  1m0s  opus 5.5");
 	assert.equal(subagentLine(done, 61000 + 19 * 3600_000 + 5), "worker  fix the line  done 19h ago  1m0s  opus 5.5");
 	assert.equal(subagentLine(done, 61000 + 49 * 3600_000), "worker  fix the line  done 2d ago  1m0s  opus 5.5");
+	assert.equal(rows.filter(r => r.running !== false).length, 1, "the doctor counts these against the live runs: a done row is no dead run still shown");
 	const mac = W.widgetLines(jobs, { fg: (_c, s) => s, bold: s => s }, 120, 999999).find(l => l.includes("done"));
 	assert.equal(mac, "✓ worker  fix the line  done 15m ago  1m0s  opus 5.5", "Mac text is the phone text, ✓ glyph");
-	// doctor compares live runs with running rows only: a done row is not a "dead run still shown"
-	assert.equal(subagentConsistency("S", ["b"], { rows: rows.filter(r => r.running !== false).length }).ok, true);
 });
 
 test("close removes the run; a run revived from it replaces it; session end clears all", () => {

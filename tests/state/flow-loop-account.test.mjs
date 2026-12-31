@@ -9,16 +9,16 @@ import { join } from "node:path";
 
 process.env.STATE_EVENTS = mkdtempSync(join(tmpdir(), "state-la-"));
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-home-"));
-const { loops, accounts, read } = await import("../../state/index.ts");
+const { read } = await import("../../plugins/shared/event-log.ts");
 
 
 test("account: usage readings; unknown left stays null", async () => {
 	const { recordUsage } = await import("../../plugins/account/accounts.ts");
 	recordUsage("acme-3", { left: 42, resetsAt: "2026-11-06T10:00:00Z" });
 	recordUsage("acme-4", {});
-	const a = accounts();
-	assert.equal(a["acme-3"].left, 42);
-	assert.equal(a["acme-4"].left, null);
+	const last = id => read("account", id).at(-1);
+	assert.equal(last("acme-3").left, 42);
+	assert.equal(last("acme-4").left, null);
 });
 
 test("no STATE_EVENTS under test: the real log is never written", async () => {

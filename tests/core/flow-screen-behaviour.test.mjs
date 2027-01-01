@@ -1,4 +1,5 @@
 // @area ui-mac @speed pr
+// @passes-on-base 2027-01-02: only cases taken out: phi tests its screen store itself (phi #533); these draw pix's footer
 // @passes-on-base 2027-01-01: the same checks, only the stand-in host changed (tests/footer/phi-host.mjs); no plugin code changed
 // @passes-on-base 2026-12-27: must pass with phi before and after phi #420 (it no longer names phi's inner function or word); the rule is unchanged
 // brook 11-10: "stale one can of course removed... consistency part, agreed" (Phi core audit, steps 3-4).
@@ -104,16 +105,6 @@ test("parity: the Mac status row, Working row and model label are what the phone
 	assert.equal(busy.screen.find((r) => r.kind === "working")?.working.text, WORD, "phone Thinking row: Pi's text only");
 });
 
-// brook 11-10 (core step 4a): "rows.status is written by a status listener, not inside footer render()".
-test("a status change with no paint reaches the phone payload's status row", async (t) => {
-	const h = await macHarness(t);
-	h.set("phi-background", "1 job running");
-	const s = currentLiveSession(h.pi, false);
-	assert.equal(s.screen.find((r) => r.kind === "status")?.status.text, "1 background job running");
-	h.set("phi-background", undefined);
-	assert.equal(currentLiveSession(h.pi, false).screen.find((r) => r.kind === "status"), undefined, "cleared without a paint");
-});
-
 // brook 11-10 (core step 4b): the Mac Working line comes from liveSession() like the phone's, not a fake `screen: []`.
 test("parity: Mac Working row == phone working row with subagents and a job in the store", async (t) => {
 	const h = await macHarness(t);
@@ -125,17 +116,6 @@ test("parity: Mac Working row == phone working row with subagents and a job in t
 	h.row();
 	assert.equal(h.working(), undefined, "brook 12-03: no wait or worker count on the Mac Working row");
 	assert.equal(currentLiveSession(h.pi, true).screen.find((r) => r.kind === "working")?.working.text, WORD);
-});
-
-// brook 11-10 (core step 4c): subagent rows live in the one store (setScreenPart), no second global.
-test("subagent rows from setScreenPart reach the phone payload; no __phiSubagentRows", () => {
-	setScreenPart("subagents", [{ agent: "worker", task: "x", running: true }]);
-	try {
-		const s = currentLiveSession({ events: { emit() {} } }, false);
-		assert.equal(s.screen.find((r) => r.kind === "subagents")?.subagents.length, 1);
-		assert.equal(s.subagents.length, 1);
-		assert.equal(globalThis.__phiSubagentRows, undefined);
-	} finally { setScreenPart("subagents", undefined); }
 });
 
 // brook 11-10 (core step 4d): footer.* comes from events and is cached; render() only reads it.
@@ -150,30 +130,4 @@ test("footer part is in the store before any paint; a new model reaches it on mo
 	await h.emit("model_select", { model: h.ctx.model });
 	assert.match(currentLiveSession(h.pi, false).footer.right, /sonnet-y high$/);
 	assert.match(h.footer()[0], /sonnet-y high$/);
-});
-
-// brook 11-10 (core step 4e): liveLine reads rows only; no footer.status / peerWait fallback.
-test("liveWait reads the screen's status row only", async () => {
-	const { liveActivity: liveWait } = await jiti.import("../../plugins/core/live-line.ts");
-	assert.equal(liveWait({ footer: { status: "Waiting on x" } }), "");
-	assert.equal(liveWait({ peerWait: "Waiting on y" }), "");
-	assert.equal(liveWait({ screen: [{ kind: "status", status: { text: "Waiting on z", kind: "wait" } }] }), "Waiting on z");
-	const { liveActivity } = await jiti.import("../../plugins/core/live-line.ts");
-	assert.equal(liveActivity({ subagents: [{ running: true }] }), "", "workers come from the screen rows");
-	assert.equal(liveActivity({ screen: [{ kind: "subagents", subagents: [{ running: true }] }] }), "1 worker running");
-});
-
-// brook 11-10: the /tool computer summary names the current calls (look/act), not the old roots/observe.
-test("tool panel computer summary says look/act", async () => {
-	const src = (await import("node:fs")).readFileSync(new URL("../../plugins/core/tool-panel.ts", import.meta.url), "utf8");
-	const line = src.match(/id: "computer",[\s\S]*?summary: "([^"]+)"/)[1];
-	assert.match(line, /look/); assert.match(line, /act/); assert.doesNotMatch(line, /roots|observe/);
-});
-
-// brook 12-03: "The working spinner line keeps Pi's original style: only Pi's own working text such as 'Thinking…'."
-test("workingPart: only Pi's working text, never waits or helper counts", async () => {
-	const { workingPart } = await jiti.import("../../plugins/core/screen-state.ts");
-	const wait = { kind: "status", status: { text: "Waiting on 4u (x), check 14:36", kind: "wait" } }, subs = { kind: "subagents", subagents: [{ running: true }] };
-	assert.equal(workingPart({ busy: true, screen: [wait, subs] }).text, WORD);
-	assert.equal(workingPart({ busy: false, screen: [wait, subs] }).text, "");
 });

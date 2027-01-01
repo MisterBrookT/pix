@@ -1,13 +1,14 @@
 // @area ui-phone @speed pr
+// @passes-on-base moved from phi's page to the stand-in (tests/stand-in); what it checks of pix is the same
 // @passes-on-base only expected sizes changed (one font size, brook 12-04); flow-theme.test.mjs carries the rule
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { chromium } from "playwright";
-import { remoteIconSvg } from "../../../plugins/remote/web/remote-web.ts";
-import { remoteAppHtml } from "../../../plugins/remote/web/build.ts";
+import { buildPage, ownPieces } from "../../stand-in/page.mjs";
 
-const serve = () => new Promise(resolve => { const server = createServer((req, res) => { res.setHeader("content-type", "text/html"); res.end(req.url === "/" ? remoteAppHtml : ""); }); server.listen(0, "127.0.0.1", () => resolve(server)); });
+const html = buildPage(await ownPieces());
+const serve = () => new Promise(resolve => { const server = createServer((req, res) => { res.setHeader("content-type", "text/html"); res.end(req.url === "/" ? html : ""); }); server.listen(0, "127.0.0.1", () => resolve(server)); });
 
 // Issue my-agent-config#165 (2026-12-26): "post page: every comment has a face ... 0 !== 2". Pi-x #108 took the stored history off
 // the items (no stored item had any), so the comment on a post is what brook just answered. This goes through the real reply.

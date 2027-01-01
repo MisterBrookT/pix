@@ -60,3 +60,15 @@ test("4u in the inspector (monitor 1920): one header, no fold, no count, every r
 	assert.deepEqual(r.h2, ["4u"], "one header"); assert.equal(r.fold, 0, "no fold button"); assert.equal(r.rows, items.length, "every row");
 	assert.doesNotMatch(r.text.replace(/^\s*4u/, ""), /^\s*4u \d/, "no count under the header"); assert.deepEqual(errors, []);
 });
+
+// brook 12-03: "The 4u count shows in that strip in every session." phi's page draws the line (its flow-workspace.test.mjs); 4u gives
+// one part: the section a tap opens, and the count.
+test("4u gives the counts line one part in every session, and none when nothing is open", async t => {
+	const { page, items, errors, show } = await setup(t, "iphone");
+	const parts = () => page.evaluate(() => hooks.run("stripParts", current));
+	for (const id of ["phi-foryou", "work"]) { await show(id); assert.deepEqual(await parts(), [["foryou", "4u 3"]], id); }
+	assert.ok(await page.evaluate(() => inspTabOf("foryou")), "the section it names exists");
+	for (const i of items) { await page.locator(`#liveStrip [data-strip-card="${i.id}"] [data-x]`).click(); await page.waitForFunction(id => !document.querySelector(`#liveStrip [data-strip-card="${id}"]`), i.id); }
+	await page.waitForFunction(() => hooks.run("stripParts", current)?.length === 0, null, { timeout: 5000 });
+	assert.deepEqual(errors, []);
+});

@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base 2027-01-02: one comment names the new file; nothing it checks changed
 // brook 11-10: slow tier only; each width has a 120 s timeout so a hang (seen at iPhone width) fails instead of blocking.
 // brook 11-09: "why it moved to here... our page structure not stable... you check it by yourself" and
 // "ipad, mac, iphone side'd better share some same status, so that no one drift".
@@ -78,7 +79,7 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 			for (const [k, w] of want) {
 				if (k === "status" && (s.busy || s.wait)) continue; // a wait is split into strip parts (tests/remote/web/flow-workspace.test.mjs)
 				// brook 11-17 ("the spinner not the same"): phone helper rows lead with the Mac glyph (spinner frame or ✓/✗/■),
-				// checked in subagent-rows-one-check.test.mjs; here only the line text after it is compared.
+				// checked in core/flow-same-on-phone.test.mjs; here only the line text after it is compared.
 				const sp = v => (Array.isArray(v) ? v : [v]).map(x => String(x).replace(/\s+/g, " ").trim().replace(k === "subagents" ? /^[\u2800-\u28ff✓✗■] / : /^$/, "").replace(/\d+m\d+s|\d+s/, "T"));
 				if (k === "todo") assert.equal(got.text.todo, rows.find(r => r.kind === "todo").todo.now, key);
 				else assert.deepEqual(sp(got.text[k]), sp(w), `${k} ${key}`);

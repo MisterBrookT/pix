@@ -1,5 +1,5 @@
 // @area core @speed commit
-// @passes-on-base 2027-01-02: cases moved here from files that needed phi only for them; the checks are the same, no plugin code changed
+// @passes-on-base 2027-01-02: more cases moved here from files that needed phi only for them; the checks are the same, no plugin code changed
 // Where one part of pix meets one part of phi, with the real code of both. Everything else about these parts is tested without phi,
 // in the file each case names. A case goes when phi checks the same from its side (APART-PLAN, step 3).
 import test from "node:test";
@@ -109,6 +109,19 @@ test("the phone page's strip says the same as the Mac strip", async () => {
 		assert.deepEqual(stripParts(n), phone.stripParts(n));
 	assert.ok(strip36d.includes("function stripParts(n)"), "36d-strip embeds core stripParts");
 	assert.ok(strip36d.includes("wsWorkLine(c){return stripParts(wsCounts(c))}"));
+});
+
+// terminal-support/program-status.test.mjs; brook 11-09: "can we solve this inconsistency?": Otty's sidebar said "2 workers running" for a
+// session while the hub's list had no live line at all. One state per session, the same words in both.
+test("Otty's tab and the session list say the same: busy, a worker, a wait", async () => {
+	const { formatProgramStatus } = await import("@earendil-works/pi-tui"), { ownProgramStatus } = await j.import("../../plugins/terminal-support/program-status.ts");
+	const { liveActivity } = await j.import("../../plugins/core/live-line.ts"), { liveSession } = await j.import("../../plugins/core/live-session.ts"), { screenRows, statusPart } = await j.import("../../plugins/core/screen-state.ts");
+	for (const [want, tab, { busy = false, status, subagents = [] }] of [["Thinking...", { busy: true }, { busy: true }], ["1 worker running", { busy: false, workers: 1 }, { subagents: [{ agent: "worker", task: "split core.py", startedAt: 0, running: true }] }],
+		["Waiting on phi", { busy: false, wait: "Waiting on phi" }, { status: "Waiting on phi" }]]) {
+		const out = []; ownProgramStatus({ setProgramStatus: x => out.push(formatProgramStatus(x)) }).report(tab);
+		assert.equal(Buffer.from(/:msg=([^\x1b:]+)/.exec(out.at(-1))[1], "base64").toString(), want, "Otty");
+		assert.equal(liveActivity(liveSession({ busy, screen: screenRows({ status: statusPart(status, busy), subagents }), footer: status ? { status } : {}, subagents })), want, "the list");
+	}
 });
 
 // foryou/inspector-parts.test.mjs; brook 2026-12-18 (inspector split)

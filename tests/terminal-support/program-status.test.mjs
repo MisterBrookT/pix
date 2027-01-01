@@ -1,4 +1,5 @@
 // @area ui-mac @speed commit
+// @passes-on-base 2027-01-02: one case moved here from core/flow-one-live-state.test.mjs; no plugin code changed
 // brook 11-09 (Otty sidebar "Continue" list): "sidebar cannot show they are working". Phi sends OSC 7501 program
 // status from the same liveLine as the spinner row: working + that text while a turn, a wait or workers run; blocked
 // (question) while a question waits for brook; idle otherwise. Only on change, and Phi is the only sender (Pi's own
@@ -49,4 +50,12 @@ test("OSC 7501: Pi's error passes through (first line) and stays until the next 
 	assert.equal(out.at(-1), osc("working", msg("Thinking...")), "next turn clears the error");
 	own.report({ busy: false, screen: [] });
 	assert.equal(out.at(-1), osc("idle"));
+});
+
+// brook 11-09, sidebar session status: "background job and subagent also count as working".
+test("OSC 7501: busy only, job only, worker only are working; idle is idle", () => {
+	for (const [s, working] of [[{ busy: true }, true], [{ busy: false, jobs: 1 }, true], [{ busy: false, workers: 1 }, true], [{ busy: false }, false], [{ busy: false, jobs: 0, workers: 0 }, false]]) {
+		const out = []; ownProgramStatus({ setProgramStatus: x => out.push(formatProgramStatus(x)) }).report(s);
+		assert.match(out.at(-1), working ? /state=working/ : /state=idle/, JSON.stringify(s));
+	}
 });

@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-02: only the file that holds the defaults changed
 // 2026-12-16: "Auto's model order = brook's Pi scoped models (settings.json enabledModels, in order), with provider
 // affinity. No hard-coded model list." Rules: Auto's candidates are enabledModels in saved order minus Auto itself; on
 // failure it tries the same model's other accounts, then the next scoped model of the same provider, then the next
@@ -17,7 +18,7 @@ const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-
 writeFileSync(join(agent, "settings.json"), "{}"); // explicit scratch scope: no enabledModels, every catalog model is eligible
 const { config } = await import("../../plugins/account/chain.ts");
 const { decide } = await import("../../plugins/account/route-decide.ts");
-const { ROUTING_DEFAULTS } = await import("../../plugins/account/routing-spec.ts");
+const { ROUTING_DEFAULTS } = await import("../../plugins/account/routing-rule.ts");
 
 const AUTO = "phi-auto/auto";
 const CLAUDE = ["phi-anthropic/claude-opus-5-5", "phi-anthropic/claude-sonnet-5", "phi-anthropic/claude-haiku-4-5"];

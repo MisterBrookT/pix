@@ -1,4 +1,4 @@
-import { hostPart, hostServices, quietly, withSpecialistExposure } from "../shared/host-services.ts";
+import { hostServices, quietly, withSpecialistExposure } from "../shared/host-services.ts";
 import { onBusy } from "../shared/busy.ts";
 import { readKnobs } from "../shared/config.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
@@ -20,7 +20,8 @@ import { simplifySubagent } from "./simple-subagent.ts";
 import { supervisorDescription } from "./subagent-policy.ts";
 import { withAnimatedSubagentWidgets } from "../shared/subagent-spinner.ts";
 import { type Component, Container, Text } from "@earendil-works/pi-tui";
-import { forgetWidget, reattachedLine, renderWidget, sessionJobs } from "./subagent-widget.ts";
+import { registerStripPreview, stripValue, stripWidth } from "../shared/strip-registry.ts";
+import { forgetWidget, previewSubagents, reattachedLine, renderWidget, sessionJobs } from "./subagent-widget.ts";
 import { SUBAGENT_CHECKS_CHANGED } from "../shared/subagent-line.ts";
 import { SUBAGENT_JOBS_SEEN } from "../shared/subagent-line.ts";
 import { clearOpen, closeOpen, openJobs } from "./open-runs.ts";
@@ -156,10 +157,7 @@ export default function (pi: ExtensionAPI) {
 
 /** Phi draws the subagent lines (upstream asyncWidget is off): on every jobs change and once a second while any run. */
 const LINE_TICK_MS = 1000; // the time-used column counts seconds
-function subagentStrip(pi: ExtensionAPI) {
-  const { stripValue, stripWidth } = hostPart<{ stripValue(id: string): string; stripWidth(id: string): number }>(pi, "subagents");
-  return stripValue && stripWidth ? { stripValue, stripWidth } : undefined;
-}
+registerStripPreview("subagents", (width, theme, now) => previewSubagents(width, theme, now, stripValue("subagents"), stripWidth("subagents")));
 
 export function registerSubagentLines(pi: ExtensionAPI) {
   let ctx: any, ticking = 0;
@@ -171,7 +169,7 @@ export function registerSubagentLines(pi: ExtensionAPI) {
     pi.events.emit(SUBAGENT_JOBS_SEEN, jobs); // empty too: the last finished run leaves the tracker (brook 11-10: a done run stayed "running")
     // Finished rows that still show (open-runs.ts) are drawn too; only live ones count and get checks.
     let shown: unknown[];
-    try { renderWidget(ctx, shown = openJobs(sessionId, undefined, undefined, readKnobs()), (key, value) => setPart(pi, key, value), subagentStrip(pi)); } catch { return; }
+    try { renderWidget(ctx, shown = openJobs(sessionId, undefined, undefined, readKnobs()), (key, value) => setPart(pi, key, value), hostServices(pi).setScreenPart ? { stripValue, stripWidth } : undefined); } catch { return; }
     const every = jobs.length || shown.length ? LINE_TICK_MS : 0; // finished rows leave on their own clock (open-runs.ts)
     // brook 11-20 (one spinner): the 1 s data tick rides the shared screen tick (shared/screen-tick.ts), no own interval.
     if (every !== ticking) { if (every) tickSubscribe("subagent-lines", { ms: every, fn: quietly(draw) }); else tickUnsubscribe("subagent-lines"); }

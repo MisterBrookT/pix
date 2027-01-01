@@ -87,7 +87,7 @@ test("no todo alias tool is registered", () => {
 });
 
 test("Mac widget: a row shows its (after …), no blocked tone or nesting", () => {
-  // The rows as phi's todoPart makes them (its own tests: screen-state.test.mjs).
+  // The rows as phi's todoPart makes them (its own tests: core/flow-screen-grid).
   const items = [{ id: "1", text: "a1", status: "done" }, { id: "2", text: "a2", status: "active" }, { id: "3", text: "b", status: "pending", after: " (after 2)" }];
   const tones = [];
   assert.deepEqual(renderTodoList(items, 80, (t, s) => (tones.push(t), s)), ["✓ 1 a1", "> 2 a2", "3 b (after 2)"]);

@@ -1,7 +1,7 @@
 // @area models @speed commit
-// @passes-on-base 12-10: auto_order and switch_when_locked_out examples moved to the R2/R4 property (flow-route-props)
+// @passes-on-base 2027-01-02: only the file that holds the defaults changed
 // brook 2026-12-06 (handoff "routing + config", approved): the routing rule is one strict config section, `routing` in
-// ~/.phi/config.json, defaults in plugins/account/routing-spec.ts, exactly
+// ~/.phi/config.json, defaults in plugins/account/routing-rule.ts, exactly
 //   {"provider":{"switch_when_locked_out":false},
 //    "account":{"keep_while_working":true,"spread_new_session":true,"spread_new_subagent":true,"next_on_limit":true,"skip_below_percent":5}}
 // Two layers. Provider: Auto uses its model order (the first with a usable account); a model brook picked locks its
@@ -13,7 +13,7 @@ import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LIVE_MS, decide } from "../../plugins/account/route-decide.ts";
-import { ROUTING_DEFAULTS, parseRouting } from "../../plugins/account/routing-spec.ts";
+import { ROUTING_DEFAULTS, parseRouting } from "../../plugins/account/routing-rule.ts";
 import { ROUTER_V } from "../../plugins/account/route-log.ts";
 
 const MIN = 60_000, NOW = 1000 * MIN;

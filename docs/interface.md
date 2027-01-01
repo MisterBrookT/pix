@@ -146,4 +146,4 @@ pix asks someone to act:
 
 ## Not part of version 1
 
-`plugins/<name>/host.ts` and `config.ts`, the events `phi:host:*`, and the fields `kvGet`, `kvSet`, `kvDel`, `logAdd`, `logRead`, `phiHome`, `singleInterval` and `stopSingle` of `pix:services:query`: how pix uses phi today, to be removed. A name that is not on this page is private.
+`plugins/<name>/config.ts`, and the fields `kvGet`, `kvSet`, `kvDel`, `logAdd`, `logRead`, `phiHome`, `singleInterval` and `stopSingle` of `pix:services:query`: how pix uses phi today, to be removed. A name that is not on this page is private.

@@ -1,8 +1,8 @@
-import { hostPart, quiet } from "../shared/host-services.ts";
+import { quiet } from "../shared/host-services.ts";
 import { accountHost, bindAccountHost } from "../account/store.ts";
 import { accounts } from "../account/accounts.ts";
 import { piLogin } from "../shared/pi-login.ts";
-import type { host } from "../fast-mode/host.ts";
+import { fastModeActiveFor, recordFastModeFallback } from "../shared/fast-mode.ts";
 /**
  * pi-anthropic — Anthropic provider for pi, ported from omp (oh-my-pi).
  *
@@ -118,10 +118,9 @@ const plainDefault = (): boolean => { if (accountHost().accounts) return false; 
 
 export default async function (pi: ExtensionAPI) {
 	bindAccountHost(pi);
-	const fast = hostPart<ReturnType<typeof host>>(pi, "fast-mode");
 	const debug = process.env.PI_ANTHROPIC_DEBUG === "1";
 	const native = piLogin(pi, "anthropic", plainDefault);
-	const stream = native.stream(createAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback }) as Parameters<typeof native.stream>[0]);
+	const stream = native.stream(createAnthropicStream({ debug, fastModeActiveFor, recordFastModeFallback }) as Parameters<typeof native.stream>[0]);
 
 	const auth = { apiKey: native.auth(claudeAuth) };
 	registerNames(pi, PROVIDER_ID, id => pi.registerProvider({

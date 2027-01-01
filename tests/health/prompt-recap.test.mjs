@@ -79,18 +79,18 @@ test("the host release reader is passed through untouched", () => {
   assert.equal(s.release(), row);
 });
 
-test("/prompt-recap shows the release the HealthHost injects", async () => {
+test("/prompt-recap shows the release the health runner knows", async () => {
   const { createJiti } = await import("jiti");
   const jiti = createJiti(import.meta.url);
   const { default: health } = await jiti.import("../../plugins/health/index.ts");
   const row = { live: "live-1", candidate: "cand-2", reason: "gate open since 19:40", stability: "stable 3h" };
   const handlers = {}, commands = {}, sent = [];
   const pi = {
-    events: { emit: (name, part) => { if (name === "phi:host:health") Object.assign(part, { release: () => row, blockers: () => [], parts: () => ({}) }); }, on() {} },
+    events: { emit() {}, on() {} },
     on: (n, f) => { handlers[n] = f; }, registerCommand: (n, o) => { commands[n] = o; }, registerTool() {}, registerMessageRenderer() {},
     sendMessage: m => sent.push(m),
   };
-  health(pi, { now: () => new Date(2026, 10, 9, 12), log: () => {}, warned: { last: () => "", mark() {} } });
+  health(pi, { now: () => new Date(2026, 10, 9, 12), log: () => {}, warned: { last: () => "", mark() {} }, runner: () => ({ release: () => row, blockers: () => [], parts: () => ({}) }) });
   await commands["prompt-recap"].handler("", { cwd: "/tmp" });
   assert.match(sent[0].content, /candidate: cand-2\nlive: live-1\ngate: gate open since 19:40\nstability: stable 3h/);
 });

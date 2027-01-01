@@ -1,5 +1,4 @@
-// Phi-only: loaded by the Phi host (never by plain Pi), which hands it to the session plugin on `phi:host:session`.
-// Everything here may import the Phi base (core/*) and the agents desk: tmux, restart.
+// How a session is started, ended, restarted and woken: in pix's tmux, or by a host that answers (docs/interface.md, pix:session:*).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { ask } from "../shared/ask.ts";
 import { launchPi } from "../shared/launch.ts";
@@ -10,7 +9,7 @@ import { chatRoot } from "../chat/chat.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 import { deskNow } from "../agents/desk.ts";
 import { restart } from "./restart.ts";
-import type { NewSession, SessionHost } from "./index.ts";
+import type { NewSession, SessionParts } from "./index.ts";
 
 type Bus = Pick<ExtensionAPI, "events">;
 
@@ -24,7 +23,7 @@ export async function startNew(pi: Bus, o: NewSession, launch: typeof launchPi =
 }
 
 /** Ask a session to stop. Pi saves and leaves on SIGTERM, as on a restart; a sleeping one has no process. */
-export async function endSession(pi: Bus, o: { id: string; name: string; pid?: number }): Promise<void> {
+async function endSession(pi: Bus, o: { id: string; name: string; pid?: number }): Promise<void> {
 	const asked = ask(pi, "session:end", { id: o.id, name: o.name });
 	if (asked) { await asked; return; }
 	if (!o.pid) return;
@@ -33,7 +32,7 @@ export async function endSession(pi: Bus, o: { id: string; name: string; pid?: n
 	process.kill(o.pid, "SIGTERM");
 }
 
-export const host = (pi: Pick<ExtensionAPI, "events">): SessionHost => ({
+export const sessionParts = (pi: Bus): SessionParts => ({
 	start: o => startNew(pi, o),
 	get tmux() { return tmuxServer(); },
 	end: o => endSession(pi, o),

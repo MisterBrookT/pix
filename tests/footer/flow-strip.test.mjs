@@ -22,7 +22,7 @@ const R = await jiti.import("../../plugins/shared/strip-registry.ts");
 const { workLine, wordCut } = await jiti.import("../../plugins/shared/strip-render.ts");
 const { stripPage, stripPreview, STRIP_HINT } = await jiti.import("../../plugins/footer/strip-page.ts");
 const { todoStripLines } = await jiti.import("../../plugins/todo/todo-list.ts");
-(await jiti.import("../../plugins/subagents/host.ts")).host(); // the Phi host registers the subagents /strip preview
+await jiti.import("../../plugins/subagents/index.ts"); // registers the subagents /strip preview
 const { kvGet, kvSet, kvDel } = await jiti.import("../../plugins/shared/phidb.ts");
 // The Phi app lends its database to the strip registry through the services query; plain Pi keeps the strip in memory.
 R.bindStripHost({ events: { emit: (n, d) => { if (n === "pix:services:query") Object.assign(d, { kvGet, kvSet, kvDel }); } } });

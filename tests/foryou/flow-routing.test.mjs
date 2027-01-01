@@ -8,7 +8,6 @@ import { addLive } from "../helpers/fy-live.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { host } from "../../plugins/foryou/host.ts";
 import * as __m8 from "../../plugins/foryou/hub.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -62,7 +61,6 @@ function fakePi() {
 	const handlers = {}, sent = [], deliveries = [];
 	const commands = {}, renderers = {}, custom = [], events = createEventBus();
 	const self = { handlers, sent, deliveries, commands, renderers, custom, registerTool() {}, registerShortcut: (k, c) => { commands[k] = c; }, registerCommand: (k, c) => { commands['/' + k] = c; }, registerMessageRenderer: (t, r) => { renderers[t] = r; }, registerMarkdownTransformer: f => { renderers.md = f; }, sendMessage: (m, o) => custom.push([m, o]), getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage: (m, options) => { sent.push(m); deliveries.push(options); }, events };
-	events.on("phi:host:foryou", part => Object.assign(part, host(self))); // the Phi app answers like this (plugins/foryou/host.ts)
 	return self;
 }
 const macCtx = (id, picks, notes = [], widgets = []) => ({ mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => id },

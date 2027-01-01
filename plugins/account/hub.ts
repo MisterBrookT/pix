@@ -104,7 +104,7 @@ export function startLoginChecks(o: { deps?: SigninDeps; checkMs?: number; agyMs
 }
 
 // The public hub API (core/hub-plugin.ts): the hub service finds this file and loads these. The hub service has no Pi, so
-// it takes Phi's store here (store.ts); under a Phi session, host.ts hands the same one to the plugin.
+// it takes Phi's store here (store.ts); a session with accounts in config.json binds the same one.
 bindAccountHost(phiStore());
 export const hub: HubPlugin = accountsHub();
 /** The usage poll, the login checks, the daily Codex login renewal (codex-renew.ts) and the 5-min Claude one (claude-renew.ts), one job: the

@@ -1,5 +1,5 @@
 // @area health @speed commit
-// @passes-on-base 2026-12-27: also allows writeDensity, which phi #406 adds; the rule is unchanged
+// @passes-on-base 2027-01-02: one more setting in the list; phi's reader keeps a key it does not know
 // brook 2026-12-06 (handoff "routing + config" PR 2, approved): "One schema for ~/.phi/config.json: strict loading, one
 // defaults file in the repo checked against the schema, the docs table generated from the schema, a test per key that
 // flips it". Items: 1 knobs are nested typed keys with fixed value sets (no dotted string keys); 2 models are
@@ -38,6 +38,7 @@ const FLIPS = {
 	"knobs.health.evening.from": ["20:00", async () => (await import("../../plugins/health/rules.ts")).loadConfig().evening[0]],
 	"knobs.health.evening.until": ["06:00", async () => (await import("../../plugins/health/rules.ts")).loadConfig().evening[1]],
 	"knobs.health.days": [["Sat"], async () => (await import("../../plugins/health/rules.ts")).loadConfig().days, [6]],
+	"knobs.healthRunner": [true, async () => C.readConfig().knobs.healthRunner],
 	"knobs.ui.aboveInput": [["waits", "jobs", "health"], async () => (await import("../../plugins/core/screen-state.ts")).PLACE().health, "aboveInput", { "knobs.ui.footer": ["talk"] }],
 	"knobs.ui.footer": [["talk", "health", "jobs"], async () => (await import("../../plugins/core/screen-state.ts")).PLACE().jobs, "footer", { "knobs.ui.aboveInput": ["waits"] }],
 	"knobs.reload.afterDeploy": ["off", async () => C.readConfig().knobs.reload.afterDeploy],
@@ -76,7 +77,7 @@ test("item 9: at start an unreadable or bad config.json is refused with the prob
 test("item 10: defaults spread in code come from the defaults file", async () => {
 	const d = C.configDefaults();
 	assert.deepEqual(ours.configDefaults().models, d.models);
-	assert.deepEqual((await import("../../plugins/account/routing-spec.ts")).ROUTING_DEFAULTS, d.routing);
+	assert.deepEqual((await import("../../plugins/account/routing-rule.ts")).ROUTING_DEFAULTS, d.routing);
 	assert.deepEqual((await import("../../plugins/remote/transports/index.ts")).DEFAULT_TRANSPORTS, d.remote.transports);
 	assert.deepEqual((await import("../../plugins/remote/web/themes/theme-hub.ts")).autoThemes(), d.remote.theme);
 });

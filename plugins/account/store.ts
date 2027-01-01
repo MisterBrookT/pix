@@ -1,14 +1,13 @@
-// The account plugin's storage seam. Everything it keeps (usage readings, health, session accounts, the failure log, the
-// account list, the routing rule) goes through here, so the plugin runs in plain Pi and, under the Phi app, on Phi's own
-// state without a second copy of it.
-//   plain Pi : files under <Pi agent dir>/extensions/account (native-store.ts); the account list and routing rule are
-//              <agent dir>/extensions/account/config.json.
-//   Phi app  : host.ts (Phi-only, never imported here) answers `phi:host:account` with phi.db, config.json and the state log;
-//              bindAccountHost() takes it at each extension entry. The Phi hub service has no Pi: hub.ts binds it itself.
+// The account plugin's storage. Everything it keeps (usage readings, health, session accounts, the failure log, the account list, the
+// routing rule) goes through here, to one of two places, picked when the extension loads:
+//   pix's config.json lists accounts: that list and its routing rule, pix's state file and the state log (phi-host.ts).
+//   it lists none: files under <Pi agent dir>/extensions/account (native-store.ts), its config.json with the list and the rule.
+// The phone's server has no Pi: hub.ts binds the first itself.
 // The binding is on globalThis: Pi loads each extension in its own module graph, and pi-codex/pi-anthropic share this state.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { hostPart } from "../shared/host-services.ts";
+import { listsAccounts } from "../shared/config.ts";
 import { nativeStore } from "./native-store.ts";
+import { phiStore } from "./phi-host.ts";
 
 export interface AccountEntry { id: string; label: string; email?: string; provider?: "claude" | "codex"; configDir?: string; dir?: string; disabled?: boolean }
 export interface StateLog {
@@ -18,7 +17,7 @@ export interface StateLog {
 	root(): string;
 	subjects(kind: string, root?: string): string[];
 }
-/** What the Phi app adds. Every part is optional; a missing one means the plain-Pi path. */
+/** The store for accounts listed in pix's config.json. Every part is optional; a missing one means the plain-Pi path. */
 export interface AccountHost {
 	home: () => string;
 	/** The folder for new files, when it is not `home`. */
@@ -34,17 +33,16 @@ export interface AccountHost {
 	configProblem: () => string | undefined;
 	routing: () => unknown;
 	state: StateLog;
-	/** Add the accounts page to the phone hub. */
-	registerHub: () => void;
 }
 
 const KEY = Symbol.for("pi-extensions.account-host");
 const slot = globalThis as { [KEY]?: Partial<AccountHost> };
-/** Take the host's part at an extension entry. Pi with no Phi host answering leaves the binding as it is (plain Pi: none; the Phi hub
- * service and the Phi tools bound theirs directly). Passing a part binds exactly that one; `{}` unbinds (tests). */
+/** With a Pi, at an extension entry: bind pix's own store when its config lists accounts, else leave the binding as it is (the phone's
+ * server and the tools bound theirs directly). With a part: bind exactly that one; `{}` unbinds (tests). */
 export function bindAccountHost(from: Pick<ExtensionAPI, "events"> | Partial<AccountHost>): Partial<AccountHost> {
-	const isPi = "events" in from, part = isPi ? hostPart<AccountHost>(from, "account") : from;
-	if (Object.keys(part).length) slot[KEY] = part; else if (!isPi) delete slot[KEY];
+	if ("events" in from) { if (listsAccounts()) slot[KEY] = phiStore(); }
+	else if (Object.keys(from).length) slot[KEY] = from as Partial<AccountHost>;
+	else delete slot[KEY];
 	return slot[KEY] ?? {};
 }
 export const accountHost = (): Partial<AccountHost> => slot[KEY] ?? {};

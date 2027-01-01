@@ -25,8 +25,7 @@ async function open(cwd, session, name) {
 	const events = { on: (e, f) => (bus[e] ??= []).push(f), emit: (e, x) => { for (const f of bus[e] ?? []) f(x); } };
 	const pi = { events, on: (e, f) => (on[e] ??= []).push(f), registerTool: x => { tools[x.name] = x; }, registerCommand() {}, registerShortcut() {}, registerMessageRenderer() {}, appendEntry() {}, sendMessage() {},
 		getSessionName: () => s.name, setSessionName: n => { s.name = n; } };
-	events.on("phi:host:session", q => { Object.assign(q, { start: async o => { launched.push(o); } }); });
-	registerChat(pi); registerSession(pi);
+	registerChat(pi); registerSession(pi, { parts: { start: async o => { launched.push(o); } } });
 	const ctx = { cwd, hasUI: false, mode: "print", ui: { notify() {}, setStatus() {}, setTitle() {} }, sessionManager: { getSessionId: () => session, getEntries: () => [], getBranch: () => [] }, isIdle: () => true };
 	for (const f of on.session_start) await f({ reason: "startup" }, ctx);
 	s.run = args => tools.session.execute("t", args, undefined, undefined, ctx);

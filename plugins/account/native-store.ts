@@ -1,6 +1,6 @@
 // Plain Pi's own files for the account plugin, under <Pi agent dir>/extensions/account: state/<record>.json (one file per
 // named record), <kind>.log.jsonl (one line per failure), config.json (the account list and the routing rule). No
-// SQLite and nothing shared with Phi; a Phi session uses host.ts's store instead (store.ts).
+// SQLite and nothing shared with Phi; accounts listed in pix's config.json use phi-host.ts's store instead (store.ts).
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

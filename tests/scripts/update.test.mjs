@@ -28,6 +28,14 @@ test("update switches to the new version; --back returns with no Pi, npm or git 
 	assert.equal(back(t.home, v2).status, 0); assert.equal(t.live(), v2, "a kept version by name");
 });
 
+test("--build makes and checks a version and switches nothing; the update after it only switches", async () => {
+	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); const v2 = t.commit(2), asked = [];
+	const o = { ...t.o, check: async dir => { asked.push(basename(dir)); } };
+	await update(t.home, v2, { ...o, buildOnly: true }); assert.equal(t.live(), v1); assert.deepEqual(t.kept(), [v1, v2].sort());
+	await update(t.home, v2, o); assert.equal(t.live(), v2); assert.deepEqual(asked, [v2], "checked once");
+	const r = spawnSync(process.execPath, [script, "--build", "--back"], { encoding: "utf8", env: { HOME: t.home, PIX_HOME: t.home, PATH: "/nowhere" } }); assert.equal(r.status, 1); assert.match(r.stderr, /usage/); assert.equal(t.live(), v2);
+});
+
 test("a cut install and a failed check switch nothing and leave no folder", async () => {
 	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); t.commit(2, "b");
 	await assert.rejects(update(t.home, undefined, { ...t.o, install: () => { throw new Error("npm was cut"); } }), /npm was cut/);

@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-fast-"));
-const { default: fastMode } = await import("../../plugins/fast-mode/index.ts"), { host } = await import("../../plugins/fast-mode/host.ts");
+const { default: fastMode } = await import("../../plugins/fast-mode/index.ts");
 const { isFastModeEnabled } = await import("../../plugins/shared/fast-mode.ts"), { kvGet } = await import("../../plugins/shared/phidb.ts");
 
 test("on, off and status drive fast mode and its saved preference", async () => {
 	const events = createEventBus(), on = {}, notes = [], commands = [];
-	events.on("phi:host:fast-mode", part => Object.assign(part, host()));
+	events.on("pix:services:query", part => Object.assign(part, { withSpecialistExposure: tool => tool })); // a host with a /tool panel
 	fastMode({ events, on: (e, f) => { on[e] = f; }, registerCommand: n => commands.push(n), appendEntry() {} });
 	assert.deepEqual(commands, [], "no /fast of its own: it is a row of /tool");
 	const query = { capabilityId: "fast", actions: [] }; events.emit("pix:capability-actions:query", query);

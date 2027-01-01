@@ -35,7 +35,7 @@ export const warnText = (d: Date) => `It's ${String(d.getHours()).padStart(2, "0
 export type WarnStore = { last(): string; mark(key: string): void };
 
 /** Plain Pi's store: one small file shared by every session on this machine (the last writer wins, which is all it needs).
- *  Under Phi the hour lives in phi.db kv "health-warned-hour" (host.ts), as before. */
+ *  With `knobs.healthRunner` the hour lives in kv "health-warned-hour" (runner-parts.ts). */
 export function fileWarned(path = join(agentHome(), "health", "warned-hour")): WarnStore {
   return {
     last: () => { try { return readFileSync(path, "utf8").trim(); } catch { return ""; } },

@@ -1,5 +1,4 @@
 // @area tools @speed pr
-// @passes-on-base 2026-12-30: phi 0.0.1 has no copy of the evening settings and no default account; what our reader owns is unchanged
 // brook 2026-12-25 ("do all, autonomous and ambitious": pi-x works without phi): "Give the pi-x repo its own reader for
 // ~/.phi/config.json, so its plugins stop importing phi's core/config.ts, core/config-nodes.ts and core/installed-config.ts."
 // One file, two programs: each checks only its own keys, keeps the other's on a write, and starts whatever else is in it.
@@ -38,6 +37,7 @@ const FULL = {
 	knobs: {
 		chat: { wakeCommand: "~/app/host.mjs" },
 		health: { evening: { from: "20:00", until: "06:00" }, days: ["Sat"] },
+		healthRunner: true,
 		dev: { repos: [{ name: "a", slug: "o/a" }], issueRepo: "o/issues" },
 		jobs: { warnGB: 1, killGB: 2, maxProcs: 10, heavySlots: 3, everySeconds: 5 },
 		session: { folderExceptions: [{ cwd: "~/x", lead: "tools" }, { cwd: "~/y", name: "site" }] },

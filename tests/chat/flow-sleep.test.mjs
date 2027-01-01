@@ -33,9 +33,7 @@ async function setup(t, { refuse, host = true } = {}) {
 		const wake = n => startAsleep(n, root, Date.now(), { pi: { events }, launch });
 		const pi = { events, on: (e, f) => (handlers[e] ??= []).push(f), registerTool: x => { tools[x.name] = x; }, registerMessageRenderer() {}, appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
 			sendMessage: m => got.push(m), getSessionName: () => name };
-		events.on("phi:host:chat", q => { Object.assign(q, { wake, groups: async () => [] }); });
-		events.on("phi:host:session", q => { Object.assign(q, { wake, end: async o => { closed.push(o); } }); });
-		registerChat(pi); registerSession(pi);
+		registerChat(pi, { wake, groups: async () => [], livePiPid: async () => undefined }); registerSession(pi, { parts: { wake, end: async o => { closed.push(o); } } });
 		const ctx = { cwd: `/w/${name}`, hasUI: true, sessionManager: { getSessionId: () => `id-${name}`, getEntries: () => entries }, ui: { setStatus() {}, notify() {} } };
 		const emit = async (e, x = {}) => { for (const f of handlers[e] ?? []) await f(x, ctx); };
 		t.after(() => emit("session_shutdown"));

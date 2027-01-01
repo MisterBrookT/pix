@@ -230,7 +230,7 @@ async function* iterateSse(
 	}
 }
 
-interface AnthropicStreamConfig extends Partial<Pick<ReturnType<typeof import("../fast-mode/host.ts").host>, "fastModeActiveFor" | "recordFastModeFallback">> {
+interface AnthropicStreamConfig extends Partial<Pick<typeof import("../shared/fast-mode.ts"), "fastModeActiveFor" | "recordFastModeFallback">> {
 	/** Extra anthropic-beta values to advertise. */
 	extraBetas?: string[];
 	/** Override the Cowork user-agent (debugging only). */

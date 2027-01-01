@@ -6,7 +6,7 @@
 // Rule: the account plugin loads in plain Pi, keeps its records in Pi's agent dir, routes on them exactly like under Phi,
 // answers the Codex home query, and its runtime files import nothing from the Phi app.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
@@ -22,7 +22,7 @@ const dir = join(AGENT, "extensions", "account");
 const K = await import("../../plugins/account/accounts.ts");
 const { bindAccountHost } = await import("../../plugins/account/store.ts");
 const { default: account } = await import("../../plugins/account/index.ts");
-const { routingSpec, ROUTING_DEFAULTS } = await import("../../plugins/account/routing-spec.ts");
+const { ROUTING_DEFAULTS } = await import("../../plugins/account/routing-rule.ts"), { routingSpec } = await import("../../plugins/account/routing-spec.ts");
 const { accountOrder, reportAnswer, readEvents } = await import("../../plugins/account/route-log.ts");
 bindAccountHost({});
 
@@ -84,23 +84,23 @@ test("the Codex home query answers with the first enabled Codex account's own di
 	assert.equal(none.home, undefined, "no Codex account: the caller uses CODEX_HOME or the CLI default");
 });
 
-test("under Phi the host's part replaces the files (kv, accounts) and nothing is written to the agent dir", () => {
-	const kv = new Map(), signed = [];
-	const events = new EventEmitter();
-	events.on("phi:host:account", part => Object.assign(part, {
-		home: () => join(AGENT, "phi-home"), kvGet: (k, f) => kv.has(k) ? kv.get(k) : f, kvSet: (k, v) => kv.set(k, v),
-		logAdd() {}, logRead: () => [], accounts: () => [{ id: "phi", label: "Phi" }], writeAccounts() {}, configProblem: () => undefined,
-		routing: () => undefined, registerHub: () => signed.push("hub"),
-	}));
+test("accounts listed in pix's config.json: that list and pix's state are used, and nothing is written to the agent dir", async () => {
+	const { settingsHome } = await import("../../plugins/shared/phi-home.ts"), { kvGet } = await import("../../plugins/shared/phidb.ts");
+	const file = join(settingsHome(), "config.json"), put = text => { mkdirSync(settingsHome(), { recursive: true }); writeFileSync(file, text); };
+	assert.ok(file.startsWith(AGENT), file);
 	const before = readdirSync(join(dir, "state")).sort().map(f => [f, readFileSync(join(dir, "state", f), "utf8")]);
-	account(piWith(events));
 	try {
-		assert.deepEqual(K.inventory().map(a => a.id), ["phi"]);
-		K.recordUsage("phi", { left: 7 });
-		assert.equal(kv.get("accounts-usage").phi.left, 7);
-		assert.ok(signed.includes("hub"), "the accounts page is registered with the hub");
+		put(JSON.stringify({ knobs: {} })); account(piWith());
+		assert.ok(!K.inventory().some(a => a.id === "listed"), "settings without accounts change nothing");
+		put(JSON.stringify({ accounts: [{ id: "listed", label: "Listed" }] })); account(piWith());
+		assert.deepEqual(K.inventory().map(a => a.id), ["listed"]);
+		K.recordUsage("listed", { left: 7 });
+		assert.equal(kvGet("accounts-usage").listed.left, 7);
 		assert.deepEqual(readdirSync(join(dir, "state")).sort().map(f => [f, readFileSync(join(dir, "state", f), "utf8")]), before, "no write leaked to the plain-Pi files");
-	} finally { bindAccountHost({}); }
+		bindAccountHost({}); put("{ broken");
+		const { listsAccounts } = await import("../../plugins/shared/config.ts");
+		assert.equal(listsAccounts(), true, "a broken file is never read as no accounts");
+	} finally { rmSync(file, { force: true }); bindAccountHost({}); }
 });
 
 test("two sessions recording at once keep each other's updates (one lock per record)", async () => {
@@ -119,7 +119,7 @@ test("the sign-in line is the official login command", () => {
 });
 
 test("the plugin's runtime files import nothing from the Phi app", () => {
-	const dirP = join(root, "plugins/account"), phiOnly = new Set(["hub.ts", "account-rows.ts", "account-page.ts", "host.ts", "phi-host.ts", "config.ts", "signin.ts", "claude-renew.ts", "codex-renew.ts", "accounts-cli.ts"]);
+	const dirP = join(root, "plugins/account"), phiOnly = new Set(["hub.ts", "account-rows.ts", "account-page.ts", "phi-host.ts", "config.ts", "signin.ts", "claude-renew.ts", "codex-renew.ts", "accounts-cli.ts"]);
 	for (const f of readdirSync(dirP).filter(f => f.endsWith(".ts") && !phiOnly.has(f)))
-		assert.doesNotMatch(readFileSync(join(dirP, f), "utf8"), /from "(\.\.\/)+core\/|from "(\.\.\/)+state\/|from "\.\/(hub|host|phi-host|signin)\.ts"/, `${f} reaches into the Phi app`);
+		assert.doesNotMatch(readFileSync(join(dirP, f), "utf8"), /from "(\.\.\/)+core\/|from "(\.\.\/)+state\/|from "\.\/(hub|signin)\.ts"/, `${f} reaches into the Phi app`);
 });

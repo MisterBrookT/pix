@@ -18,7 +18,7 @@ import { answerAsHost } from "../session/host-bus.mjs";
 import { tmuxServer } from "../../plugins/shared/tmux-server.ts";
 import registerJob from "../../plugins/job/index.ts";
 import registerSession from "../../plugins/session/index.ts";
-import { startNew } from "../../plugins/session/host.ts";
+import { startNew } from "../../plugins/session/parts.ts";
 import { dropClaim } from "../../plugins/shared/start-claim.ts";
 import { backgroundState } from "../../plugins/shared/background-state.ts";
 

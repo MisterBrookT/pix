@@ -26,24 +26,6 @@ export function hostServices(pi: Pick<ExtensionAPI, "events">): HostServices {
 	return services;
 }
 
-/** A plugin-specific integration, supplied only when the Phi host is present. */
-export function hostPart<T extends object>(pi: Pick<ExtensionAPI, "events">, name: string): Partial<T> {
-	const part: Partial<T> = {};
-	pi.events?.emit?.(`phi:host:${name}`, part);
-	return part;
-}
-
-/** Keep a host query available to helpers owned by one extension instance. */
-export function hostBridge<T extends object>(name: string) {
-	let owner: Pick<ExtensionAPI, "events"> | undefined;
-	return {
-		bind(pi: Pick<ExtensionAPI, "events">): Partial<T> { owner = pi; return hostPart<T>(pi, name); },
-		get(): Partial<T> { return owner ? hostPart<T>(owner, name) : {}; },
-	};
-}
-
-export const needsHost = (feature: string, what: string): string => `${feature} needs the Phi app (${what}); run Phi to use it.`;
-
 export type Host = Pick<ExtensionAPI, "events">;
 /** Pi invalidates an extension's pi and ctx after /reload or a session replacement; a callback armed by the old instance then throws this. */
 export const isStale = (error: unknown): boolean =>

@@ -1,3 +1,4 @@
+// @passes-on-base 2027-01-02: the case that needs phi moved to tests/core/joins-with-phi.test.mjs; the rest is as it was
 import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,16 +93,4 @@ test("/prompt-recap shows the release the HealthHost injects", async () => {
   health(pi, { now: () => new Date(2026, 10, 9, 12), log: () => {}, warned: { last: () => "", mark() {} } });
   await commands["prompt-recap"].handler("", { cwd: "/tmp" });
   assert.match(sent[0].content, /candidate: cand-2\nlive: live-1\ngate: gate open since 19:40\nstability: stable 3h/);
-});
-
-test("health reads the release records phi writes, and says the same as phi", async () => {
-  const phi = await import("../../scripts/release-status.ts"), { releaseStatus } = await import("../../plugins/shared/release-status.ts");
-  const home = mkdtempSync(join(tmpdir(), "release-status-"));
-  const same = () => { const { held: _h, failed: _f, ...theirs } = phi.releaseStatus(home), ours = releaseStatus(home); assert.deepEqual(ours, theirs); return ours; };
-  assert.deepEqual(same(), { live: "", candidate: "", reason: "", stability: "unknown" });
-  mkdirSync(join(home, "releases/one"), { recursive: true });
-  symlinkSync(join(home, "releases/one"), join(home, "live"));
-  phi.recordCandidate(home, "one", "two", "checks running");
-  phi.watchResult(home, "one", "stable");
-  assert.deepEqual(same(), { live: "one", candidate: "two", reason: "checks running", stability: "stable" });
 });

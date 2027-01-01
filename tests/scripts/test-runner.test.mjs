@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-02: it names phi's hub in parts, so it runs without phi; nothing it checks changed
 // brook 12-14 (hub testing.md rule 8 and the pr row, "keep phi-personal's CI minutes low"): the PR job runs only the
 // files the diff can affect (scripts/test-select.mjs). These cases run the runner; none reads its source or the workflows.
 import test from "node:test";
@@ -22,7 +23,7 @@ test("--affected --base picks the files the diff can affect", () => {
 
 // 2026-12-26: #108 changed the 4u post page; its test, which opens phi's page, was not picked and broke in the nightly.
 test("a change to the 4u page picks the tests that open it, in CI and not in the quick local run", () => {
-	const page = "tests/remote/web/flow-appearance-4u.test.mjs", tests = [page, "tests/remote/web/flow-keymap.test.mjs"], file = ["plugins/foryou/web/js/07a-timeline.ts"];
+	const page = "tests/remote/web/flow-appearance-4u.test.mjs", tests = [page, "tests/agents/run.test.mjs"], file = ["plugins/foryou/web/js/07a-timeline.ts"];
 	assert.ok(existsSync(root + page) && existsSync(root + file[0]));
 	const picked = (changed, o) => affected(changed, tests, { root, smoke: [], rev: new Map(), ...o }).files;
 	assert.deepEqual(picked(file), [page]);
@@ -106,9 +107,9 @@ test("PHI_SKIPS_FILE: every test is listed with why it skipped itself", async t 
 test("a change to any plugin's page piece runs every test that opens the real page", () => {
 	// #233 took the moon piece out of plugins/health/web; that changed the iPhone footer, and no page test ran.
 	const dir = mkdtempSync(join(tmpdir(), "page-tests-")), put = (f, text) => { mkdirSync(join(dir, f, ".."), { recursive: true }); writeFileSync(join(dir, f), text); };
-	const hub = 'import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";\n';
+	const from = ["../../plugins/remote", "hub/remote-hub.ts"].join("/"), hub = `import { startRemoteHub } from "${from}";\n`; // in parts: this file itself needs no phi
 	put("tests/x/page.test.mjs", `${hub}import { useBrowser } from "../helpers/browser.mjs";\n`);
-	put("tests/x/page-lazy.test.mjs", 'const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");\nconst b = await chromium.launch();\n');
+	put("tests/x/page-lazy.test.mjs", `const { startRemoteHub } = await jiti.import("${from}");\nconst b = await chromium.launch();\n`);
 	put("tests/x/routes.test.mjs", hub);
 	put("tests/x/other-page.test.mjs", 'import { useBrowser } from "../helpers/browser.mjs";\n');
 	const tests = ["tests/x/other-page.test.mjs", "tests/x/page-lazy.test.mjs", "tests/x/page.test.mjs", "tests/x/routes.test.mjs"], page = ["tests/x/page-lazy.test.mjs", "tests/x/page.test.mjs"];

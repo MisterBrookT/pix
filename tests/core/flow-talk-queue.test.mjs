@@ -1,4 +1,5 @@
 // @area chat @speed commit
+// @passes-on-base 2027-01-02: a 4u batch goes in by pix's own sender (shared/injection.ts), and the tap case, phi's sender's rule, moved to joins-with-phi.test.mjs
 // brook 11-11 (via 4u): "right now, while talk mode is on, incoming session messages and subagent notices don't reach
 // the talking agent (or brook can't see them). Want: same as 4u's strip: queue incoming messages (chat from other
 // sessions, subagent completions, 4u batches) instead of injecting them mid-talk; show a quiet 'queue N' count in the
@@ -16,7 +17,7 @@ process.env.PHI_CHAT_OFF = "1";
 const jiti = createJiti(import.meta.url);
 const T = await jiti.import("../../plugins/shared/talk.ts");
 const { talkVia } = await jiti.import("../../plugins/shared/talk-send.ts");
-const { injector } = await jiti.import("../../plugins/core/inject.ts");
+const { injection } = await jiti.import("../../plugins/shared/injection.ts");
 const { FORYOU_INPUT } = await jiti.import("../../plugins/foryou/message-kind.ts"); // 4u registers its message kind (brook 12-10 repo split)
 const { bindStatusHost, statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
 const events = { on() {}, emit() {} };
@@ -40,7 +41,7 @@ test("talk mode queues a chat message, a subagent notice and a 4u batch; row sho
 	assert.equal(statusRowText(new Map()), undefined, "N=0: no queue text");
 	T.talkSend(h.pi.sendMessage.bind(h.pi), { customType: "phi-chat", content: "[chat from phi] the spinner is fixed", display: true }, { triggerTurn: true, deliverAs: "followUp" });
 	talkVia(h.pi)({ customType: "subagent-notify", content: "Background task completed: **worker**", display: true }, { triggerTurn: true });
-	injector(h.pi, FORYOU_INPUT)({ kind: "4u", summary: "new messages: Parker", text: "[4u: new messages, 2025-11-11 10:00] Parker: demo Thursday?" }, { triggerTurn: true });
+	injection(h.pi, FORYOU_INPUT, talkVia(h.pi))({ kind: "4u", summary: "new messages: Parker", text: "[4u: new messages, 2025-11-11 10:00] Parker: demo Thursday?" }, { triggerTurn: true });
 	assert.equal(h.sent.length, 0, "nothing injected mid-talk");
 	assert.equal(T.talkQueued(), 3);
 	assert.equal(statusRowText(new Map()), "queue 3", "Mac/phone row above the input");
@@ -67,14 +68,6 @@ test("talk mode queues a chat message, a subagent notice and a 4u batch; row sho
 	assert.equal(b.m.details.inject.kind, "talk queue");
 	assert.deepEqual(b.o, { triggerTurn: true, deliverAs: "followUp" });
 	assert.equal(T.talkQueued(), 0); assert.equal(statusRowText(new Map()), undefined, "count cleared");
-});
-
-test("a 4u tap or review (not a new-message batch) still goes straight in during talk mode", () => {
-	const sent = [], pi = { registerMessageRenderer() {}, sendMessage: (m, o) => sent.push(m) };
-	T.setTalk(true);
-	injector(pi, FORYOU_INPUT)({ kind: "4u", summary: "tap", text: "[4u: brook tapped Parker]" });
-	assert.equal(sent.length, 1); assert.equal(T.talkQueued(), 0);
-	T.setTalk(false);
 });
 
 test("nothing queued: off sends nothing", () => {

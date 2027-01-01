@@ -1,5 +1,5 @@
 // @area job/subagents @speed commit
-// @passes-on-base 2027-01-02: one check of phi's own page left for phi (#532); the rest is as it was
+// @passes-on-base 2027-01-02: the widget case no longer takes its rows from phi's helper
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-10: "todo we also use update_plan, that's simpler way to understand", plus "we can also add explanation".
 // One call sends the whole plan, like Codex: { plan: [{ step, status: pending|in_progress|completed, after?, job? }], explanation? }.
@@ -11,7 +11,6 @@ import { SessionManager, createEventBus } from "@earendil-works/pi-coding-agent"
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import registerPlan from "../../plugins/todo/index.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
-import { todoPart } from "../../plugins/core/screen-state.ts";
 
 const harness = (sm = SessionManager.inMemory()) => {
   const handlers = new Map(), tools = new Map(), events = createEventBus(), widgets = {}, notes = [];
@@ -87,9 +86,10 @@ test("no todo alias tool is registered", () => {
   assert.equal(harness().tools.get("todo"), undefined);
 });
 
-test("Mac widget: (after …) only on unfinished deps, no blocked tone or nesting", () => {
-  const part = todoPart([{ id: "1", text: "a1", status: "done" }, { id: "2", text: "a2", status: "active" }, { id: "3", text: "b", status: "pending", dependsOn: ["1", "2"] }]);
+test("Mac widget: a row shows its (after …), no blocked tone or nesting", () => {
+  // The rows as phi's todoPart makes them (its own tests: screen-state.test.mjs).
+  const items = [{ id: "1", text: "a1", status: "done" }, { id: "2", text: "a2", status: "active" }, { id: "3", text: "b", status: "pending", after: " (after 2)" }];
   const tones = [];
-  assert.deepEqual(renderTodoList(part.items, 80, (t, s) => (tones.push(t), s)), ["✓ 1 a1", "> 2 a2", "3 b (after 2)"]);
+  assert.deepEqual(renderTodoList(items, 80, (t, s) => (tones.push(t), s)), ["✓ 1 a1", "> 2 a2", "3 b (after 2)"]);
   assert.ok(!tones.includes("blocked"));
 });

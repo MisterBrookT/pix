@@ -15,7 +15,7 @@ test("good, bad, a crash, a missing script and one that may not run each have th
 	assert.match(await beforeLive(script('echo "looked at $1"'), "/releases/abc"), /^good, \d+ s: looked at \/releases\/abc$/);
 	assert.match(await beforeLive(script("echo bad pair; echo board; exit 3"), dir), /^bad, \d+ s: bad pair \| board$/);
 	assert.match(await beforeLive(script("echo first; echo the reason >&2; exit 2"), dir), /^broken, \d+ s, exit 2: the reason$/);
-	assert.match(await beforeLive(script("exec /no/such/check.py"), dir), /^broken, \d+ s, exit 12\d: .*no such file/i);
+	assert.match(await beforeLive(script("exec /no/such/check.py"), dir), /^broken, \d+ s, exit 12\d: .*(no such file|not found)/i);
 	assert.match(await beforeLive(script("kill -9 $$"), dir), /^broken, \d+ s, exit SIGKILL: it said nothing$/);
 	const link = join(dir, "link"); symlinkSync("/no/such/script", link); assert.match(await beforeLive(link, dir), /^broken: .*ENOENT/);
 	assert.match(await beforeLive(script("", 0o644), dir), /^broken: .*EACCES/);

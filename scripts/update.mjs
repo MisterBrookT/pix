@@ -285,6 +285,47 @@ function giveOld(dir, force) {
 	else throw new Error(`${basename(dir)} needs pix's data in ~/.phi, and copying it failed: ${r.stderr.trim()}. \`--back <commit> --force\` goes without`);
 }
 
+/** What the version in `dir` says is wrong with a health.json; undefined when it cannot be asked. */
+function healthWords(dir, file) {
+	const code = `const s = (await import(${JSON.stringify(pathToFileURL(join(dir, "plugins/health/settings.ts")).href)})).readSettings(${JSON.stringify(file)}); console.log(JSON.stringify(s.problem ?? ""));`;
+	const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", code], { encoding: "utf8", timeout: 10_000 });
+	try { return JSON.parse(r.stdout); } catch { return undefined; }
+}
+const readJson = file => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return undefined; } };
+const writeJson = (file, v) => { const real = existsSync(file) ? realpathSync(file) : file, tmp = `${real}.${process.pid}`; writeFileSync(tmp, `${JSON.stringify(v, null, 2)}\n`); renameSync(tmp, real); };
+/** Versions up to 35bcdb52 refuse a health.json with one name they do not know, and then nothing in it counts, the receiver neither (tools
+ *  2027-01-02). So before one of them goes live those names are set aside in health.aside.json. A version that can be asked and refuses
+ *  nothing gets them back (`putBack`), unless they were written anew. Nothing here stops a switch. */
+function setAside(home, dir) {
+	const file = join(home, "config/health.json"), aside = join(home, "config/health.aside.json"), now = readJson(file); if (!now || !existsSync(join(dir, "plugins/health/settings.ts"))) return;
+	const out = readJson(aside) ?? [], try_ = join(home, `config/health.try-${process.pid}.json`), cut = [];
+	try {
+		for (;;) {
+			writeJson(try_, now); const said = healthWords(dir, try_), m = /^health\.json: (\S+) is no (setting|rule|limit of it)$/.exec(said ?? "");
+			if (!m) { if (said === undefined || said) say(`${basename(dir)} ${said === undefined ? "could not be asked about" : "will not read"} ${file}${said ? ` (${said})` : ""}: look at /health alerts`); break; }
+			const path = m[1].split("."), last = path.pop(), at = path.reduce((o, k) => o?.[k], now); if (!at || !Object.hasOwn(at, last)) break;
+			cut.push({ path: [...path, last], value: at[last] }); delete at[last];
+		}
+		if (!cut.length) return;
+		writeJson(aside, [...out.filter(o => !cut.some(c => `${c.path}` === `${o.path}`)), ...cut]); writeJson(file, now);
+		say(`health.json: ${cut.map(c => c.path.join(".")).join(", ")} set aside, ${basename(dir)} does not know it; a version that does gets it back`);
+	} catch (e) { say(`health.json may not work on ${basename(dir)}: ${e.message}`); } finally { rmSync(try_, { force: true }); }
+}
+function putBack(home, dir) {
+	const file = join(home, "config/health.json"), aside = join(home, "config/health.aside.json"), out = readJson(aside), now = readJson(file); if (!out || !now) return;
+	const try_ = join(home, `config/health.try-${process.pid}.json`), left = [], back = [];
+	try {
+		for (const c of out) {
+			const next = structuredClone(now), last = c.path.at(-1), at = c.path.slice(0, -1).reduce((o, k) => o[k] ??= {}, next);
+			if (Object.hasOwn(at, last)) continue; // written anew since
+			at[last] = c.value; writeJson(try_, next);
+			if (healthWords(dir, try_) === "") { Object.assign(now, next); back.push(c.path.join(".")); } else left.push(c);
+		}
+		if (back.length) { writeJson(file, now); say(`health.json: ${back.join(", ")} is back`); }
+		if (left.length) writeJson(aside, left); else rmSync(aside, { force: true });
+	} catch (e) { say(`health.json: what was set aside is still in ${aside}: ${e.message}`); } finally { rmSync(try_, { force: true }); }
+}
+
 /** Where --back goes: the kept version named, else the one before. */
 export function backTarget(home, want) {
 	const p = places(home);
@@ -306,7 +347,7 @@ function status(home) {
 
 export async function update(home, want, o = {}) {
 	const p = places(home), sha = resolveCommit(home, want, o.repo), dir = join(p.releases, sha.slice(0, 12));
-	if (target(p.live) === dir) { say(`${basename(dir)} is live already`); return dir; }
+	if (target(p.live) === dir) { say(`${basename(dir)} is live already`); if (!o.buildOnly) putBack(home, dir); return dir; } // an older version's own script does not put it back
 	if (!isBuilt(dir)) {
 		say(`building ${basename(dir)}`); build(home, sha, o.install);
 		say("checking it in an empty home");
@@ -320,7 +361,9 @@ function finish(home, dir, how, o = {}) {
 	const unknown = unknownNames(dir);
 	if (unknown.length) throw new Error(`${basename(dir)} does not know ${unknown.join(", ")}, which your config names. First: node ${join(import.meta.dirname, "rename-config.mjs")} ${unknown[0].startsWith("pi-") ? "phi" : "pi"} --write`);
 	giveOld(dir, how.force);
+	setAside(home, dir);
 	const was = switchTo(home, dir, how);
+	putBack(home, dir);
 	say(`live: ${was ? `${basename(was)} -> ` : ""}${basename(dir)}`);
 	const d = (o.restartDaemon ?? restartDaemon)(home); if (d) say(d);
 	const gone = prune(home); if (gone.length) say(`deleted ${gone.map(g => basename(g)).join(", ")}`);

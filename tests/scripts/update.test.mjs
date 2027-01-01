@@ -125,6 +125,30 @@ test("--back refuses a version that lacks a provider the config names, prints th
 	set(["{ broken", pi[1].replace("pi-anthropic", "phi-anthropic")]); assert.equal(back(t.home, v2).status, 0, "a broken config does not stop going back");
 });
 
+// tools 2027-01-02: "Going back is done in a hurry; it must not need a step by hand." An older version refuses a health.json with a name it
+// does not know, and then its receiver and limits do not count either.
+test("an older version gets a health.json it can read; the newer one gets its names back; one that cannot be asked holds nothing up", async () => {
+	const t = setup(), dir = join(t.base, "repo/plugins/health"), code = join(dir, "settings.ts"), file = join(t.home, "config/health.json"), json = () => JSON.parse(readFileSync(file, "utf8"));
+	const knows = (keys, rules) => { mkdirSync(dir, { recursive: true }); writeFileSync(code, `import { readFileSync } from "node:fs";
+export function readSettings(file: string) { const j = JSON.parse(readFileSync(file, "utf8")); for (const k of Object.keys(j)) if (!${JSON.stringify(keys)}.includes(k)) return { problem: \`health.json: \${k} is no setting\` };
+	for (const k of Object.keys(j.rules ?? {})) if (!${JSON.stringify(rules)}.includes(k)) return { problem: \`health.json: rules.\${k} is no rule\` }; return {}; }`); };
+	writeFileSync(join(t.base, "repo/v.txt"), "0"); const v0 = t.commit(0); await update(t.home, undefined, t.o); // no health at all
+	knows(["receiver", "rules"], ["4u-model"]); const v1 = t.commit(1); await update(t.home, undefined, t.o);
+	knows(["receiver", "rules", "server"], ["4u-model", "server"]); const v2 = t.commit(2); await update(t.home, undefined, t.o);
+	const all = { receiver: "desk", server: "http://x/ping", rules: { "4u-model": { rounds: 2 }, server: { minutes: 9 } } }, old = { receiver: "desk", rules: { "4u-model": { rounds: 2 } } };
+	mkdirSync(join(t.home, "config")); writeFileSync(file, JSON.stringify(all));
+	const r = back(t.home); assert.equal(r.status, 0, r.stderr); assert.equal(t.live(), v1); assert.deepEqual(json(), old); assert.match(r.stdout, /server, rules\.server set aside/);
+	writeFileSync(file, JSON.stringify({ ...old, server: "http://new/ping" })); // brook writes one of them anew meanwhile
+	assert.match(back(t.home, v2).stdout, /rules\.server is back/); assert.deepEqual(json(), { ...all, server: "http://new/ping" });
+	await update(t.home, v1, t.o); assert.deepEqual(json(), old, "an older commit by hand"); await update(t.home, v2, t.o); assert.deepEqual(json(), { ...all, server: "http://new/ping" });
+	const aside = join(t.home, "config/health.aside.json"); writeFileSync(file, JSON.stringify(old)); writeFileSync(aside, JSON.stringify([{ path: ["server"], value: "http://new/ping" }, { path: ["rules", "server"], value: { minutes: 9 } }]));
+	await update(t.home, v2, t.o); assert.deepEqual(json(), { ...all, server: "http://new/ping" }, "came forward by the older version's script: an update run puts it right");
+	assert.deepEqual(readdirSync(join(t.home, "config")), ["health.json"], "nothing is left lying there");
+	writeFileSync(join(t.home, "releases", v1, "plugins/health/settings.ts"), "broken("); const b = back(t.home, v1); assert.equal(b.status, 0); assert.match(b.stdout, /could not be asked/); assert.equal(t.live(), v1);
+	assert.equal(back(t.home, v0).status, 0); assert.deepEqual(json(), { ...all, server: "http://new/ping" });
+	writeFileSync(file, "{ broken"); assert.equal(back(t.home, v2).status, 0); assert.equal(readFileSync(file, "utf8"), "{ broken");
+});
+
 // PLAN step 14: a version that does not know the mark `only` reads ~/.phi again, so that file gets pix's data before the switch.
 test("--back to a version from before stop-old writes ~/.phi first; when that fails it does not go, unless --force", async () => {
 	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); t.commit(2); await update(t.home, undefined, t.o); const v2 = t.live();

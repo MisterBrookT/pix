@@ -80,8 +80,8 @@ test("tools 2027-01-01: a sleeping receiver is woken and gets the alert once", a
 });
 
 test("no file, a broken one, an unknown receiver: the lead is told and the page says why; with no list either it throws and is tried again", async () => {
-	for (const [v, why] of [["{", /health\.json: /], [{ receiver: "boss", rules: { disk: { belowGb: 3 } } }, /rules\.disk\.belowGb is no limit/], [{ receiver: "boss", rules: { dsk: {} } }, /rules\.dsk is no rule/], [{}, /receiver is missing/],
-		[{ receiver: "boss", rules: { disk: { belowGB: 20 } } }, /belowGB must not be above clearGB/], [{ receiver: "boss", reciever: "x" }, /reciever is no setting/], [{ receiver: "nobody-here" }, /no session named nobody-here/]]) {
+	for (const [v, why] of [["{", /health\.json: /], [{}, /receiver is missing/],
+		[{ receiver: "boss", rules: { disk: { belowGB: 20 } } }, /belowGB must not be above clearGB/], [{ receiver: "nobody-here" }, /no session named nobody-here/]]) {
 		put("health", v); const key = `config:${why}`;
 		assert.equal((await say(key, "bad")).to, "main", String(why)); assert.match(alertsProblem(), why); assert.match(alertsProblem(), /go to main$/);
 	}
@@ -89,6 +89,15 @@ test("no file, a broken one, an unknown receiver: the lead is told and the page 
 	rmSync(join(home, "config/owners.json"));
 	await assert.rejects(say("data-home", "x"), /owners\.json is missing/); assert.match(alertsProblem(), /go to nobody/); assert.deepEqual(holdersOf("data-home"), []);
 	put("health", { receiver: "boss" }); assert.equal((await say("data-home", "x")).to, "boss", "a good health.json needs no list"); assert.equal(alertsProblem(), undefined);
+});
+
+// tools 2027-01-02: an unknown name took the receiver and every limit away with it.
+test("names this version does not know are said on the page; the rest of the file counts", async () => {
+	put("health", { receiver: "boss", reciever: "x", rules: { dsk: {}, disk: { belowGb: 3, belowGB: 10 } } });
+	assert.equal((await say("config", "bad")).to, "boss"); assert.equal(limitsOf("disk").belowGB, 10);
+	assert.equal(alertsProblem(), "health.json: reciever is no setting, rules.dsk is no rule, rules.disk.belowGb is no limit of it; the rest counts"); assert.equal(alertsData().problem, alertsProblem());
+	put("health", { receiver: "boss" }); put("health.aside", [{ path: ["server"], value: "http://x" }]); assert.match(alertsProblem(), /^health\.json: server was set aside/);
+	rmSync(join(home, "config/health.aside.json")); assert.equal(alertsProblem(), undefined);
 });
 
 test("limits and switches come from the file; a rule that is off is only on the page, and one that was told still gets its fixed note", async () => {

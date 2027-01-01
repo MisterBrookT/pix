@@ -10,7 +10,7 @@ import { quietly } from "../shared/host-services.ts";
 import { interval } from "../shared/timers.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { keepMessages } from "../shared/kept.ts";
-import { keptVia, talkVia } from "../shared/talk-send.ts";
+import { answerTalkHold, keptVia, talkVia } from "../shared/talk-send.ts";
 import { loadTalk, onTalkChange, setTalk, talkQueueList, talkQueueRead, talkQueueText, talkText, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, TALK_STATUS } from "../shared/talk.ts";
 import { renderInjection } from "../shared/injection.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -96,6 +96,7 @@ export default function (pi: ExtensionAPI, parts: ChatParts = chatParts(pi)) {
   let talkUi: { setStatus(k: string, v: string | undefined): void } | undefined;
   const talkStatus = () => { talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined); talkUi?.setStatus?.(TALK_QUEUE_STATUS, talkQueueText() || undefined); };
   onTalkChange(talkStatus);
+  answerTalkHold(pi);
   // brook 11-11: the batch delivered when talk ends is one injection row; talk_queue lets the agent peek meanwhile.
   registerRenderer(pi, TALK_QUEUE_MSG, renderInjection);
   pi.registerTool({

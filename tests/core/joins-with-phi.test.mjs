@@ -1,5 +1,5 @@
 // @area core @speed commit
-// @passes-on-base 2027-01-02: more cases moved here from files that needed phi only for them; the checks are the same, no plugin code changed
+// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count, from files that needed phi only for them; the checks are the same, no plugin code changed
 // Where one part of pix meets one part of phi, with the real code of both. Everything else about these parts is tested without phi,
 // in the file each case names. A case goes when phi checks the same from its side (APART-PLAN, step 3).
 import test from "node:test";
@@ -122,6 +122,16 @@ test("Otty's tab and the session list say the same: busy, a worker, a wait", asy
 		assert.equal(Buffer.from(/:msg=([^\x1b:]+)/.exec(out.at(-1))[1], "base64").toString(), want, "Otty");
 		assert.equal(liveActivity(liveSession({ busy, screen: screenRows({ status: statusPart(status, busy), subagents }), footer: status ? { status } : {}, subagents })), want, "the list");
 	}
+});
+
+// subagents/flow-ghost-truth, flow-keep-open, flow-one-count-props: the rows themselves
+test("session list: it says as many workers as the rows that run", async () => {
+	const { liveActivity } = await j.import("../../plugins/core/live-line.ts"), { phoneRows } = await j.import("../../plugins/subagents/subagent-widget.ts");
+	const job = (asyncId, status) => ({ asyncId, mode: "single", status, startedAt: 1, updatedAt: 2, steps: [{ agent: "worker", status }] });
+	const said = (...status) => liveActivity({ busy: false, screen: [{ kind: "subagents", subagents: phoneRows(status.map((s, i) => job(`s${i}`, s)), 1000) }] });
+	assert.equal(said("running", "complete", "queued"), "2 workers running");
+	assert.equal(said("running", "failed"), "1 worker running");
+	assert.equal(said("complete", "stopped"), "");
 });
 
 // foryou/inspector-parts.test.mjs; brook 2026-12-18 (inspector split)

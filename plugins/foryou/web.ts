@@ -14,6 +14,7 @@ import c24 from "./web/css/19-foryou-feed.ts";
 import c24b from "./web/css/19b-foryou-log.ts";
 import c24c from "./web/css/19c-people.ts";
 import c27 from "./web/css/22-job-cards.ts";
+import cssInsp from "./web/css/36-strip-in-inspector.ts";
 import j05 from "./web/js/04b-foryou-time.ts";
 import j07 from "./web/js/06-live-strip.ts";
 import jInsp from "./web/js/36-inspector-section.ts";
@@ -40,6 +41,7 @@ export const web: WebPieces = {
 		{ feature: "foryou", file: "foryou/web/css/19-foryou-feed.ts", after: "style:snip", text: c24 },
 		{ feature: "foryou", file: "foryou/web/css/19b-foryou-log.ts", after: "style:snip", text: c24b },
 		{ feature: "foryou", file: "foryou/web/css/19c-people.ts", after: "style:snip", text: c24c },
+		{ feature: "foryou", file: "foryou/web/css/36-strip-in-inspector.ts", after: "style:workspace", text: cssInsp },
 		{ feature: "foryou", file: "foryou/web/css/22-job-cards.ts", after: "style:passkey", text: c27 },
 	],
 	js: [

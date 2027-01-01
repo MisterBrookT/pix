@@ -52,6 +52,7 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 |---|---|
 | `names` | functions and variables of the page script, such as `api`, `hooks`, `sheet` |
 | `ids` | elements that are in the page before pix's pieces run |
+| `classes` | style classes that the page defines and pix puts on its own elements, such as `title`. Agreed with phi by hand; the test fails when pix uses a class that is neither styled here nor listed |
 | `hooks` | the `hooks.on` names pix listens to; the page calls each with `hooks.run` |
 | `vars` | style variables pix reads and does not set itself |
 | `after` | the places in the page where pix puts its pieces, by name, such as `style:chat`. The page gives each name a place; without one of them it cannot be built |

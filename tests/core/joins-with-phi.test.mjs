@@ -1,5 +1,5 @@
 // @area core @speed commit
-// @passes-on-base 2027-01-02: cases from ten files, each of which needed phi only for this; the checks are the same
+// @passes-on-base 2027-01-02: cases moved here from files that needed phi only for them; the checks are the same, no plugin code changed
 // Where one part of pix meets one part of phi, with the real code of both. Everything else about these parts is tested without phi,
 // in the file each case names. A case goes when phi checks the same from its side (APART-PLAN, step 3).
 import test from "node:test";
@@ -77,6 +77,38 @@ test("a 4u tap or review (not a new-message batch) goes straight in during talk 
 	injector(pi, FORYOU_INPUT)({ kind: "4u", summary: "new messages: Parker", text: "[4u: new messages, 2025-11-11 10:00] Parker: demo Thursday?" }, { triggerTurn: true });
 	assert.equal(sent.length, 1, "a batch waits"); assert.equal(T.talkQueued(), 1);
 	T.setTalk(false);
+});
+
+// core/flow-injections-visible.test.mjs; brook 12-04: on the phone an injection is the same block as every custom message: Pi's "[kind]" box text, full on tap.
+test("an injection from phi's sender and from pix's is the same message, and one block on the phone", async () => {
+	const { CustomMessageComponent, initTheme } = await import("@earendil-works/pi-coding-agent"), shown = await j.import("../../plugins/core/shown-renderers.ts");
+	initTheme(); shown.recordMessageBox(CustomMessageComponent); // a session hands Pi's message box over (phi #483)
+	const phis = await j.import("../../plugins/core/inject.ts"), ours = await j.import("../../plugins/shared/injection.ts");
+	const input = { kind: "todo reminder", summary: "plan unchanged 3 turns", text: "[CURRENT TODO STATE]\nPlan unchanged" };
+	assert.deepEqual(ours.injectionMessage("phi-todo-state", input), phis.injectionMessage("phi-todo-state", input));
+	phis.injector({ registerMessageRenderer() {}, sendMessage() {} }, "phi-todo-state");
+	const [m] = remoteMessages([{ role: "custom", timestamp: 1, ...ours.injectionMessage("phi-todo-state", input) }]);
+	assert.equal(m.html, undefined, "no <details class=inject> line");
+	assert.match(m.block.preview, /^\[todo reminder\]\n\nplan unchanged 3 turns/); assert.match(m.block.full, /\[CURRENT TODO STATE\]\nPlan unchanged/);
+});
+test("phi hands 4u's input to its sender, and sends no hidden context", () => {
+	assert.match(readFileSync(join(plugins, "remote/index.ts"), "utf8"), /injectKind\(content, /);
+	for (const part of ["core", "remote"]) for (const f of readdirSync(join(plugins, part), { recursive: true })) {
+		if (!f.endsWith(".ts") || /remote-web|vendor/.test(f) || join(part, f) === "core/inject.ts") continue;
+		const src = readFileSync(join(plugins, part, f), "utf8");
+		assert.doesNotMatch(src, /display:\s*false/, f); assert.doesNotMatch(src, /sendUserMessage\([^)]{0,120}\[(CURRENT|4u:)|sendMessage\(\{[^}]{0,300}\[CURRENT /, f);
+	}
+});
+
+// core/flow-mac-phone-strip.test.mjs
+test("the phone page's strip says the same as the Mac strip", async () => {
+	const { stripParts } = await j.import("../../plugins/shared/strip-line.ts"), phone = await j.import("../../plugins/core/strip-line.ts"); // the copy phi's page embeds
+	const { default: strip36d } = await j.import("../../plugins/remote/web/features/workspace/js/36d-strip.ts");
+	const status = "Waiting on phi (PR 1), 1 background job running, next check 14:36";
+	for (const n of [{}, { status }, { helpers: 1, questions: 1, jobs: 1, status }, { helpers: 2, questions: 3, jobs: 4, status, extra: [["foryou", "2 4u"]], todo: { done: 1, total: 3 } }])
+		assert.deepEqual(stripParts(n), phone.stripParts(n));
+	assert.ok(strip36d.includes("function stripParts(n)"), "36d-strip embeds core stripParts");
+	assert.ok(strip36d.includes("wsWorkLine(c){return stripParts(wsCounts(c))}"));
 });
 
 // foryou/inspector-parts.test.mjs; brook 2026-12-18 (inspector split)

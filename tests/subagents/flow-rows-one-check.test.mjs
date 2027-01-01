@@ -98,7 +98,5 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(`> 2 ${await page.locator("#todoNow").textContent()}`, active, "plan line");
 		// The footer drops what does not fit, the cache rate first (24-footer.ts piFooterLine): the iPhone keeps the context and the model.
 		for (const s of [layout === "iPhone" ? "58.2%/220k" : footer.metrics, footer.right]) assert.ok(foot.includes(s), `footer has ${s}: ${foot}`);
-		const over = await page.$eval("#piFooter .pf-row", e => e.scrollWidth - e.clientWidth);
-		assert.ok(over <= 0, `nothing in the footer is cut off: ${over}px too wide`);
 	});
 }

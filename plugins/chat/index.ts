@@ -6,7 +6,7 @@
  */
 import { callText } from "../shared/call-text.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
-import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
+import { quietly } from "../shared/host-services.ts";
 import { interval } from "../shared/timers.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { keepMessages } from "../shared/kept.ts";
@@ -23,18 +23,18 @@ import { folderName } from "../shared/folder-names.ts";
 import { activeBoard, asleepPeers, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, isAsleep, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, wakeIfItFellAsleep, type Note, type Peer } from "./chat.ts";
 import { backgroundState } from "../shared/background-state.ts";
 import { emitHook, onHook } from "../shared/hooks.ts";
+import { chatParts } from "./parts.ts";
 
 type Launch = (cwd: string, session?: string) => Promise<void>;
-/** What the Phi app lends chat (plugins/chat/host.ts): waking a session that is not running, who leads whom. */
-export interface ChatHost {
+/** Waking a session that is not running, who leads whom (parts.ts); a test may pass its own. */
+export interface ChatParts {
 	/** Start a session that is asleep in its own folder (once per cooldown); `launch` is the test seam. */
 	wake(name: string, root: string, now: number, launch?: Launch): Promise<boolean>;
-	/** The pid of a live Pi in the host's tmux server for this session id. */
+	/** The pid of a live Pi in pix's tmux server for this session id. */
 	livePiPid(session: string): Promise<number | undefined>;
 	/** Each desk and meta with the sessions it leads (sessions.ts). */
 	groups(): Promise<{ id: string; members: string[] }[]>;
 }
-const NO_WAKE = needsHost("chat wake", "the tmux server that starts a session in its folder");
 
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
  *  more simple"): busy, at its next step mid-job; idle, it starts a turn. */
@@ -77,10 +77,7 @@ function passTitleOut() {
   titleDeps.tmux(["set-option", "-t", pane, "set-titles", "on", ";", "set-option", "-t", pane, "set-titles-string", "#{pane_title}"]);
 }
 
-export default function (pi: ExtensionAPI) {
-  const bridge = hostBridge<ChatHost>("chat");
-  const host = () => bridge.get();
-  bridge.bind(pi);
+export default function (pi: ExtensionAPI, parts: ChatParts = chatParts(pi)) {
   keepMessages(pi, list => {
     const note = (k: (typeof list)[number]) => k.m.customType === MSG ? k.m.details as Note : undefined, old = allOld(list.map(k => note(k)?.at));
     return list.map(k => { const n = note(k); return n ? { ...k, m: { ...k.m, content: format(n) }, o: old ? { triggerTurn: false } : k.o } : k; });
@@ -126,7 +123,6 @@ export default function (pi: ExtensionAPI) {
     // /reload emits session_shutdown before this event. Rejoining is required: the old room wrote gone.
     room?.close(); room = undefined; me = undefined;
     talkUi = ctx.ui;
-    bridge.bind(pi);
     { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, keptVia(pi)); }
     talkStatus();
     // brook 12-06: the board name is the Pi session name, one source of truth. A session without one gets its folder
@@ -223,7 +219,7 @@ export default function (pi: ExtensionAPI) {
 
   /** Each desk and meta with the sessions it leads. */
   const hubGroups = async (): Promise<{ id: string; members: string[] }[]> => {
-    try { return await host().groups?.() ?? []; } catch { return []; }
+    try { return await parts.groups(); } catch { return []; }
   };
   const showGrouped = (ps: Peer[], groups: { id: string; members: string[] }[]) => {
     const parts = groupedBoard(ps, groups, [...board(), ...asleepPeers()]);
@@ -281,16 +277,15 @@ export default function (pi: ExtensionAPI) {
         if (typeof to !== "string") return to.error;
         const live = isLive(to), peer = peerByName(to);
         // A sleeping session is woken by any message, unless it is only queued.
-        const asleep = !live && isAsleep(to), wake = p.wake || (asleep && !p.queue && !!host().wake);
-        if (!live && p.wake && !host().wake) throw new Error(`${NO_WAKE}. Nothing was sent; resend with queue:true to leave it in ${to}'s inbox.`);
-        const livePid = peer?.session && !asleep ? await host().livePiPid?.(peer.session) : undefined;
+        const asleep = !live && isAsleep(to), wake = p.wake || (asleep && !p.queue);
+        const livePid = peer?.session && !asleep ? await parts.livePiPid(peer.session) : undefined;
         if (!live && livePid && p.wake) throw new Error(`"${to}" is not on the board, but session ${peer?.session} already has a live Pi (pid ${livePid}); refusing a duplicate.`);
         // brook 12-11: a send to a session that is not running fails loudly; queue or wake are explicit choices.
         if (!live && !p.queue && !wake) throw new Error(`"${to}" is not running; nobody will read this until it is restarted. Resend with queue:true to leave it in its inbox, or wake:true to start it.`);
         const n = send(me.name, to, p.message);
         sent = { ...n, to };
         if (!live && !wake) return `Queued in ${to}'s inbox. "${to}" is ${asleep ? "asleep; it reads this when it wakes" : "not running; it reads this only when restarted"}.`;
-        const start = () => host().wake?.(to, chatRoot(), Date.now(), wakeDeps.launch);
+        const start = () => parts.wake(to, chatRoot(), Date.now(), wakeDeps.launch);
         if (live) wakeIfItFellAsleep(to, chatRoot(), start).unref(); else woke = start();
         if (asleep) { slept = true; return `Sent to ${to}. It was asleep; waking it now, it reads this when it comes up.`; }
         return `Sent to ${to}.` + (!live ? ` "${to}" was not running; starting it now, it reads this when it comes up.` : "");

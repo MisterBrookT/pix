@@ -1,5 +1,6 @@
-import { quiet, hostPart, hostServices, quietly } from "../shared/host-services.ts";
+import { quiet, hostServices, quietly } from "../shared/host-services.ts";
 import { sessionContextUsage } from "../shared/session-cache.ts";
+import { fastModeActiveFor } from "../shared/fast-mode.ts";
 import { stripExtra, stripText } from "../shared/strip-line.ts";
 import { setOrderedWidget } from "../shared/widget-order.ts";
 import { isAuto, autoRoute, modelLabel } from "../shared/auto-model.ts";
@@ -11,11 +12,6 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { shortModel } from "./short-name.ts";
-
-/** What the Phi app lends this plugin (plugins/footer/host.ts): whether fast mode is on for a model. */
-export interface FooterHost {
-  fastModeActiveFor(model: unknown): boolean;
-}
 
 import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.ts";
 import { bindStripHost, stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
@@ -73,7 +69,6 @@ type UsageSum = { n: number; last: unknown; leaf: string | null | undefined; inp
 const emptySum = (): UsageSum => ({ n: 0, last: undefined, leaf: undefined, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, hitRead: 0, hitPrompt: 0 });
 
 export default function (pi: ExtensionAPI) {
-  const host = () => hostPart<FooterHost>(pi, "footer");
   // Plain Pi counts open questions from the question picker's own events; the host's list survives a /reload too.
   let options = { ...defaultFooterOptions };
   let installFooter: ((ctx: ExtensionContext) => void) | undefined;
@@ -134,7 +129,7 @@ export default function (pi: ExtensionAPI) {
     let model0 = modelLabel(model, auto ? shortModel(route) : model, shown);
     if (!auto && options.thinking && model?.reasoning && (ctx.thinkingLevel ?? "off") === "off") model0 += " off";
     // "fast" only when the model that answers sends the fast request (Auto: its routed model).
-    if (host().fastModeActiveFor?.(auto ? route : model)) model0 += " fast";
+    if (fastModeActiveFor(auto ? route : model)) model0 += " fast";
     if (!stripOn("model")) model0 = "";
     const right = model0 && options.provider && model && !auto ? `(${model.provider}) ${model0}` : model0;
     const rawStatuses = footerData.getExtensionStatuses();

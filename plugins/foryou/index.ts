@@ -1,4 +1,4 @@
-import { hostBridge, hostServices, quietly } from "../shared/host-services.ts";
+import { hostServices, quietly } from "../shared/host-services.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { setInjected } from "../shared/injected-context.ts";
@@ -25,6 +25,8 @@ import { readOpen } from "./proactive-store.ts";
 import { dropLive, readLive } from "./live-strip.ts";
 import { bindStripHost, onStripChange, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import "./registrations.ts";
+import "./phi-registrations.ts";
+import { loopMessage, loopPromptSummary, quietSummary } from "../shared/loop-message.ts";
 import { wordCut } from "../shared/strip-render.ts";
 import { setStripPart } from "../shared/strip-line.ts";
 import { setOrderedWidget } from "../shared/widget-order.ts";
@@ -39,14 +41,6 @@ import { createLiveFocus, type LiveAction } from "./live-focus.ts";
 const TOOL = "foryou";
 
 export interface ForYouDeps { dir?: string; cardPollMs?: number }
-/** What the Phi app lends 4u (plugins/foryou/host.ts): the phone hub page, the strip text on the phone's screen, and the
- *  folding of Phi's own loop prompts. The list, the tool, the strip above the input and its keys are plain Pi and need none of it. */
-export interface ForYouHost {
-	registerHub(): void;
-	loopMessage(text: string): { customType: string; content: string; display: boolean; details: unknown } | undefined;
-	quietSummary(text: string): string | undefined;
-	loopPromptSummary(text: string): { title: string; you?: string } | undefined;
-}
 /** Phi's own loop prompts go into Pi as this custom message type (shared/loop-message.ts LOOP_MESSAGE). */
 const LOOP_MESSAGE = "phi-loop";
 /** Cmd+Shift+Y (Otty sends Cmd as super via the kitty keyboard protocol; plain Cmd+Y is Otty's Redo). */
@@ -56,11 +50,7 @@ const CARD_POLL_MS = 4000;
 const memoryDirOf = (dir?: string) => proactivePaths(dir).dir;
 
 export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
-	// The phone side (the bell page and its /api/foryou routes) is the Phi app's; the host may load after this plugin, so ask again at each session start.
-	const bridge = hostBridge<ForYouHost>("foryou");
-	const host = () => bridge.get();
-	bridge.bind(pi); bindStripHost(pi);
-	host().registerHub?.();
+	bindStripHost(pi);
 	const isPerson = (target: unknown, person?: string) => String(target ?? "").toLowerCase() === "person" || (!target && !!person);
 	// brook 12-05 "it should be general": every TUI session draws the strip and handles its keys (showsStrip).
 	const showsStrip = (ctx: any) => ctx?.mode === "tui" && !!ctx?.hasUI;
@@ -227,9 +217,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// Older loop prompts were stored as plain user messages: fold them the same way when drawn.
 	pi.registerMarkdownTransformer?.((md, c) => {
 		if (c.messageType !== "user") return md;
-		const q = host().quietSummary?.(md);
+		const q = quietSummary(md);
 		if (q) return `↳ ${q}`;
-		const f = host().loopPromptSummary?.(md);
+		const f = loopPromptSummary(md);
 		return f ? `↳ loop **${f.title}**${f.you ? `, you: ${f.you}` : ""}` : md;
 	});
 	registerRenderer(pi, LOOP_MESSAGE, (message: any, { expanded, outputPad }: any, theme: any) => {
@@ -244,13 +234,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		// A 4u chip (Mac input or phone input) reaches 4u as the item itself: id, source, who, gist.
 		if (event.text.includes(CHIP_MARK)) { const text = chipExpand(event.text, forYouRows(deps.dir)); if (text !== event.text) return { action: "transform" as const, text }; }
 		if (event.source !== "extension" || event.images?.length) return { action: "continue" as const };
-		const m = host().loopMessage?.(event.text);
+		const m = loopMessage(event.text);
 		if (!m) return { action: "continue" as const };
 		pi.sendMessage(m, { triggerTurn: true, deliverAs: event.streamingBehavior ?? "followUp" });
 		return { action: "handled" as const };
 	});
 	pi.on("session_start", (_e, ctx) => {
-		bridge.bind(pi); bindStripHost(pi); host().registerHub?.();
+		bindStripHost(pi);
 		onStripChange("foryou", () => { liveShown = ""; liveWidget(ctx); });
 		apply(ctx);
 		installLiveInput(ctx);

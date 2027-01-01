@@ -1,5 +1,5 @@
 // brook 12-17: the `session` tool starts a long-lived Pi session: its name, its role, the brief as the first prompt. The
-// session's host starts it when it answers (host.ts, pix:session:start), so its limit per folder holds for all; else pix does. Parent: the starter; a desk has none; a
+// session's host starts it when it answers (parts.ts, pix:session:start), so its limit per folder holds for all; else pix does. Parent: the starter; a desk has none; a
 // meta goes under the desk. Each started session is open on the check clock until it sends this session a chat
 // message starting with "done:" or leaves the board.
 // brook 12-19: `assign` hands a task to a session already on the board (sent with chat's send) and tracks it the same
@@ -14,23 +14,20 @@ import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
 import { readKnobs } from "../shared/config.ts";
 import { exceptionOf, full, inside, leadByFolder, real, type FolderException } from "../shared/folder-names.ts";
-import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
+import { guard } from "../shared/host-services.ts";
 import { endClaim } from "../shared/start-claim.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
+import { sessionParts } from "./parts.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
 
 /** What a new session is. `parent`: a session id, "" = none. */
 export interface NewSession { path: string; id: string; name: string; tmuxName: string; prompt: string; parent: string; role: Role }
-/**
- * What the Phi app lends `session` (plugins/session/host.ts). Starting, ending and restarting a session are the Phi
- * app's: its tmux server and its desk. Listing, assigning, dropping and the
- * check clock are plain Pi and need none of it.
- */
-export interface SessionHost {
+/** What `session` does to other sessions (parts.ts); a test may pass its own. */
+export interface SessionParts {
 	/** Rejects with the host's own sentence when it refuses. */
 	start(o: NewSession): Promise<void>;
-	/** The tmux arguments that pick Phi's own server (tmuxServer()). */
+	/** The tmux arguments that pick pix's server (tmuxServer()). */
 	readonly tmux: string[];
 	/** Asks it to stop; `pid`: its process, none when it sleeps. */
 	end(o: { id: string; name: string; pid?: number }): Promise<void>;
@@ -40,7 +37,6 @@ export interface SessionHost {
 	/** Start a sleeping session, so that it reads its inbox. */
 	wake(name: string): Promise<boolean>;
 }
-const need = (what: string) => needsHost(`session ${what}`, "Phi's tmux server and desk").replace(/\.$/, "");
 
 type Role = "plain" | "meta" | "desk";
 /** One record for started and assigned work (session entries, so it survives /reload). task: the brief's or task's first line. */
@@ -49,6 +45,7 @@ type Send = (from: string, to: string, text: string) => unknown;
 type StatusUi = { setStatus(key: string, text?: string): void };
 type BoardRow = { name: string; session?: string; cwd?: string; pid?: number; status?: string; parent?: string };
 export interface SessionDeps {
+	parts?: Partial<SessionParts>;
 	/** Live board rows (the chat plugin's board). */
 	board?: () => BoardRow[];
 	/** The desk session id, if any (the agents plugin's desk). */
@@ -93,15 +90,14 @@ export function waitText(names: string[]): string | undefined {
 const summary = (t: string) => { const line = t.trim().split("\n")[0].trim(); return line.length > 60 ? `${line.slice(0, 59)}…` : line; };
 
 export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {}) {
-	const bridge = hostBridge<SessionHost>("session");
-	bridge.bind(pi);
-	const host = () => bridge.get();
-	repoHold(pi, () => host().tmux);
+	// The tmux server is looked up at each use: it follows PHI_TMUX_SOCKET.
+	const own = sessionParts(pi), parts: SessionParts = { ...own, get tmux() { return own.tmux; }, ...deps.parts };
+	repoHold(pi, () => parts.tmux);
 	const now = deps.now ?? Date.now;
 	let chat: typeof import("../chat/chat.ts") | undefined;
 	const board = () => deps.board?.() ?? chat?.board() ?? [];
 	const asleep = (name: string): BoardRow | undefined => deps.asleep ? deps.asleep(name) : chat?.asleepPeer(name);
-	const desk = () => deps.desk ? deps.desk() : host().desk?.();
+	const desk = () => deps.desk ? deps.desk() : parts.desk();
 	const tracked = new Map<string, Tracked>();
 	let me: string | undefined, myCwd: string | undefined, ui: StatusUi | undefined;
 	const checks = sharedClock(pi);
@@ -144,7 +140,6 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	const track = (s: Tracked) => { tracked.set(s.name, s); pi.appendEntry(STARTED, s); sync(); if (open().length) checks.progress(); };
 
 	pi.on("session_start", async (_e, ctx) => {
-		bridge.bind(pi);
 		me = ctx.sessionManager.getSessionId(); myCwd = ctx.cwd;
 		if (ctx.hasUI) { ui = ctx.ui; checks.show(ctx.ui); }
 		tracked.clear();
@@ -195,14 +190,12 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const name = raw?.trim(), target = name ? board().find(p => p.name === name) ?? asleep(name) : undefined;
 		if (!target?.session) throw new Error(`${name ?? "(no name)"} is not a live session on the board.`);
 		if (target.session === me) throw new Error("Cannot end your own session; ask another session.");
-		const stop = host().end;
-		if (!stop) throw new Error(`${need("end")}; close the tab or process yourself.`);
 		// The board says busy for a turn and for a running job; helpers are rows of their own.
 		const workers = board().filter(p => p.parent === target.session).map(p => p.name);
 		if (target.status === "busy" || workers.length) throw new Error(`${name} is busy${workers.length ? ` (workers: ${workers.join(", ")})` : " or has a running job"}; refusing without force.`);
 		const before = target.session;
-		await stop({ id: before, name: name!, ...(target.pid ? { pid: target.pid } : {}) });
-		for (let i = 0; i < 20; i++) { if (!(await livePiPid(before, host().tmux))) { if (!board().some(p => p.session === before)) { chat?.endSleep(name!); close(name!, "done"); return text(`Ended ${name}; the saved session remains available for resume.`); } } await new Promise(r => setTimeout(r, 250)); }
+		await parts.end({ id: before, name: name!, ...(target.pid ? { pid: target.pid } : {}) });
+		for (let i = 0; i < 20; i++) { if (!(await livePiPid(before, parts.tmux))) { if (!board().some(p => p.session === before)) { chat?.endSleep(name!); close(name!, "done"); return text(`Ended ${name}; the saved session remains available for resume.`); } } await new Promise(r => setTimeout(r, 250)); }
 		throw new Error(`session end not confirmed for ${name}: the Pi or board row remains.`);
 	};
 	const drop = (raw?: string) => {
@@ -214,7 +207,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	/** Sends the task, and wakes the session when it sleeps; -> what to say about that. */
 	const hand = async (send: Send, from: string, name: string, task: string, live: boolean): Promise<string> => {
 		let why = "";
-		const wake = async () => await host().wake?.(name).catch((e: Error) => { why = `: ${e.message}`; return false; });
+		const wake = async () => await parts.wake(name).catch((e: Error) => { why = `: ${e.message}`; return false; });
 		send(from, name, task);
 		if (live) { chat?.wakeIfItFellAsleep(name, chat.chatRoot(), wake).unref(); return ""; }
 		return await wake() ? "; it was asleep and is waking up" : `; it is asleep and could not be woken now${why}, so it reads this when it wakes`;
@@ -223,7 +216,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const name = raw?.trim(), task = rawTask?.trim();
 		if (!name || !task) throw new Error("assign needs name and task.");
 		const live = board().some(p => p.name === name);
-		if (!live && !(host().wake && asleep(name))) throw new Error(`${name} is not running; use chat send with wake:true or start it.`);
+		if (!live && !asleep(name)) throw new Error(`${name} is not running; use chat send with wake:true or start it.`);
 		const from = myName();
 		if (!from) throw new Error("This session is not on the chat board, so no done: could reach it.");
 		const send = deps.send ?? chat?.send;
@@ -242,18 +235,16 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	};
 	const start = async (params: P) => {
 		const { cwd, name, role, brief } = wanted(params);
-		const begin = host().start;
-		if (!begin) throw new Error(`${need("start")}. Start the session yourself in a terminal: PHI_AGENT=${role} pi --name ${name}.`);
 		const id = randomUUID(), deskId = desk(), tmuxName = name.replaceAll(".", "_"); // tmux allows no "." in a name
 		const lead = leadByFolder(cwd, [...board(), ...(chat?.asleepPeers() ?? [])], me)?.session ?? me;
 		const bad = folderProblem(cwd, leadOf(role, deskId), name, homedir(), readKnobs().session.folderExceptions);
 		if (bad) throw new Error(bad);
 		const repoKey = await keyForCwd(cwd);
-		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid }, host().tmux);
+		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid }, parts.tmux);
 		if (holder) throw new Error(`repo ${repoKey} is held by ${holder.name} (${holder.sessionId}); give it the task or a worker`);
-		await begin({ path: full(cwd, homedir()), id, name, tmuxName, prompt: brief, parent: parentOf(role, lead, deskId), role });
+		await parts.start({ path: full(cwd, homedir()), id, name, tmuxName, prompt: brief, parent: parentOf(role, lead, deskId), role });
 		track({ kind: "started", name, role, cwd, id, task: summary(brief), at: now() });
-		return text(`Started ${name} (${role}) in tmux: tmux ${(host().tmux ?? []).join(" ")} attach -t =${tmuxName}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
+		return text(`Started ${name} (${role}) in tmux: tmux ${parts.tmux.join(" ")} attach -t =${tmuxName}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
 	};
 	pi.registerTool({
 		name: "session",
@@ -275,11 +266,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 			task: Type.Optional(Type.String({ description: "assign: the task, sent as a chat message (the message shape applies)." })),
 		}),
 		async execute(_id, params) {
-			if (params.action === "restart") {
-				const restart = host().restart;
-				if (!restart) throw new Error(`${need("restart")}; resume it yourself with pi --session <id>.`);
-				return text(await restart(params.name, me, params.force));
-			}
+			if (params.action === "restart") return text(await parts.restart(params.name, me, params.force));
 			return params.action === "list" ? list() : params.action === "drop" ? drop(params.name) : params.action === "end" ? end(params.name) : params.action === "assign" ? assign(params.name, params.task) : start(params);
 		},
 	});

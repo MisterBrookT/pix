@@ -1,6 +1,9 @@
 import { currentKey } from "../shared/provider-ids.ts";
-import { hostPart, needsHost } from "../shared/host-services.ts";
-import type { host } from "./host.ts";
+import { hostServices } from "../shared/host-services.ts";
+import { kvGet, kvSet } from "../shared/phidb.ts";
+import { isRoleApply } from "../shared/role-models.ts";
+import { registerCapabilityAction } from "../shared/capability-actions.ts";
+import { addAnthropicFastBeta, applyFastMode, clearFastModeFallbacks, consumeFastModeFallbackFeedback, fastModeFellBack, fastModeActiveFor, fastModeTarget, isFastModeEnabled, setFastModeEnabled } from "../shared/fast-mode.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 // brook 11-20: toggled by /fast (code-written), so phi.db kv "fast" (was ~/.pi/agent/phi-fast.json).
@@ -8,12 +11,6 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 const targetLabels = { openai: "OpenAI priority", anthropic: "Anthropic fast", google: "Google priority" } as const;
 
 export default function (pi: ExtensionAPI) {
-  const services = hostPart<ReturnType<typeof host>>(pi, "fast-mode");
-  if (!services.fastModeTarget) {
-    pi.registerCommand("fast", { description: "Fast mode availability", handler: async (_args, ctx) => ctx.ui.notify(needsHost("Fast mode", "provider request controls"), "warning") });
-    return;
-  }
-  const { kvGet, kvSet, isRoleApply, registerCapabilityAction, addAnthropicFastBeta, applyFastMode, clearFastModeFallbacks, consumeFastModeFallbackFeedback, fastModeFellBack, fastModeActiveFor, fastModeTarget, isFastModeEnabled, setFastModeEnabled } = services as ReturnType<typeof host>;
   const loadPreference = () => {
     const v = kvGet<unknown>("fast", false);
     if (typeof v === "boolean") return v;
@@ -80,7 +77,15 @@ export default function (pi: ExtensionAPI) {
     }
     report(ctx);
   };
-  registerCapabilityAction(pi, "fast", { verb: "on", description: "Enable priority processing", run: ctx => turn(true, ctx) });
-  registerCapabilityAction(pi, "fast", { verb: "off", description: "Disable priority processing", run: ctx => turn(false, ctx) });
-  registerCapabilityAction(pi, "fast", { verb: "status", description: "Show current fast-mode status", run: report });
+  const actions = [
+    { verb: "on", description: "Enable priority processing", run: (ctx: ExtensionContext) => turn(true, ctx) },
+    { verb: "off", description: "Disable priority processing", run: (ctx: ExtensionContext) => turn(false, ctx) },
+    { verb: "status", description: "Show current fast-mode status", run: report },
+  ];
+  for (const action of actions) registerCapabilityAction(pi, "fast", action);
+  // A host with a tool panel offers these under /tool; plain Pi has no /tool, so there it is /fast.
+  if (!hostServices(pi).withSpecialistExposure) pi.registerCommand("fast", { description: "Fast mode: on, off or status", handler: async (args, ctx) => {
+    const action = actions.find(x => x.verb === (args.trim() || "status"));
+    if (action) await action.run(ctx); else ctx.ui.notify("Usage: /fast on, off or status", "warning");
+  } });
 }

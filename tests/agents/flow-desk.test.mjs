@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import registerAgents from "../../plugins/agents/index.ts";
 import { claimDesk, deskNow } from "../../plugins/agents/desk.ts";
-import { host } from "../../plugins/agents/host.ts";
+import { agentsParts } from "../../plugins/agents/parts.ts";
 import { boardGroups, boardSessions, setLead } from "../../plugins/chat/sessions.ts";
 import { sessionParents } from "../../plugins/session/api.ts";
 import agentsConfig from "./fixtures/roles.mjs";
@@ -35,7 +35,7 @@ function session(id, deskTickMs, more = {}) {
 		setModel: async () => true, setThinkingLevel: () => {}, getSessionName: () => id,
 		appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
 	};
-	registerAgents(pi, async () => agentsConfig, { host: host(pi), on: () => false, ...(deskTickMs ? { deskTickMs } : {}), ...more });
+	registerAgents(pi, async () => agentsConfig, { parts: agentsParts(pi), on: () => false, ...(deskTickMs ? { deskTickMs } : {}), ...more });
 	const ctx = { model: undefined, modelRegistry: { getAll: () => [], find: () => undefined }, sessionManager: { getEntries: () => entries, getSessionId: () => id }, ui: { notify: (m, level) => notes.push({ m, level }) } };
 	const role = () => entries.filter(e => e.customType === "phi-agent").at(-1)?.data.role ?? "pi";
 	return { s, notes, role, start: () => handlers.get("session_start")({}, ctx), input: text => handlers.get("input")({ text }, ctx) };

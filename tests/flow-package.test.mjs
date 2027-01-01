@@ -9,12 +9,12 @@ const root=new URL("../",import.meta.url);
 // brook 2026-11-24/25: goal and pin go; todo stays ("todo is absolutely good").
 test("Phi exposes only its focused capability set",async()=>{const j=JSON.parse(await readFile(new URL("package.json",root)));const e=j.pi.extensions.join("\n");for(const x of ["./plugins/subagents/index.ts","./plugins/job/index.ts","./plugins/todo/index.ts"]) assert.ok(e.includes(x));for(const gone of ["goal","artifacts"]) assert.ok(!e.includes(`./plugins/${gone}/`),gone);assert.equal(j["pi-subagents"],undefined);assert.equal(j.pi.skills,undefined);});
 
-/** What a plugin registers on a fake Pi. `host`: what the Phi app adds for that plugin; without it, plain Pi. */
+/** What a plugin registers on a fake Pi. `host`: what the Phi app answers under pix:services:query; without it, plain Pi. */
 async function registered(name, host) {
   const { default: plugin } = await import(`../plugins/${name}/index.ts`);
   const tools = new Map(), commands = new Map(), bus = new EventEmitter();
   const events = { on: (n, f) => { bus.on(n, f); }, emit: (n, d) => { bus.emit(n, d); } }; // Pi's own bus would load all of Pi
-  if (host) events.on(`phi:host:${name}`, part => Object.assign(part, host));
+  if (host) events.on("pix:services:query", part => Object.assign(part, host));
   const known = { events, registerTool: t => tools.set(t.name, t), registerCommand: (n, c) => commands.set(n, c) };
   const pi = new Proxy(known, { get: (o, k) => o[k] ?? (() => {}) });
   plugin(pi);
@@ -35,8 +35,7 @@ test("slash commands stay minimal: each plugin registers only these commands and
 });
 
 test("under the Phi app fast mode has no command of its own: on, off and status are actions of its /tool row", async () => {
-  const { host } = await import("../plugins/fast-mode/host.ts"), actions = [];
-  const { pi, names } = await registered("fast-mode", host());
+  const actions = [], { pi, names } = await registered("fast-mode", { withSpecialistExposure: tool => tool });
   assert.deepEqual(names, { commands: [], tools: [] });
   pi.events.emit("pix:capability-actions:query", { capabilityId: "fast", actions }); // what /tool asks
   assert.deepEqual(actions.map(a => a.verb).sort(), ["off", "on", "status"]);

@@ -12,7 +12,7 @@ import { loadAgents, promptText } from "./config.ts";
 import { registerRun, type Hub } from "./run.ts";
 import { CLAIM_GRACE_MS, DESK, DESK_TICK_MS, META } from "./desk-roles.ts";
 import { nameOfSession, send } from "../chat/chat.ts";
-import { hostBridge, needsHost } from "../shared/host-services.ts";
+import { agentsParts } from "./parts.ts";
 import { interval } from "../shared/timers.ts";
 import { launchModelPinned, pickForRole, readRoleModels, withRoleApply } from "../shared/role-models.ts";
 import { onHook } from "../shared/hooks.ts";
@@ -20,12 +20,9 @@ import { onHook } from "../shared/hooks.ts";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const ENTRY = "phi-agent";
 
-/**
- * What the Phi app lends agents (plugins/agents/host.ts). Roles (prompt, tools, model) are plain Pi and need none of it.
- * The desk (one session above the metas, claimed in phi.db and linked through the chat board), workflows (`/run`, run in
- * the hub) and the refusal to claim a role in the real ~/.phi from a check are the Phi app's.
- */
-export interface AgentsHost {
+/** Roles (prompt, tools, model) need none of this (parts.ts): the desk, one session above the metas; workflows (`/run`), run by a host's server; and
+ *  the refusal to claim a role in the real ~/.phi from a check. */
+export interface AgentsParts {
 	hub: Hub;
 	workflowsOn(): boolean;
 	/** Why a desk or meta role may not be taken here (a check against the real ~/.phi), or undefined. */
@@ -35,8 +32,6 @@ export interface AgentsHost {
 		isLive(id: string): boolean; linkMetas(desk: string): number; linkUnderDesk(me: string): boolean;
 	};
 }
-const NO_DESK = needsHost("the desk and meta roles' board", "the desk claim");
-const NO_WORKFLOWS = needsHost("/run workflows", "the hub that runs them");
 
 interface Applied { name: string; role: Role; prompt?: string; allTools?: string[] }
 
@@ -48,7 +43,7 @@ function findModel(ctx: ExtensionContext, id: string | undefined) {
 	return all.find(m => m.id === id && m.provider === ctx.model?.provider) ?? all.find(m => m.id === id);
 }
 
-export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { host?: Partial<AgentsHost>; hub?: Hub; on?: () => boolean; deskTickMs?: number; claimGraceMs?: number; tell?: (to: string, text: string) => void }) {
+export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { parts?: AgentsParts; hub?: Hub; on?: () => boolean; deskTickMs?: number; claimGraceMs?: number; tell?: (to: string, text: string) => void }) {
 	const deskTickMs = run?.deskTickMs ?? DESK_TICK_MS, grace = run?.claimGraceMs ?? CLAIM_GRACE_MS;
 	// A demotion is loud (brook 12-21): a chat line into the old desk's own inbox, which wakes it and shows in its transcript.
 	const tell = run?.tell ?? ((id: string, text: string) => { const me = nameOfSession(id); if (me) send("desk", me, text); });
@@ -60,14 +55,9 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (unresolved) Object.assign(query, { role: unresolved });
 		else if (current) Object.assign(query, { role: current.name, tools: current.role.tools?.slice() ?? null });
 	});
-	const bridge = hostBridge<AgentsHost>("agents");
-	bridge.bind(pi);
-	// `run.host` is the test seam; under Phi the host answers on the bus (asked at each use: it may load after this plugin).
-	const host = (): Partial<AgentsHost> => run?.host ?? bridge.get();
-	const hub: Hub = run?.hub ?? ((path, body) => host().hub?.(path, body) ?? Promise.reject(new Error(NO_WORKFLOWS)));
-	const desk = (): AgentsHost["desk"] | undefined => host().desk;
+	const parts = run?.parts ?? agentsParts(pi), hub: Hub = run?.hub ?? parts.hub, d = parts.desk;
 	// Workflows (run.ts): `finish` in a subagent, `/run` and the inactive `run` tool; first, so a role's allowlist sees them.
-	registerRun(pi, hub, run?.on ?? (() => host().workflowsOn?.() ?? NO_WORKFLOWS));
+	registerRun(pi, hub, run?.on ?? parts.workflowsOn);
 
 	// brook 12-18: the model comes from ~/.phi/models.yaml (role pi = table plain), set only when a role is newly taken,
 	// never on resume or /reload, so a /model pick stays. A role not in the table falls back to its agents.config model.
@@ -100,7 +90,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 
 	const apply = async (name: string, ctx: ExtensionContext, newRole = true, envRole?: string): Promise<string | undefined> => {
 		if (name === DESK || name === META) {
-			const refusal = host().homeRefusal?.(envRole);
+			const refusal = parts.homeRefusal(envRole);
 			if (refusal) return refusal;
 		}
 		// A broken external agents.config.ts is shown, not hidden; plain pi needs no config, so it is always the way out.
@@ -121,8 +111,6 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	const placed = (name: string, was: string | undefined, ctx: ExtensionContext) => {
 		const id = myId(ctx), warn = (e: unknown) => ctx.ui.notify(`agent ${name}: board not updated (${(e as Error)?.message ?? e})`, "warning");
 		if (!id) return;
-		const d = desk();
-		if (!d) { if (name === DESK || name === META) ctx.ui.notify(`agent ${name}: ${NO_DESK}; the role itself applies`, "warning"); return; }
 		if (was === DESK && name !== DESK) d.leave(id);
 		try {
 			if (name === DESK) { d.claim(id); d.linkMetas(id); }
@@ -133,8 +121,8 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	// live claimant. A claimant not on the board after the grace (a throwaway test session that exited) gets the desk taken
 	// back; a live one demotes this session to plain pi, loudly. A fresh claim: wait for the next tick.
 	const stillDesk = async (ctx: ExtensionContext) => {
-		const me = myId(ctx), d = desk();
-		if (current?.name !== DESK || !me || !d) return;
+		const me = myId(ctx);
+		if (current?.name !== DESK || !me) return;
 		const now = d.now(), place = () => { try { d.linkMetas(me); } catch { /* told when the desk was taken */ } };
 		if (now === me) return place(); // the next tick tries again
 		if (!now || !d.isLive(now)) {
@@ -165,7 +153,6 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	// the role is kept as a session entry, so /reload and resume keep it.
 	let pinned = false;
 	pi.on("session_start", async (e, ctx) => {
-		bridge.bind(pi);
 		pinned = (e as { reason?: string })?.reason === "startup" && launchModelPinned();
 		const env = process.env.PHI_AGENT?.trim();
 		delete process.env.PHI_AGENT;

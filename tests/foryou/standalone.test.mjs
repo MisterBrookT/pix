@@ -39,7 +39,7 @@ function fake() {
 		fire: async (n, e, ctx) => { let r; for (const h of handlers.get(n) ?? []) { r = await h(e, ctx) ?? r; if (r?.action === "handled") break; } return r; } };
 }
 
-test("no host: the tool adds, lists, updates and removes; the strip draws through Pi's widget; loop prompts pass through unfolded", async t => {
+test("no host: the tool adds, lists, updates and removes; the strip draws through Pi's widget", async t => {
 	const dir = await mkdtemp(join(tmpdir(), "4u-plain-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const h = fake();
@@ -58,7 +58,7 @@ test("no host: the tool adds, lists, updates and removes; the strip draws throug
 	await h.fire("agent_end", {}, ctx);
 	assert.match(await run({ action: "remove", id, why: "done" }), /Removed/);
 	assert.equal(await run({ action: "list" }), "(empty)");
-	// Phi's own loop prompt is plain text here: nothing folds it, nothing swallows it.
+	// Text that only starts like a loop prompt is left alone (a whole one folds: host-loop-prompt.test.mjs).
 	const loop = "brook tapped \"Draft\" on loop a.\n\n(x)";
 	assert.deepEqual(await h.fire("input", { source: "extension", text: loop }, ctx), { action: "continue" });
 	assert.deepEqual(h.sent, []);

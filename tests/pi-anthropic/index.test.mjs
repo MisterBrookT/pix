@@ -14,8 +14,8 @@ import assert from "node:assert/strict";
 import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import registerPiAnthropic from "../../plugins/pi-anthropic/index.ts";
 import { createAnthropicStream as createStream } from "../../plugins/pi-anthropic/stream.ts";
-import { host } from "../../plugins/fast-mode/host.ts";
-const createAnthropicStream = () => createStream(host());
+import * as fast from "../../plugins/shared/fast-mode.ts";
+const createAnthropicStream = () => createStream({ fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback });
 import { clearFastModeFallbacks, fastModeActiveFor, setFastModeEnabled } from "../../plugins/shared/fast-mode.ts";
 import { claudeModelsOf } from "./claude-models.mjs";
 

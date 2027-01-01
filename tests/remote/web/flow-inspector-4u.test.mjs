@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base the counts-line case checks what works today: it replaces 4u's part of flow-workspace-4u, which phi's own test covers otherwise
 // @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks of pix is the same
 // brook 2026-12-08: "4u items don't show in the inspector." The strip drew only in the 4u session and only from that session's
 // screen, which the live hub often leaves empty. "Fix the cause so the open 4u items are visible in the inspector in every
@@ -59,4 +60,16 @@ test("4u in the inspector (monitor 1920): one header, no fold, no count, every r
 	const r = await page.evaluate(() => { const s = document.getElementById("inspFy"); return { h2: [...s.querySelectorAll("h2")].map(h => h.textContent.trim()), fold: s.querySelectorAll("[data-lv-fold], .lv-fold").length, rows: s.querySelectorAll("[data-row]").length, text: s.textContent }; });
 	assert.deepEqual(r.h2, ["4u"], "one header"); assert.equal(r.fold, 0, "no fold button"); assert.equal(r.rows, items.length, "every row");
 	assert.doesNotMatch(r.text.replace(/^\s*4u/, ""), /^\s*4u \d/, "no count under the header"); assert.deepEqual(errors, []);
+});
+
+// brook 12-03: "The 4u count shows in that strip in every session." phi's page draws the line (its flow-workspace.test.mjs); 4u gives
+// one part: the section a tap opens, and the count.
+test("4u gives the counts line one part in every session, and none when nothing is open", async t => {
+	const { page, items, errors, show } = await setup(t, "iphone");
+	const parts = () => page.evaluate(() => hooks.run("stripParts", current));
+	for (const id of ["phi-foryou", "work"]) { await show(id); assert.deepEqual(await parts(), [["foryou", "4u 3"]], id); }
+	assert.ok(await page.evaluate(() => inspTabOf("foryou")), "the section it names exists");
+	for (const i of items) { await page.locator(`#liveStrip [data-strip-card="${i.id}"] [data-x]`).click(); await page.waitForFunction(id => !document.querySelector(`#liveStrip [data-strip-card="${id}"]`), i.id); }
+	await page.waitForFunction(() => hooks.run("stripParts", current)?.length === 0, null, { timeout: 5000 });
+	assert.deepEqual(errors, []);
 });

@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base the Feed tab case is 4u's part of flow-inspector-states-4u, which needed phi's page; phi tests its own inspector states
 // @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks is the same
 // brook 11-15: "use it as some log, like to see what messages come in, how they filtered, which dropped, which in, how
 // updated, so that i can know how to iterate". The 4u feed page IS the log: one row per batch, newest first, PASSED /
@@ -86,10 +87,28 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.ok(db.db(d).prepare("SELECT 1 FROM messages WHERE feedback='should-pass'").get(), "saved in foryou.db");
 		const over = await page.evaluate(w => [...document.querySelectorAll(".lg-row")].filter(r => r.offsetParent && r.getBoundingClientRect().right > w + 1).length, viewport.width);
 		assert.equal(over, 0, "fits the width");
-		const chips = await page.locator(".lg-chips:visible").boundingBox(), back = await page.locator("#closeForYou:visible").first().boundingBox().catch(() => null);
-		if (back && chips) assert.ok(chips.y >= back.y + back.height - 1 || chips.y + chips.height <= back.y + 1 || back.x >= chips.x + chips.width, "chips do not run under the Feed button");
 		await page.locator('.lg:visible [data-lg-kind="all"]').click();
 		await page.screenshot({ path: `.shots/feedlog-${layout}-${viewport.width}.png` });
 		assert.deepEqual(errors, []);
 	});
 }
+
+// brook 2026-12-04: "He also wants the Feed moved into the inspector as a tab"; 12-13: ⌘⇧E. Real keys, from the message box.
+for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) test(`Feed tab (${layout}): ⌘⇧E and a click on the tab open it with its rows; what he typed stays`, async t => {
+	const { chromium } = await import("playwright");
+	const d = tmp(), hub = await startHost({ plugins: [forYouHub({ dir: d })], sessions: [{ id: "work", name: "work", cwd: d, busy: false }] }), browser = await chromium.launch();
+	t.after(async () => { await browser.close(); await hub.close(); });
+	const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" }), errors = []; page.on("pageerror", e => errors.push(e.message));
+	await page.addInitScript(() => { localStorage.standInActive = "work"; });
+	await page.goto(hub.url); await page.waitForFunction(() => current?.id === "work");
+	const tab = () => page.evaluate(() => ({ open: !document.getElementById("inspector").hidden, tab: document.querySelector('[data-insp-tab][aria-selected="true"]')?.dataset.inspTab })), rows = page.locator("#inspFeed .lg-row:visible");
+	await page.click("#input"); await page.keyboard.type("half a sentence");
+	await page.keyboard.press("Meta+Shift+KeyE"); await rows.first().waitFor();
+	assert.deepEqual(await tab(), { open: true, tab: "feed" }); assert.equal(await rows.count(), 5);
+	assert.equal(await page.inputValue("#input"), "half a sentence");
+	await page.locator('[data-insp-tab="files"]').click(); assert.equal(await rows.count(), 0, "another tab: no feed");
+	await page.locator('[data-insp-tab="feed"]').click(); await rows.first().waitFor();
+	assert.deepEqual(await tab(), { open: true, tab: "feed" });
+	assert.equal(await page.locator("#forYouPage:visible").count(), 0, "no separate feed page");
+	assert.deepEqual(errors, []);
+});

@@ -1,7 +1,8 @@
 // @area models @speed pr
-// @passes-on-base 2026-12-28: the new model menu is in phi (#444), not here; the test now works with the old sheet and the new menu
-// Exercise the real Phi adapter, transport and phone hub, not a second routing implementation.
+// @passes-on-base 2027-01-02: the page is phi's; this checks the list pix hands it
+// Exercise the real Claude transport and the list phi's page gets, not a second routing implementation.
 import test from "node:test";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,6 @@ const k = await jiti.import("../../plugins/account/accounts.ts");
 const { createAnthropicStream } = await jiti.import("../../plugins/pi-anthropic/stream.ts");
 const { accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
 const { accountRows } = await jiti.import("../../plugins/account/account-rows.ts");
-const { accountsHub: phiAccountsHub } = await jiti.import("../../plugins/remote/hub/accounts.ts"); // phi's routes, which run this repo's scripts/accounts.mjs
 process.env.PHI_PACKAGES = join(import.meta.dirname, "../..");
 const marker = "routing-fixture-ok";
 const model = { id: "claude-opus-5-5", name: "Opus", api: "anthropic-messages", provider: "phi-anthropic", baseUrl: "https://example.invalid", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1000000, maxTokens: 128000 };
@@ -27,6 +27,9 @@ const sse = [
   { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } },
   { type: "message_stop" },
 ].map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+
+/** What phi's Settings page gets: phi runs this command and never imports this package. */
+const listed = () => JSON.parse(execFileSync(process.execPath, [join(import.meta.dirname, "../../scripts/accounts.mjs"), "list"], { encoding: "utf8", env: process.env }));
 
 let home;
 test.beforeEach(t => {
@@ -76,28 +79,7 @@ test("same phone/Mac hub refuses disabled selection and never advertises old act
   assert.equal(accountsRelayAllowed("/api/sessions/s1/account", "POST"), false);
 });
 
-for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-  test(`phone ${layout}: disabled accounts are absent from settings and cannot be selected`, async t => {
-    const { chromium } = await import("playwright");
-    const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");
-    const token = "d".repeat(32), hub = await startRemoteHub({ token, port: 0, plugins: [accountsHub(), phiAccountsHub()] });
-    const browser = await chromium.launch();
-    t.after(async () => { await browser.close(); await hub.close(); });
-    const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-    await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "routing test", cwd: "/tmp", busy: false, model: { id: "phi-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "phi-anthropic/claude-opus-5-5", name: "Opus" }], thinkingLevels: ["off"], thinking: "off", messages: [{ id: "u", role: "user", text: "Fixture only" }] }) });
-    const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-    await page.goto(`${base}/#token=${token}`); await page.waitForSelector("#messages .msg");
-    await page.evaluate(() => document.querySelector("[data-pf-model]").click());
-    assert.equal(await page.locator("[data-account=own], [data-account=mbench]").count(), 0);
-    const rejected = await fetch(`${base}/api/sessions/s1/account`, { method: "POST", headers, body: JSON.stringify({ account: "own" }) });
-    assert.notEqual(rejected.status, 200, "no session account endpoint (brook 11-09)");
-    await page.evaluate(() => { document.getElementById("modelShade")?.click(); showAppearance(); });
-    await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());
-    await page.locator("#accountsRows .acct-row").first().waitFor();
-    const text = await page.locator("#accountsRows").textContent();
-    assert.doesNotMatch(text, /Old team|Old personal/); assert.match(text, /acme working/);
-    await page.locator("#accountsRows").scrollIntoViewIfNeeded();
-    const shots = process.env.PHI_DISABLED_SHOTS;
-    if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${layout}.png`) }); }
-  });
-}
+test("the list phi's Settings page gets leaves disabled accounts out", () => {
+  const text = JSON.stringify(listed().accounts);
+  assert.doesNotMatch(text, /Old team|Old personal/); assert.match(text, /acme working/);
+});

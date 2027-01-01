@@ -1,4 +1,5 @@
 // @area models @speed nightly @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
+// @passes-on-base 2027-01-02: the same rule; it no longer names one file as a hint that this one needs phi
 // brook 2026-11-30: "Tests must never read real credentials." phi-anthropic tests failed on the Mac because the stream read the
 // real keychain item 'Claude Code-credentials' (malformed) although the test passed a fake key. Rule: every other test in
 // tests/pi-anthropic passes with a `security` that fails loudly and logs each call; a test needing a login
@@ -17,8 +18,7 @@ const files = readdirSync(dir).filter(f => /\.test\.(mjs|ts)$/.test(f) && f !== 
 	.filter(f => process.platform === "darwin" || !/^\/\/ @area .*@mac\b/.test(readFileSync(join(dir, f), "utf8"))); // a @mac file runs on a Mac only (nightly 2026-12-26, red on Linux)
 
 test("no phi-anthropic test touches the real keychain", () => {
-	// Named, so scripts/needs-phi.mjs sees that this file needs phi too: this one starts phi's hub.
-	assert.ok(files.includes("flow-disabled-routing.test.mjs"));
+	assert.ok(files.length > 5);
 	const jail = mkdtempSync(join(tmpdir(), "phi-nokeychain-")), bin = join(jail, "bin"), log = join(jail, "security.log");
 	spawnSync("mkdir", ["-p", bin]);
 	writeFileSync(join(bin, "security"), `#!/bin/sh\necho "$*" >> "${log}"\necho "REAL KEYCHAIN TOUCHED: security $*" >&2\nexit 1\n`);

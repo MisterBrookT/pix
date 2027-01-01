@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base the fold and full-list cases moved to flow-strip-fold.test.mjs; the cases left here did not change
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // 4u strip on the phone page (brook 11-27, test audit step 5: merged from four browser files; flow-flat-strip.test.mjs is the deploy-set smoke, one browser per file).
 // from flow-strip-grow:

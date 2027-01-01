@@ -1,4 +1,5 @@
 // @area board @speed pr @both
+// @passes-on-base one case moved to freehand-copy.test.mjs, nothing else changed
 // @passes-on-base 2026-12-27: only sets up its tabs in config/inspector.json; phi #402 refuses a whole tab list over the API
 // tools 2026-12-26 (the /v2/ page goes, phi deletes it): the board moves to today's page as the inspector section `canvas`.
 // brook 2026-12-12: "perfect-freehand on a plain canvas; Apple Pencil pressure via pointer events, and mouse or finger; pen and
@@ -158,9 +159,4 @@ test("a drawing that did not load cannot be drawn on or saved over; a tap loads 
 	assert.equal(await strokes(page), 1, "no button works yet"); assert.equal(await page.inputValue("#input"), ""); await page.waitForTimeout(1000); assert.equal(saved("four").length, 2);
 	fail = false; await page.locator(".board-note").click(); await page.waitForFunction(() => board.ready); assert.deepEqual(await page.evaluate(() => board.strokes.map(s => s.id).sort()), ["early", "s1"]);
 	await page.keyboard.press("Meta+z"); assert.equal(await strokes(page), 2, "nothing of this visit to undo");
-});
-
-test("the vendored perfect-freehand is the npm 1.2.3 copy", () => {
-	const npm = readFileSync(new URL("../../node_modules/perfect-freehand/dist/esm/index.mjs", import.meta.url), "utf8").replace(/\n\/\/# sourceMappingURL.*$/, "").replace(/export\{[^}]*\};?\s*$/, "");
-	assert.ok(readFileSync(new URL("../../plugins/board/web/freehand.ts", import.meta.url), "utf8").includes(npm));
 });

@@ -39,3 +39,7 @@ test("each model is asked directly: Phi's provider plugins only, never the fallb
 	assert.equal(args.at(-1), PROMPT); assert.ok(PROMPT.length < 40);
 	assert.match(readFileSync(new URL("../../package.json", import.meta.url), "utf8"), /"smoke:live": "node scripts\/smoke-live.mjs"/);
 });
+
+test("no model called is a failure, not ok", () => {
+	const r = report([]); assert.equal(r.exitCode, 1); assert.match(r.text, /FAILED: no model was called/);
+});

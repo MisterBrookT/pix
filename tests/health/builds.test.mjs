@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base 2027-01-02: a row no code reads any more left its case
 // brook 2027-01-01: they go to the one receiver of Health's alerts (flow-one-receiver); whose PR it is, is a hint (`likely`), by the rule below.
 // brook 2026-12-30 ("health alerts are too frequent"): each build alert goes to one session: the one that opened the PR, else the
 // repo's owner in owners.json, else the lead. This replaces "the owning session and its lead" below.

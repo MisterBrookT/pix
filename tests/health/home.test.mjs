@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base 2027-01-02: the night in the repo detail is given as data; its reader for phi's Mac night is gone
 // brook 2026-12-19: "/health becomes one home with subviews, replacing /pulse ... /health dev: one table, one row per repo
 // ... CI (last runs as dots, median and p90 duration, red count over 7 days, current state); PRs (opened-to-merged median,
 // merged per day over 7 days); commits per day on main (7 days); nightly ...; main (red now, and since when: first red run

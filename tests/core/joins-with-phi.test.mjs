@@ -1,5 +1,5 @@
 // @area core @speed commit
-// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count and core/display-only, from files that needed phi only for them; the checks are the same, no plugin code changed
+// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count and core/display-only, from files that needed phi only for them; the release records' case is gone with its reader; the other checks are the same
 // Where one part of pix meets one part of phi, with the real code of both. Everything else about these parts is tested without phi,
 // in the file each case names. A case goes when phi checks the same from its side (APART-PLAN, step 3).
 import test from "node:test";

@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base 2027-01-02: phi's Mac night left its case, nothing was added
 // brook 2026-12-26: this repo becomes `pix` on GitHub. The config, the owners list and the saved nights change by hand, not in the
 // same second, so either name must work in each of them, and an issue opened as "pi-x: <file>" stays that file's issue.
 import test from "node:test";

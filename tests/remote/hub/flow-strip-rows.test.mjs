@@ -1,13 +1,13 @@
 // @area ui-phone @speed pr
+// @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks of pix is the same
 // brook 11-09 (iPad, 4u strip in a chat session): "only x is okay". Tapping a row already puts it in the box, so a row is its
 // text plus x: no Do, no Decide. Every kind (loop, image share, weekly review) looks the same: same height, same x column.
 // brook 11-11: the 4u memory row is gone (Memory asks now: Save / Don't save), so the strip has asks and cards only.
 // A refused tap ("This card was already answered") never leaves a line under the strip.
 import test from "node:test";
-import { openInspector } from "../../helpers/inspector.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { startRemoteHub } from "../../../plugins/remote/hub/remote-hub.ts";
+import { startHost } from "../../stand-in/host.mjs";
 
 const rows = [
 	{ id: "a1", kind: "ask", verb: "do", who: "Oak Yang", text: "Oak Yang shares an image for Kestrel" },
@@ -17,13 +17,12 @@ const rows = [
 ];
 for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`4u strip (${layout}): one row format for every kind, x only, no Do/Decide, no leftover line`, async t => {
-		const token = "s".repeat(32), hub = await startRemoteHub({ token, port: 0 }), browser = await chromium.launch();
+		const token = "s".repeat(32), hub = await startHost({ token, sessions: [{ id: "phi-foryou", name: "4u", cwd: "/tmp", busy: false, screen: [{ kind: "foryou", foryou: { count: rows.length, folded: false, rows } }] }] }), browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: "/tmp", busy: false, messages: [{ id: "1-1", role: "assistant", text: "hello strip" }], screen: [{ kind: "foryou", foryou: { count: rows.length, folded: false, rows } }] }) });
 		const page = await (await browser.newContext({ viewport, hasTouch: viewport.width < 1900 })).newPage();
-		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; });
-		await page.goto(`${base}/#token=${token}`); await page.getByText("hello strip").waitFor(); await openInspector(page);
+		await page.addInitScript(() => { localStorage.standInActive = "phi-foryou"; localStorage.phiFyChat = "1"; });
+		await page.goto(`${base}/#token=${token}`); await page.waitForFunction(() => current?.id === "phi-foryou"); await page.evaluate(() => inspGo({ type: "open", tab: inspTabOf("foryou") })); /* brook 11-26: these rows live in the inspector now */
 		await page.evaluate(r => { forYou.live = r.filter(x => x.kind === "ask").map(x => ({ id: x.id, who: x.who, verb: x.verb })); renderLive(); }, rows);
 		const got = await page.evaluate(() => [...document.querySelectorAll("#liveStrip .fy-row")].map(e => { const b = [...e.querySelectorAll("button")], x = b.at(-1)?.getBoundingClientRect(); return { cls: e.className.replace(/\b(lv-on|lv-cur)\b/g, "").trim(), h: Math.round(e.getBoundingClientRect().height), buttons: b.map(y => y.textContent.trim() || y.getAttribute("aria-label")), xr: x && Math.round(x.right), bold: e.querySelectorAll("b").length }; }));
 		assert.equal(got.length, rows.length, "a row per item");

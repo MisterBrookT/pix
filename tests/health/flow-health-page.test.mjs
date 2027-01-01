@@ -1,9 +1,10 @@
 // @area health @speed pr
+// @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks of pix is the same
 // brook 2027-01-01 (yes to the Health plan): the Health page has two parts: What happened (when, what, why, whom it went to, fixed or
 // open) and The rules (plain words, on/off, times in 7 days). It is the inspector section `health`. iPhone 402, iPad 1180; light and dark.
 import "../helpers/hermetic.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,11 +12,10 @@ import { newPage, useBrowser } from "../helpers/browser.mjs";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hp-")));
 process.env.PHI_HOME = dir; process.env.STATE_EVENTS = join(dir, "events");
-const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
-const { inspectorHub } = await import("../../plugins/remote/hub/inspector-routes.ts");
+const { startHost } = await import("../stand-in/host.mjs");
 const { healthHub } = await import("../../plugins/health/hub.ts");
 const { alertsSections } = await import("../../plugins/health/alerts.ts"), { RULES } = await import("../../plugins/health/settings.ts");
-const token = "h".repeat(32), headers = { authorization: `Bearer ${token}`, "content-type": "application/json" }, H = 3_600_000, noon = new Date().setHours(12, 0, 0, 0);
+const token = "h".repeat(32), H = 3_600_000, noon = new Date().setHours(12, 0, 0, 0);
 const row = (key, name, x) => ({ key, name, from: "health", to: "main", at: noon, text: `${name} went wrong`, state: "fixed", ...x });
 const made = { days: 7, receiver: "main", happened: [row("disk", "Mac disk", { state: "open", handed: { to: "ops", at: noon } }), row("build:o/app#7:red", "Pull request stuck", { at: noon - 24 * H, over: noon - 23 * H, text: `o/app#7 <b>lint</b>: ${"a long reason ".repeat(20)}` }),
 	row("old-versions", "Old version", { at: noon - 25 * H, to: "", state: "told" })], others: [row("gpu:1", "a-very-long-check-name-without-spaces", { from: "robot-with-a-long-name", to: "session-with-a-long-name", at: noon - 100 * H, over: noon - 30 * H })],
@@ -23,25 +23,23 @@ const made = { days: 7, receiver: "main", happened: [row("disk", "Mac disk", { s
 /** PAGE_DATA: a file with real data, for pictures (PAGE_SHOTS: the folder they go to). */
 let data = process.env.PAGE_DATA ? JSON.parse(readFileSync(process.env.PAGE_DATA, "utf8")) : made;
 useBrowser();
-let hub, base, beat;
-const send = () => fetch(`${base}/agent/one`, { method: "PUT", headers, body: JSON.stringify({ name: "one", named: true, cwd: dir, busy: false, messages: [{ id: "1", role: "user", text: "hello" }] }) });
+let hub, base;
 test.before(async () => {
-	mkdirSync(join(dir, "config")); writeFileSync(join(dir, "config/inspector.json"), JSON.stringify({ tabs: [{ name: "Info", icon: "info", sections: ["info"] }, { name: "Health", icon: "monitor", sections: ["health"] }] }));
 	const show = () => alertsSections(data).map((s, i) => i ? s : { ...s, title: `${s.title}, as of 12:34` });
-	hub = await startRemoteHub({ token, port: 0, transports: [], home: dir, phiHome: dir, plugins: [inspectorHub(), healthHub(show)] }); base = `http://127.0.0.1:${hub.port}`;
-	await send(); beat = setInterval(() => void send().catch(() => {}), 2000);
+	hub = await startHost({ token, plugins: [healthHub(show)], sessions: [{ id: "one", name: "one", named: true, cwd: dir, busy: false }] }); base = `http://127.0.0.1:${hub.port}`;
 });
-test.after(async () => { clearInterval(beat); await hub.close(); });
+test.after(async () => { await hub.close(); });
 
 const VIEWS = { iphone: { width: 402, height: 874 }, ipad: { width: 1180, height: 820 } };
 async function open(t, view, colorScheme) {
 	const page = await newPage(t, { viewport: VIEWS[view], hasTouch: true, colorScheme, deviceScaleFactor: process.env.PAGE_SHOTS ? 2 : 1 }), errors = [];
 	page.on("pageerror", e => errors.push(e.message));
-	await page.addInitScript(() => { localStorage.phiRemoteSession = "one"; });
+	await page.addInitScript(() => { localStorage.standInActive = "one"; });
 	await page.goto(`${base}/#token=${token}`);
-	await page.waitForFunction(() => typeof current !== "undefined" && current?.id === "one" && !!inspTabOf("health"));
+	await page.waitForFunction(() => typeof current !== "undefined" && current?.id === "one");
+	await page.evaluate(() => inspApply([{ name: "Info", icon: "info", sections: ["info"] }, { name: "Health", icon: "monitor", sections: ["health"] }]));
 	await page.evaluate(() => inspGo({ type: "open", tab: inspTabOf("health") }));
-	await page.waitForSelector("#inspHealth .hl-row"); await page.waitForTimeout(400); // the inspector slides in
+	await page.waitForSelector("#inspHealth .hl-row");
 	return { page, errors };
 }
 const shot = (page, name) => process.env.PAGE_SHOTS && page.screenshot({ path: join(process.env.PAGE_SHOTS, `${name}.png`) });

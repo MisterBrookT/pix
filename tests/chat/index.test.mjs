@@ -1,4 +1,5 @@
 // @area chat @speed pr
+// @passes-on-base 2027-01-02: the case that needs phi moved to tests/core/joins-with-phi.test.mjs; the rest is as it was
 // brook 11-04: a message from another session was a one-line cut-off label. It is a card like a tool call:
 // collapsed = sender + first line, expanded = the full text. Same on the Mac (Pi's box) and the phone (details.tool).
 import assert from "node:assert/strict";
@@ -7,7 +8,6 @@ import { createJiti } from "jiti";
 import { visibleWidth } from "@earendil-works/pi-tui";
 const j = createJiti(import.meta.url);
 const { default: registerChat, format } = await j.import("../../plugins/chat/index.ts");
-const { remoteMessages } = await j.import("../../plugins/remote/session/remote-state.ts");
 const theme = { fg: (_c, s) => s, bg: (_c, s) => `[bg]${s}`, bold: s => s };
 const note = { id: "55a46519", from: "for-you", at: 0, text: "brook OK'd: retire Kestrel dev on 3300.\nThen point the pin at 3301 and tell news-infra.\nThird line." };
 
@@ -27,15 +27,4 @@ test("Mac: a session message renders as one Pi box: sender, the whole message, t
 	const open = strip(r(msg, { expanded: true }, theme).render(80).join("\n"));
 	assert.match(open, /\(reply: chat send to="for-you"\)/);
 	for (const w of [20, 40, 120]) for (const l of r(msg, { expanded: true }, theme).render(w)) assert.ok(visibleWidth(l.replaceAll("[bg]", "")) <= w, `fits ${w}`);
-});
-
-test("phone: the same message is one card (msgcard chat): sender on top, markdown body, boilerplate only with Ctrl+O", () => {
-	const out = remoteMessages([{ role: "custom", customType: "phi-chat", display: true, details: note, content: format(note), timestamp: 1 }]);
-	assert.equal(out.length, 1);
-	const h = out[0].html;
-	assert.match(h, /^<div class="msgcard mc-chat"><div class="mc-head"><b>for-you<\/b><\/div><div class="mc-body rich">/);
-	assert.match(h, /Then point the pin at 3301[\s\S]*Third line/, "the full text");
-	assert.doesNotMatch(h, /\[chat from/, "no raw header");
-	assert.match(h, /<div class="mc-extra">\(reply: chat send/, "the reply boilerplate sits in the hidden extra");
-	assert.equal((h.match(/brook OK/g) || []).length, 1, "the message shows once");
 });

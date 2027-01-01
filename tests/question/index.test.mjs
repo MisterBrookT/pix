@@ -1,5 +1,5 @@
 // @area chat @speed commit
-// @passes-on-base 2027-01-02: one check of phi's own page left for phi (#532); the rest is as it was
+// @passes-on-base 2027-01-02: the case that needs phi moved to tests/core/joins-with-phi.test.mjs; the rest is as it was
 import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
 // brook 11-11: questions wait only while brook is online; these tests answer as him.
@@ -110,7 +110,7 @@ test("the single-question form still works unchanged", async () => {
   assert.deepEqual(askedList({ question: "Q?", options: [{ label: "x" }] }), [{ header: "", question: "Q?", options: [{ label: "x" }] }]);
 });
 
-test("context: a few markdown lines sit above the question (single and per tab), and reach the phone", async () => {
+test("context: a few markdown lines sit above the question (single and per tab)", async () => {
   const { askedList, renderMulti } = await import("../../plugins/question/index.ts");
   const ctxText = "Found **two** builds:\n- old one is stale\n- new one passes `check`";
   const one = renderQuestion({ question: "Ship which?", context: ctxText, options, selected: 0, editMode: false, editorLines: [] }, 80, plain).join("\n");
@@ -120,8 +120,6 @@ test("context: a few markdown lines sit above the question (single and per tab),
   const qs = askedList({ questions: [{ header: "A", question: "a?", context: "Why A", options: [{ label: "x" }] }, { header: "B", question: "b?", context: "Why B", options: [{ label: "y" }] }] });
   assert.match(renderMulti({ qs, answers: [undefined, undefined], tab: 1, selected: 0, editMode: false, editorLines: [] }, 80, plain).join("\n"), /Why B\n\n  Question\n  b\?/);
   assert.equal(askedList({ question: "q", context: "  ", options: [] })[0].context, undefined);
-  const { multiQuestions } = await import("../../plugins/remote/hub/remote-hub.ts");
-  assert.equal(multiQuestions(qs).questions[1].context, "Why B");
 });
 
 test("no jitter: the working spinner is hidden while the picker is open and comes back after", async () => {

@@ -1,4 +1,5 @@
 // @area agents @speed commit
+// @passes-on-base 2027-01-02: the case that needs phi moved to tests/core/joins-with-phi.test.mjs; the rest is as it was
 // @passes-on-base the keymap check no longer asks for `at`, a field phi removes
 // brook 12-14 (docs/agents.md): triggers. `/run <workflow> <goal>` in any session (it becomes the parent),
 // a `run` tool, and "Run workflow…" in the command palette listing workflows with their description. A subagent reports
@@ -8,7 +9,6 @@ import assert from "node:assert/strict";
 import { parseRun, runAction, OFF } from "../../plugins/agents/run.ts";
 import registerAgents from "../../plugins/agents/index.ts";
 import agents from "./fixtures/roles.mjs";
-import keymap from "../../plugins/remote/web/core/js/14-keymap.ts";
 import piece from "../../plugins/agents/web/run-workflow.ts";
 import { web } from "../../plugins/agents/web.ts";
 import { piSession, say, call } from "../helpers/pi-session.mjs";
@@ -47,12 +47,8 @@ test("a subagent (PHI_RUN) gets `finish`, which posts its token and result; PHI_
 	assert.match(r.content[0].text, /Recorded/);
 });
 
-test("palette: Run workflow… joins the keymap after the table with no key clash", () => {
+test("palette: Run workflow… goes right after the page's key table", () => {
 	assert.deepEqual(web.js.map(p => p.after), ["script:keys"]);
-	const api = new Function("localStorage", "addEventListener", "document", keymap + "\nreturn {KEYMAP,keyConflicts,keyRun,keyAdd};")({}, undefined, undefined);
-	new Function("keyAdd", "keyRun", "document", "api", "current", "paletteOpen", "composerStatus", piece)(api.keyAdd, api.keyRun, { documentElement: { dataset: {} } }, null, null, null, null);
-	assert.ok(api.KEYMAP.some(x => x.id === "runWorkflow" && x.label === "Run workflow…" && x.scope === "global"));
-	assert.deepEqual(api.keyConflicts(), []);
 });
 
 test("palette: lists each workflow with its description and starts a run for the open session; off only says so", async () => {

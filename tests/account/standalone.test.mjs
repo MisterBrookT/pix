@@ -22,7 +22,7 @@ const dir = join(AGENT, "extensions", "account");
 const K = await import("../../plugins/account/accounts.ts");
 const { bindAccountHost } = await import("../../plugins/account/store.ts");
 const { default: account } = await import("../../plugins/account/index.ts");
-const { routingSpec, ROUTING_DEFAULTS } = await import("../../plugins/account/routing-spec.ts");
+const { ROUTING_DEFAULTS } = await import("../../plugins/account/routing-rule.ts"), { routingSpec } = await import("../../plugins/account/routing-spec.ts");
 const { accountOrder, reportAnswer, readEvents } = await import("../../plugins/account/route-log.ts");
 bindAccountHost({});
 

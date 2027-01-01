@@ -10,7 +10,8 @@ import { AGY_ACCOUNT, agyUsage } from "./agy.ts";
 import type { Outcome } from "../shared/route-outcome.ts";
 import { decide, live, type Acct, type Ask, type Decision, type Ev, type Family, type Model, type Seat } from "./route-decide.ts";
 import { recheck } from "./usage-recheck.ts";
-import { ROUTING_DEFAULTS, routingSpec, type RoutingSpec } from "./routing-spec.ts";
+import { ROUTING_DEFAULTS, type RoutingSpec } from "./routing-rule.ts";
+import { routingSpec } from "./routing-spec.ts";
 import { currentKey } from "../shared/provider-ids.ts";
 
 /** Bump when the meaning of an event line changes. */

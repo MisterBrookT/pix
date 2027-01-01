@@ -83,7 +83,7 @@ test('routing.account.prefer_first/prefer_last: Codex prefers crew, falls back t
 	const ids = ['apple', 'other', 'crew'];
 	writeFileSync(join(process.env.PHI_HOME, 'auth.json'), '{}');
 	fresh(ids.map(id => ({ id, label: id, provider: 'codex', dir: process.env.PHI_HOME })));
-	const { ROUTING_DEFAULTS } = await import('../../plugins/account/routing-spec.ts');
+	const { ROUTING_DEFAULTS } = await import('../../plugins/account/routing-rule.ts');
 	writeFileSync(join(process.env.PHI_HOME, 'config.json'), JSON.stringify({ accounts: ids.map(id => ({ id, label: id, provider: 'codex', dir: process.env.PHI_HOME })),
 		routing: { ...ROUTING_DEFAULTS, account: { ...ROUTING_DEFAULTS.account, prefer_first: ['crew'], prefer_last: ['apple'] } } }));
 	const calls = [];

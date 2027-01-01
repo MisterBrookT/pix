@@ -1,11 +1,11 @@
-// The one routing decision: an interpreter of the routing spec (routing-spec.ts, config.json `routing`). No rule is
+// The one routing decision: an interpreter of the routing spec (routing-rule.ts, config.json `routing`). No rule is
 // hard-coded here; every choice below reads a spec key. One pure function: no file, no clock, no memory.
 // PROVIDER: Auto tries the models it is given (chain.ts: brook's Pi scope, grouped by provider) in order: the first with a
 // usable account. A model brook picked locks its provider; when all its accounts are out it moves on only if
 // switch_when_locked_out, else it stops.
 // ACCOUNT: the same rules for every provider, each a spec.account key.
 import { currentKey } from "../shared/provider-ids.ts";
-import { ROUTING_DEFAULTS, type Family, type RoutingSpec } from "./routing-spec.ts";
+import { ROUTING_DEFAULTS, type Family, type RoutingSpec } from "./routing-rule.ts";
 export type { Family };
 type Scope = "model" | "account";
 export interface Model { model: string; family: Family }

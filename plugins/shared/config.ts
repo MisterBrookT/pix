@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { config as account } from "../account/config.ts";
-import type { RoutingSpec } from "../account/routing-spec.ts";
+import type { RoutingSpec } from "../account/routing-rule.ts";
 import type { AccountEntry } from "../account/store.ts";
 import { config as agents } from "../agents/config.ts";
 import { config as chat, type ChatKnobs } from "../chat/config.ts";

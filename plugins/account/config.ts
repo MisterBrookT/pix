@@ -1,9 +1,9 @@
 // account's config part (shared/config.ts): the `accounts` list, the `routing` section and the roles Auto falls back to when
-// the scope names no model (main, fallback). The rule's keys and defaults are one spec in routing-spec.ts; this builds the
+// the scope names no model (main, fallback). The rule's keys and defaults are one spec in routing-rule.ts; this builds the
 // schema nodes from it.
 import { PROVIDERS } from "../shared/provider-ids.ts";
 import { bool, list, num, obj, oneOf, str, type ConfigPart, type Node } from "../shared/config-nodes.ts";
-import { ROUTING_DEFAULTS, ROUTING_KEYS } from "./routing-spec.ts";
+import { ROUTING_DEFAULTS, ROUTING_KEYS } from "./routing-rule.ts";
 
 export { ROUTING_DEFAULTS };
 export const ROUTING_NODE: Node = obj(Object.fromEntries(Object.entries(ROUTING_KEYS).map(([group, keys]) => [group,

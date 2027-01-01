@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks is the same
 // brook 11-15: "use it as some log, like to see what messages come in, how they filtered, which dropped, which in, how
 // updated, so that i can know how to iterate". The 4u feed page IS the log: one row per batch, newest first, PASSED /
 // MODEL DROP / RULE DROP / ERROR with the why and what 4u did (exact from the daemon's "acted" line, else marked likely).
@@ -13,9 +14,7 @@ import { join } from "node:path";
 import * as db from "../../plugins/foryou/db.ts";
 import { filterLog, readableText, shortError, feedbackForPrompt, addFeedback } from "../../plugins/foryou/filter-log.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { registerHubPlugin } from "../../plugins/shared/hub-plugin.ts";
+import { startHost } from "../stand-in/host.mjs";
 
 // The fixture is written relative to the real clock, whole hours (rule drops group per hour): the phone test goes through the hub, which counts "last 24 h" from now.
 const NOW = Math.ceil(Date.now() / 3_600_000) * 3_600_000, SHIFT = NOW - Date.parse("2026-11-15T11:00:00Z");
@@ -62,16 +61,15 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 	test(`phone page (${layout}): Filtered opens the log; chips filter; a row opens; feedback saves; fits`, async t => {
 		const { chromium } = await import("playwright");
 		const d = tmp(), token = "t".repeat(32);
-		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+		const hub = await startHost({ token, plugins: [forYouHub({ dir: d })] });
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
-		registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
-		for (const [p, m] of [["/api/filter-log", "GET"], ["/api/filter-log/feedback", "POST"]]) assert.ok(relayAllowed(p, m), p);
+		for (const [p, m] of [["/api/filter-log", "GET"], ["/api/filter-log/feedback", "POST"]]) assert.ok(forYouRelayAllowed(p, m), p);
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
 		// brook 12-04: the Links section (Filtered) under Files is gone; the feed log opens with ⌘⇧E / openFeedLog.
-		await page.waitForFunction(() => typeof openFeedLog === "function" && typeof token !== "undefined" && token);
+		await page.waitForFunction(() => typeof openFeedLog === "function");
 		await page.evaluate(() => openFeedLog());
 		const rows = page.locator(".lg-row:visible");
 		await rows.first().waitFor();

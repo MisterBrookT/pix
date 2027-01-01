@@ -56,6 +56,10 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 | `vars` | style variables pix reads and does not set itself |
 | `after` | the places in the page where pix puts its pieces, by name, such as `style:chat`. The page gives each name a place; without one of them it cannot be built |
 
+`inspGo` takes one event: `{ type: "tab" | "open", tab? }` shows a tab, `{ type: "close" }` closes, `{ type: "toggle", tab }` closes when that tab is the one shown and else opens on it. An unknown tab means the last one shown.
+
+`tests/stand-in/page.mjs` is a small page with this list and nothing more. pix's own page tests run on it, without phi.
+
 To take a name away: pix stops using it and is released, then the page drops it. To add one: the page has it first.
 
 ## Functions

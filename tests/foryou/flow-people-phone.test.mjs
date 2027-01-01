@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks is the same
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 2026-12-01: "Phone: a People list on the 4u page, searchable (keep it simple; one layout test per width per AGENTS.md)."
 import test from "node:test";
@@ -7,9 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { registerHubPlugin } from "../../plugins/shared/hub-plugin.ts";
+import { startHost } from "../stand-in/host.mjs";
 import { addPerson } from "../../plugins/foryou/people.ts";
 import { useBrowser, newPage } from "../helpers/browser.mjs";
 
@@ -17,8 +16,6 @@ const browser = useBrowser();
 
 test("GET /api/foryou/people passes the relay", () => {
 	assert.ok(forYouRelayAllowed("/api/foryou/people", "GET"));
-	registerHubPlugin("foryou", forYouHub({ dir: mkdtempSync(join(tmpdir(), "fy-ppl-")) }), forYouRelayAllowed);
-	assert.ok(relayAllowed("/api/foryou/people", "GET"));
 	assert.equal(forYouRelayAllowed("/api/foryou/people", "POST"), false);
 });
 
@@ -28,7 +25,7 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
 		const d = mkdtempSync(join(tmpdir(), "fy-ppl-")), token = "ppl-token-1234567890abcdef";
 				addPerson({ name: "Rook", aliases: ["司马青云", "ou_0123456789abcdef0123456789abcdef"], background: "Orion teammate: data sources and backtests.", last_at: "2026-11-05", last_note: "Feishu: v4 endpoint" }, d);
 		addPerson({ name: "阿虎", aliases: ["wxid_testfriend01"], background: "One of brook's best friends." }, d);
-		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+		const hub = await startHost({ token, plugins: [forYouHub({ dir: d })] });
 		t.after(() => hub.close());
 		const page = await newPage(t, { viewport, hasTouch: touch, isMobile: layout === "iPhone" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));

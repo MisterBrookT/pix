@@ -50,7 +50,7 @@ const tlReplyBox=(id,ph)=>'<div class="tl-reply tl-bottom" data-fy="'+esc(id)+'"
 function tlFeed(CS){const items=[...(forYou.pending||[]),...(forYou.onit||[])].filter(i=>!['done','dismissed','resolved'].includes(i.status)),ls=Object.keys(TLK).filter(k=>items.some(i=>tlKindOf(i)===k)).map(k=>({id:k,name:TLK[k][0]}));
 if(fyLine!=='all'&&!ls.some(l=>l.id===fyLine))fyLine='all';const show=items.filter(i=>fyLine==='all'||tlKindOf(i)===fyLine).sort((a,b)=>fyTs(b.at)-fyTs(a.at));
 return (ls.length?'<div class="tl-chips">'+[['all','All'],...ls.map(l=>[l.id,l.name])].map(([k,t])=>'<button type="button" class="tl-chip'+(fyLine===k?' on':'')+'" data-tl-line="'+esc(k)+'">'+(k==='all'?'':tlDot(k))+esc(t)+'</button>').join('')+'</div>':'')
-+(setTimeout(tlLoadImages,0),'')+(tlRows(show,ls,CS).join('')||waitDoodle(!fyLoaded||!liveOk,'Nothing open'))}
++(setTimeout(tlLoadImages,0),'')+(tlRows(show,ls,CS).join('')||waitDoodle(!fyLoaded,'Nothing open'))}
 /* One item = one post, newest first. Items of the same job are separate things, never grouped; the job is a coloured tag and a filter chip. */
 function tlRows(show,ls,CS){return show.map(i=>tlPost(i,CS))}
 /* Photos and app badges come from the Mac (relay-safe JSON); cached per page. */

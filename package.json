@@ -32,6 +32,30 @@
   },
   "pixInterface": {
     "version": 1,
+    "page": {
+      "names": ["$", "active", "api", "composerStatus", "current", "esc", "hooks", "inspApply", "inspCfg", "inspCfgTab", "inspGo", "inspKeys", "inspOverlay", "inspSection", "inspTabOf", "keyAdd", "keyIs", "keyRun", "newChat", "open", "paletteOpen", "renderList", "scr", "sessions", "setDrawer", "sheet", "waitDoodle", "wsWatch"],
+      "ids": ["composerStatus", "fileView", "input", "mentionList", "messages", "sheet", "sheetBody", "sheetTitle"],
+      "hooks": ["cardLabel", "inspNoSession", "inspector", "list", "model", "offline", "openOnLoad", "openView", "quietCard", "scAvailable", "stream", "stripParts", "submit"],
+      "vars": ["--accent", "--bg", "--card", "--field", "--font-heading", "--font-ui", "--hover-fill", "--line", "--muted", "--palette-avatar-bg", "--palette-avatar-fg", "--palette-avatar-from", "--palette-avatar-img-bg", "--palette-avatar-to", "--palette-card-shadow", "--palette-due", "--palette-error", "--palette-info", "--palette-model", "--palette-new", "--palette-ok", "--palette-problem-wash", "--palette-shadow", "--palette-urgent", "--palette-wait", "--palette-wait-wash", "--palette-warn-wash", "--palette-white", "--pill", "--size", "--size-sm", "--soft", "--text"],
+      "after": [
+        "core/css/00-theme.ts",
+        "core/css/02-sessions.ts",
+        "core/css/03-chat.ts",
+        "core/css/06-composer.ts",
+        "core/css/09-model-chip-strip.ts",
+        "core/css/12-icons.ts",
+        "core/js/02-stream.ts",
+        "core/js/14-keymap.ts",
+        "core/js/15-shell-ui.ts",
+        "core/js/17-sheets-memory.ts",
+        "features/exp-doodle/js/04a-doodle.ts",
+        "features/passkey/css/38-passkey.ts",
+        "features/snip/css/18-snip.ts",
+        "features/workspace/css/36-workspace.ts",
+        "features/workspace/js/36b-inspector.ts",
+        "features/workspace/js/36f-info.ts"
+      ]
+    },
     "parts": {
       "account": ["hub"],
       "agents": ["hub", "web"],

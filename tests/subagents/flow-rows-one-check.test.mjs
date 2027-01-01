@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base the expectation was wrong, not the page: #233 already made the iPhone footer fit its width
 // brook 11-17, on an iPad screenshot ("4 agents running, check 16:17" over rows each ending "check 16:17"/"check 16:20"):
 // "Also find another unconsistency. You see? Each worker have their checking time. While in mac side.. All check
 // happened in once? Also for style, the spinner not the same dude. Fix these shit all".
@@ -96,6 +97,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const foot = (await vis("#piFooter")).join(" ");
 		const active = renderTodoList(todo.items, 200).find(l => l.startsWith("> "));
 		assert.equal(`> 2 ${await page.locator("#todoNow").textContent()}`, active, "plan line");
-		for (const s of [footer.metrics, footer.right]) assert.ok(foot.includes(s), `footer has ${s}: ${foot}`);
+		// The footer drops what does not fit, the cache rate first (24-footer.ts piFooterLine): the iPhone keeps the context and the model.
+		for (const s of [layout === "iPhone" ? "58.2%/220k" : footer.metrics, footer.right]) assert.ok(foot.includes(s), `footer has ${s}: ${foot}`);
 	});
 }

@@ -44,6 +44,20 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 - `hub.ts` exports `hub` (called once with a `HubContext`), and may export `relay` (which requests may come from a phone) and `job` (background work; returns its stop).
 - `web.ts` exports `web`: `{ css, js }`, lists of page pieces.
 
+### What the page pieces need from the page
+
+`pixInterface.page` in `package.json` is the whole list, and `tests/core/page-contract.test.mjs` works it out from the code, so it is never behind. A page that loads pix's `web.ts` parts must have all of it. Its own tests can read the list and check.
+
+| Field | What |
+|---|---|
+| `names` | functions and variables of the page script, such as `api`, `hooks`, `sheet` |
+| `ids` | elements that are in the page before pix's pieces run |
+| `hooks` | the `hooks.on` names pix listens to; the page calls each with `hooks.run` |
+| `vars` | style variables pix reads and does not set itself |
+| `after` | the page's own files that a piece is placed after. Without one of them the page cannot be built, so renaming one needs a pix release first |
+
+To take a name away: pix stops using it and is released, then the page drops it. To add one: the page has it first.
+
 ## Functions
 
 `plugins/<name>/api.ts`: plain functions for data that pix owns. They need no Pi and no server, and work in a session, a page server or a script. The caller never opens pix's files itself, so pix may move them. `package.json` lists them under `pixInterface.api`; one that is not listed is not there yet.

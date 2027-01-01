@@ -1,9 +1,11 @@
 // @area board @speed pr @both
+// @passes-on-base the new case checks what works today: a drawing through phi's hub, which the both-together check lost in #240
 // @passes-on-base the cases that need only the board moved to flow-board.test.mjs (2027-01-02); the ones left here did not change
-// The Canvas in phi's inspector: it fills it at iPhone 402, iPad 1180 and Mac 1440, and phi's edge drag sets its width.
+// The Canvas in phi's page, through phi's hub: a drawing is saved, comes back after a reload and reaches another device; it fills
+// the inspector at iPhone 402, iPad 1180 and Mac 1440, and phi's edge drag sets its width.
 import "../helpers/hermetic.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -49,6 +51,20 @@ for (const view of Object.keys(VIEWS)) test(`${view}: the Canvas fills phi's ins
 	const bar = await page.locator(".board-bar").boundingBox(); assert.ok(bar.x >= box.x && bar.x + bar.width <= box.x + box.width + 1, "the tool bar fits");
 	if (process.env.BOARD_SHOTS) await page.screenshot({ path: join(process.env.BOARD_SHOTS, `canvas-${VIEWS[view].width}.png`) });
 	assert.deepEqual(errors, []);
+});
+
+// @both guards drawings: phi's hub and its event stream must carry them.
+test("a stroke goes through phi's hub to the disk and to another device, and a reload brings it back", async t => {
+	await tabs([INFO, CANVAS]);
+	const a = await open(t, "ipad"), b = await open(t, "ipad", "mac"); await show(a.page); await show(b.page);
+	const box = await a.page.locator("#inspCanvas canvas").boundingBox(), count = page => page.evaluate(() => board?.strokes.length);
+	await a.page.mouse.move(box.x + 60, box.y + 200); await a.page.mouse.down(); await a.page.mouse.move(box.x + 200, box.y + 220, { steps: 8 }); await a.page.mouse.up();
+	assert.equal(await count(a.page), 1); await b.page.waitForFunction(() => board.strokes.length === 1);
+	const file = join(dir, "boards/session-ipad.json"), png = file.replace(/json$/, "png");
+	for (const end = Date.now() + 8000; Date.now() < end && !existsSync(png);) await new Promise(r => setTimeout(r, 50));
+	assert.equal(JSON.parse(readFileSync(file, "utf8")).strokes.length, 1, "on disk"); assert.ok(existsSync(png), "with its picture");
+	await a.page.reload(); await a.page.waitForFunction(() => typeof current !== "undefined" && current?.id === "ipad"); await show(a.page);
+	assert.equal(await count(a.page), 1, "after a reload"); assert.deepEqual([...a.errors, ...b.errors], []);
 });
 
 // 12-28: the board set its own width, so the inspector's edge could not be dragged. phi keeps the Canvas's width (--canvas-w, phi #464).

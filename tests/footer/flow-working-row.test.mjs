@@ -14,8 +14,8 @@ const { statusRowText, placed } = await createJiti(import.meta.url).import("../.
 
 const m = (o) => new Map(Object.entries(o));
 test("the status row: jobs and the one check time; health goes to the footer (brook 11-09)", () => {
-	assert.equal(statusRowText(m({ "phi-health": "☾" })), undefined);
-	assert.equal(placed(m({ "phi-health": "☾" }), "footer"), "☾");
+	assert.equal(statusRowText(m({ "phi-health": "♥" })), undefined);
+	assert.equal(placed(m({ "phi-health": "♥" }), "footer"), "♥");
 	assert.equal(statusRowText(m({ "phi-background": "1 job running, look 18:00" })), "1 background job running, next check 18:00");
 });
 

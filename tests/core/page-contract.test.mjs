@@ -41,8 +41,17 @@ function pageVars() {
 	return found(/var\(\s*(--[\w-]*\w)\s*\)/g, all).filter(v => !own.has(v));
 }
 
+/** Classes pix's pieces put on elements, as far as the code spells them out. */
+function usedClasses() {
+	const out = new Set([...found(/classList\.(?:add|toggle)\('([\w-]+)'/g), ...found(/'\s+([a-z][\w-]*)(?:\s[^'<>=:;,.(){}]*)?'\s*:\s*''/g)]);
+	for (const list of found(/class(?:Name)?\s*=\s*\\?["']([^"'>]*)/g)) for (const c of list.split(/\s+/)) if (/^[a-zA-Z][\w-]*$/.test(c)) out.add(c);
+	return [...out].sort();
+}
+/** Classes that no style uses, here or in the page: the code only finds elements by them, or they are the start of a longer name. */
+const NO_STYLE = ["ago", "disabled", "feed-open", "fy-people", "lg-", "need", "ppl-al", "ppl-last", "ppl-list", "selected", "swiped", "tl-c-"];
+
 test("package.json names exactly what pix's page pieces take from the page", () => {
-	const { page } = JSON.parse(readFileSync(new URL("package.json", root), "utf8")).pixInterface;
+	const { page: { classes: _, ...page } } = JSON.parse(readFileSync(new URL("package.json", root), "utf8")).pixInterface;
 	assert.deepEqual(page, {
 		names: pageNames(),
 		ids: pageIds(),
@@ -50,4 +59,12 @@ test("package.json names exactly what pix's page pieces take from the page", () 
 		vars: pageVars(),
 		after: [...new Set([...pieces.js, ...pieces.css].map(p => p.after))].sort(),
 	});
+});
+
+test("a class pix uses has its style here, or is in the page's list", () => {
+	const { classes } = JSON.parse(readFileSync(new URL("package.json", root), "utf8")).pixInterface.page;
+	const styled = new Set(found(/\.(-?[a-zA-Z_][\w-]*)/g, css)), used = usedClasses();
+	assert.ok(used.length > 50, `only ${used.length} classes found: the search no longer reads the code`);
+	assert.deepEqual(used.filter(c => !styled.has(c) && !classes.includes(c) && !NO_STYLE.includes(c)), [], "style it in pix, or agree it with phi and list it");
+	assert.deepEqual(classes.filter(c => !new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(js)), [], "listed but no longer used");
 });

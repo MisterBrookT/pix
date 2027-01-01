@@ -1,9 +1,10 @@
 // @area models @speed pr
-// @passes-on-base 2026-12-28: the new model menu is in phi (#444), not here; the test now works with the old sheet and the new menu
+// @passes-on-base 2027-01-02: phi tests its routes, its list and its model menu (phi remote/hub/accounts, flow-accounts-*); this keeps what pix hands over
 // Accounts on the phone (Kaji's numbers): binding-window % left and reset, the account each session runs on,
 // (a record of the account last used; no per-session pick, brook 11-09). No tokens ever reach the page.
 import "./phi-host.mjs";
 import test from "node:test";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,9 +25,9 @@ writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_
 const k = await jiti.import("../../plugins/account/accounts.ts");
 const { accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
 const { accountRows } = await jiti.import("../../plugins/account/account-rows.ts");
-const { accountsHub: phiAccountsHub } = await jiti.import("../../plugins/remote/hub/accounts.ts"); // phi's routes, which run this repo's scripts/accounts.mjs
-const { relayAllowed } = await jiti.import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
-const { registerHubPlugin } = await jiti.import("../../plugins/core/hub-plugin.ts");
+
+/** What phi's Settings page gets: phi runs this command and never imports this package. */
+const listed = () => JSON.parse(execFileSync(process.execPath, [join(import.meta.dirname, "../../scripts/accounts.mjs"), "list"], { encoding: "utf8", env: process.env }));
 
 // plugins/account only holds the data (4u 11-13: "never picks"); the one decision (plugins/account/route-decide.ts) spreads
 // sessions over accounts (brook 11-16). brook 12-06: there is no pin.
@@ -60,44 +61,16 @@ test("hub: the list and remove routes are phi's; no session account endpoint (br
 	assert.deepEqual(calls, []);
 	k.recordAccountUsed("abc", "mbench");
 	assert.deepEqual(inst.summary("abc"), { account: "mbench" });
-	registerHubPlugin("accounts", accountsHub(), accountsRelayAllowed);
-	assert.ok(relayAllowed("/api/accounts/signin", "POST")); assert.ok(!relayAllowed("/api/sessions/abc/account", "POST"));
-	assert.ok(!relayAllowed("/api/accounts", "GET")); assert.ok(!relayAllowed("/api/accounts/remove", "POST"));
+	assert.ok(accountsRelayAllowed("/api/accounts/signin", "POST")); assert.ok(!accountsRelayAllowed("/api/sessions/abc/account", "POST"));
+	assert.ok(!accountsRelayAllowed("/api/accounts", "GET")); assert.ok(!accountsRelayAllowed("/api/accounts/remove", "POST"));
 });
 
-// How the list looks is phi's (its flow-accounts-panel tests): this one passes with any phi page (2026-12-27, phi #424).
-for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): Settings lists each account; the model sheet has no account pick (brook 11-09); footer keeps model and context only`, async t => {
-		const { chromium } = await import("playwright");
-		const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");
-		const tk = "a".repeat(32), hub = await startRemoteHub({ token: tk, port: 0, plugins: [accountsHub(), phiAccountsHub()] }), browser = await chromium.launch();
-		t.after(async () => { await browser.close(); await hub.close(); });
-		const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${tk}`, "content-type": "application/json" };
-		k.recordAccountUsed("s1", "own");
-		await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "s", cwd: "/tmp", busy: false, model: { id: "phi-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "phi-anthropic/claude-opus-5-5", name: "Opus" }], thinkingLevels: ["off"], thinking: "off", footer: { right: "Opus" }, messages: [{ id: "u", role: "user", text: "hi" }] }) });
-		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.goto(`${base}/#token=${tk}`);
-		await page.waitForSelector("#messages .msg");
-		// brook 11-10 (core step 4e): the footer's model label is the one the Mac ships (footer.right); the page builds none.
-		await page.waitForFunction(() => /Opus/.test(document.getElementById("piFooter")?.textContent || ""));
-		await page.evaluate(() => document.querySelector("[data-pf-model]").click());
-		// phi 2026-12-28 (#444): one model menu, #ncMenu, takes the sheet's place; both work here.
-		await page.locator(":is(#ncMenu, #modelSheet):not([hidden])").waitFor();
-		assert.equal(await page.locator(":is(#ncMenu, #modelSheet) [data-account]").count(), 0, "no account pick (brook 11-09, 12-06)");
-		await page.keyboard.press("Escape");
-		await page.evaluate(() => { document.getElementById("modelShade")?.click(); showAppearance(); });
-		await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());
-		await page.locator("#accountsRows .acct-row").first().waitFor();
-		const text = await page.locator("#accountsRows").textContent();
-		for (const label of ["mbench", "brook", "apple", "crew"]) assert.ok(text.includes(label), `${label} is listed`);
-		assert.doesNotMatch(text, /retired/); assert.equal(await page.locator("#accountsRows .acct-row").count(), 4);
-		assert.doesNotMatch(await page.locator("#piFooter").textContent(), /mbench|60%/, "footer: model and context only; usage lives in Settings > Accounts");
-		await page.locator("#set-accounts").scrollIntoViewIfNeeded();
-		await page.screenshot({ path: `.shots/accounts-${layout}.png` });
-		assert.deepEqual(errors, []);
-	});
-}
+test("the list phi's Settings page gets: each account once, by its label; no removed one, no secret", () => {
+	const text = JSON.stringify(listed().accounts);
+	assert.equal(listed().accounts.length, 4);
+	for (const label of ["mbench", "brook", "apple", "crew"]) assert.ok(text.includes(label), `${label} is listed`);
+	assert.doesNotMatch(text, /retired|accessToken|refreshToken/);
+});
 
  test("limit response does not freshen usage; removal keeps the login", async () => {
  const before=k.usage().own.checkedAt; k.noteOutcome("own",429,"quota"); assert.equal(k.usage().own.checkedAt,before);

@@ -1,10 +1,10 @@
 // @area tools @speed commit
+// @passes-on-base 2027-01-02: the same table on each plugin's own renderers, without phi; that the phone shows the same text as the Mac is phi's to check
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": moved from phi with the tool plugins it loads.
 // brook 2026-12-10 (invariants report, gap #6): "Every tool and message type has a renderer: a table test over the tool
 // inventory." Every tool a Phi plugin registers is loaded here (all plugins/*/index.ts on a fake Pi) and drawn through
-// the same path as the Mac and the phone (core/tool-summary.ts then core/shown-renderers.ts):
-//  T1 for every tool x state (streaming call, done, error, aborted) the row has output text and never throws, and a
-//     finished row reads the same collapsed text as the phone (remoteMessages);
+// its own renderer, which the host shows on the Mac and the phone; a tool with none gets the host's one-line summary:
+//  T1 for every tool x state (done, error, aborted, empty) the result row never throws, and a finished one has text;
 //  T2 for any argument shape (missing, huge, wrong types) the call renderer never throws;
 //  M1 every message type a plugin shows (display: true) has a recorded renderer or is listed as Pi's default box below.
 import test from "node:test";
@@ -18,9 +18,6 @@ import { check, fc } from "../helpers/props.mjs";
 Object.assign(process.env, { PHI_HOME: mkdtempSync(join(tmpdir(), "phi-renderers-")), PHI_REMOTE_AUTOSTART: "0", PHI_CHAT_OFF: "1" });
 initTheme();
 const root = new URL("../../", import.meta.url).pathname, j = createJiti(import.meta.url);
-const { recordToolRenderers, shownTool } = await j.import(join(root, "plugins/core/shown-renderers.ts"));
-const { toolSummaryRenderer } = await j.import(join(root, "plugins/core/tool-summary.ts"));
-const { remoteMessages } = await j.import(join(root, "plugins/remote/session/remote-state.ts"));
 
 const tools = new Map(), messageTypes = new Set();
 const fakePi = new Proxy({ events: { on() { return () => {}; }, emit() {} }, registerTool: t => tools.set(t.name, t), registerMessageRenderer: t => messageTypes.add(t) }, { get: (o, k) => k in o ? o[k] : () => {} });
@@ -28,7 +25,6 @@ const fakePi = new Proxy({ events: { on() { return () => {}; }, emit() {} }, reg
 const installed = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).pi.extensions.map(f => f.split("/")[2]);
 const plugins = readdirSync(join(root, "plugins")).filter(p => existsSync(join(root, "plugins", p, "index.ts")));
 for (const p of plugins.filter(p => installed.includes(p))) await (await j.import(join(root, "plugins", p, "index.ts"))).default(fakePi);
-for (const [name, t] of tools) recordToolRenderers(name, () => toolSummaryRenderer(name, () => t));
 
 const out = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n");
 const STATES = {
@@ -43,18 +39,13 @@ test("the inventory is loaded (a plugin that stops registering its tools shows u
 		assert.ok(tools.has(name), name);
 });
 
-for (const [name] of tools) test(`T1 ${name}: every state draws a row, Mac and phone alike`, () => {
-	const streaming = shownTool(name, `s-${name}`, {});
-	assert.ok(streaming && typeof streaming === "object");
-	for (const [state, result] of Object.entries(STATES)) {
-		const id = `${state}-${name}`, s = shownTool(name, id, {}, result);
-		if (state !== "empty") assert.ok(s.preview?.trim(), `${name} ${state}: no collapsed text`);
-		if (state === "aborted") assert.match(s.preview, /aborted/);
-		const [m] = remoteMessages([
-			{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id, name, arguments: {} }] },
-			{ role: "toolResult", toolCallId: id, ...result },
-		]);
-		assert.equal(m.tools[0].preview, (s.preview ?? m.tools[0].preview), `${name} ${state}: phone and Mac differ`);
+const theme = { fg: (_c, x) => x, bg: (_c, x) => x, bold: x => x, italic: x => x, underline: x => x, strikethrough: x => x, inverse: x => x };
+for (const [name, tool] of tools) if (tool.renderResult) test(`T1 ${name}: every state draws a row`, () => {
+	for (const [state, result] of Object.entries(STATES)) for (const expanded of [false, true]) {
+		const ctx = { args: {}, state: {}, invalidate() {}, isError: !!result.isError, expanded, argsComplete: true, isPartial: false, cwd: "" };
+		const lines = tool.renderResult(result, { expanded, isPartial: false }, theme, ctx).render(80);
+		assert.ok(Array.isArray(lines));
+		if (state !== "empty") assert.ok(lines.join("").trim(), `${name} ${state}: no text`);
 	}
 });
 
@@ -63,10 +54,8 @@ test("T2 any argument shape: the call line renders and never throws", () => {
 	const value = fc.oneof(fc.string({ maxLength: 3000 }), fc.integer(), fc.constant(null), fc.array(fc.string(), { maxLength: 5 }), fc.dictionary(fc.string({ maxLength: 8 }), fc.string({ maxLength: 50 })));
 	const args = fc.oneof(fc.constant({}), fc.dictionary(fc.constantFrom(...KEYS), value));
 	const draws = (name, a) => {
-		// The renderer itself, not shownTool (which hides a throw as "no call line").
-		const r = toolSummaryRenderer(name, () => tools.get(name));
+		const r = tools.get(name);
 		if (!r?.renderCall) return;
-		const theme = { fg: (_c, x) => x, bg: (_c, x) => x, bold: x => x, italic: x => x, underline: x => x, strikethrough: x => x, inverse: x => x };
 		const lines = r.renderCall(a, theme, { args: a, state: {}, invalidate() {}, isError: false, expanded: false, argsComplete: true, isPartial: true, cwd: "" }).render(80);
 		assert.ok(Array.isArray(lines));
 	};

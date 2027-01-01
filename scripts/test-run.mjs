@@ -32,10 +32,11 @@ export function shardOf(files, spec, seconds = {}) {
   return part[i - 1];
 }
 
-export const TIMINGS = process.env.PHI_TIMINGS ?? join(onlyOwn() ? ownHome() : phiHome(), "timings.jsonl");
+/** Asked for only when a row is written or read: a file tagged @real keeps the user's home, and there the path alone is an error (phi-home.ts). */
+export const timingsFile = () => process.env.PHI_TIMINGS ?? join(onlyOwn() ? ownHome() : phiHome(), "timings.jsonl");
 /** Append {at, name, ms, ok, cpuMs?, rssMb?} rows to the timing log (never fails the caller). */
-export function logTiming(rows, file = TIMINGS) {
-  try { mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, rows.map(r => JSON.stringify({ at: new Date().toISOString(), ...r }) + "\n").join("")); } catch {}
+export function logTiming(rows, file) {
+  try { file ??= timingsFile(); mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, rows.map(r => JSON.stringify({ at: new Date().toISOString(), ...r }) + "\n").join("")); } catch {}
 }
 
 // A run started from inside `node --test` must not inherit its child-reporter mode, nor a subagent's identity.
@@ -92,7 +93,7 @@ const usageArgs = () => existsSync(USAGE) ? ["--import", USAGE] : [];
 /** Run each file in its own `node --test` process, `jobs` at a time (browser files `browserJobs` at a time); a file over
  * `timeoutMs` (the hang timeout) is killed and fails by name. A failed file is rerun once alone: a pass then makes it
  * flaky, not failed. Rows carry wall ms, CPU ms and peak RSS MB. */
-export async function runFiles(files, { cwd = root, timeoutMs = HANG_MS, jobs = Math.max(2, availableParallelism() - 1), browserJobs = BROWSER_JOBS, rerun = true, nonBlocking = [], log = TIMINGS, print = s => process.stdout.write(s + "\n"), freeMb } = {}) {
+export async function runFiles(files, { cwd = root, timeoutMs = HANG_MS, jobs = Math.max(2, availableParallelism() - 1), browserJobs = BROWSER_JOBS, rerun = true, nonBlocking = [], log = timingsFile(), print = s => process.stdout.write(s + "\n"), freeMb } = {}) {
   const rows = [], first = [], again = typeof rerun === "function" ? rerun : () => rerun;
   const hangMs = file => nonBlocking.includes(file) ? Math.min(timeoutMs, QUARANTINED_HANG_MS) : timeoutMs;
   const { reserve, release } = memoryGate(freeMb);
@@ -101,7 +102,7 @@ export async function runFiles(files, { cwd = root, timeoutMs = HANG_MS, jobs = 
   let seq = 0;
   const one = file => new Promise(done => {
     const usage = join(tmp, `${seq++}.jsonl`), pre = usageArgs();
-    const t0 = Date.now(), p = spawn(process.execPath, [...pre, ...hermeticArgs(), ...TEST_FLAGS, "--test", "--test-reporter=dot", ...skipArgs(`${usage}.tests`), file], { cwd, env: { ...childEnv(), TMPDIR: temp, PHI_USAGE_FILE: usage }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const t0 = Date.now(), p = spawn(process.execPath, [...pre, ...hermeticArgs(), ...TEST_FLAGS, "--test", "--test-reporter=dot", ...skipArgs(`${usage}.tests`), file], { cwd, env: { ...childEnv(), TMPDIR: temp, PHI_USAGE_FILE: usage, PHI_RUN_TIMINGS: log }, stdio: ["ignore", "pipe", "pipe"], detached: true });
     if (p.pid) liveGroups.add(p.pid);
     let out = "", timedOut = false;
     p.stdout.on("data", d => out += d); p.stderr.on("data", d => out += d);

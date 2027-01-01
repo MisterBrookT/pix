@@ -4,3 +4,5 @@ import { inTestRoot, makeTestRoot } from "../../scripts/test-temp.mjs";
 
 if (!inTestRoot()) process.env.TMPDIR = makeTestRoot();
 process.env.PHI_AGY ??= "";
+// Their timing rows (child-start.mjs) go to the log of the runner that started them; by hand, without a runner, a test writes none.
+if (process.env.PHI_RUN_TIMINGS) process.env.PHI_TIMINGS ??= process.env.PHI_RUN_TIMINGS;

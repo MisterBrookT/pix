@@ -26,7 +26,7 @@ import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:f
 import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runFiles, shardOf, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
+import { runFiles, shardOf, FULL_RUN_REFUSED, timingsFile } from "./test-run.mjs";
 import { leftLine, localPick } from "./test-fast.mjs";
 import { heavyLock } from "./heavy-lock.mjs";
 import { affected, bothSides } from "./test-select.mjs";
@@ -77,7 +77,7 @@ if ((args.includes("--affected") || local) && base) {
 	// brook 2026-12-21 (via tools): "npm test on the Mac takes <= 10 s ... anything that starts a browser, a hub, a Pi or tmux
 	// is CI-only; keep one explicit command for the slow affected ones."
 	if (fastOnly) {
-		const p = localPick(pick, { root, log: TIMINGS });
+		const p = localPick(pick, { root, log: timingsFile() });
 		pick = slow ? [...p.left.keys()] : p.fast;
 		if (!slow && p.left.size) console.log(`[test] ${leftLine(p.left)}`);
 	}

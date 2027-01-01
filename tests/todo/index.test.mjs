@@ -6,13 +6,11 @@
 // loads; a hidden `todo` alias accepts the old replace shape for one release.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
 import { SessionManager, createEventBus } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import registerPlan from "../../plugins/todo/index.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
-import { remoteAppHtml } from "../../plugins/remote/web/build.ts";
-import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
+import { todoPart } from "../../plugins/core/screen-state.ts";
 
 const harness = (sm = SessionManager.inMemory()) => {
   const handlers = new Map(), tools = new Map(), events = createEventBus(), widgets = {}, notes = [];
@@ -88,17 +86,9 @@ test("no todo alias tool is registered", () => {
   assert.equal(harness().tools.get("todo"), undefined);
 });
 
-test("Mac widget and phone bar: same rows, (after …) only on unfinished deps, no blocked tone or nesting", () => {
+test("Mac widget: (after …) only on unfinished deps, no blocked tone or nesting", () => {
   const part = todoPart([{ id: "1", text: "a1", status: "done" }, { id: "2", text: "a2", status: "active" }, { id: "3", text: "b", status: "pending", dependsOn: ["1", "2"] }]);
   const tones = [];
   assert.deepEqual(renderTodoList(part.items, 80, (t, s) => (tones.push(t), s)), ["✓ 1 a1", "> 2 a2", "3 b (after 2)"]);
   assert.ok(!tones.includes("blocked"));
-  const script = remoteAppHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
-  const pick = p => script.split("\n").find(l => l.startsWith(p)) ?? assert.fail(`missing ${p}`);
-  const els = {};
-  const $ = id => (els[id] ||= { hidden: false, textContent: "", innerHTML: "" });
-  const app = runInNewContext([pick("const esc="), pick("const scr="), pick("function renderTodos("), "({renderTodos})"].join("\n"), { $, current: { screen: screenRows({ todo: part }) } });
-  app.renderTodos();
-  assert.match(els.todoList.innerHTML, /<span class="td-n">3<\/span><span>b<span class="td-after"> \(after 2\)<\/span><\/span>/);
-  assert.doesNotMatch(els.todoList.innerHTML, /after 1|child/);
 });

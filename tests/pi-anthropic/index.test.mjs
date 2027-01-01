@@ -1,4 +1,5 @@
 // @area models @speed commit @mac
+// @passes-on-base 2027-01-02: only where fast mode comes from changed; the requests checked here are the same
 // @passes-on-base dropped the removed account pin env; behavior unchanged
 import "../account/phi-host.mjs";
 import test from "node:test";

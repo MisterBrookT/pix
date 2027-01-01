@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 2027-01-02: only the title and a comment changed: a whole loop prompt folds without a host too (host-loop-prompt.test.mjs)
 // brook 2026-12-22 (task standalone-sessions): "decouple session tools from app using native Pi and optional lazy host via
 // shared/host-services.ts; no silently dropped features." 4u's list, its tool, the strip above the input and its keys are
 // plain Pi; the phone page, the phone's strip text, the event log mirror and the folded loop prompts are the Phi app's.

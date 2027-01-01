@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 2027-01-02: only the import of a removed file changed; the account layer checked here is the same
 // brook 12-09 "two layers": the providers' account layer is one path, whether Auto or brook picked the model. These are the
 // provider-side rules that the old per-request allowance (core/auto-dispatch.ts) used to carry, now checked on that path.
 import "./phi-host.mjs";

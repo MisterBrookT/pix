@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base only the copied entry changed: index.ts now imports shared/provider-ids.ts, shared/pi-login.ts and account/accounts.ts; the reload checked here is the same
+// @passes-on-base 2027-01-02: only the copied entry changed: index.ts now imports shared/fast-mode.ts itself; the reload checked here is the same
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -20,6 +20,7 @@ test("file-based Pi session reload refreshes phi-anthropic's changed auth module
 	const source = (await readFile(new URL("../../plugins/pi-anthropic/index.ts", import.meta.url), "utf8"))
 		.replace('"./stream.ts"', JSON.stringify(stream))
 		.replace('"../account/accounts.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/account/accounts.ts", import.meta.url))))
+		.replace('"../shared/fast-mode.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/fast-mode.ts", import.meta.url))))
 		.replace('"../shared/pi-login.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/pi-login.ts", import.meta.url))))
 		.replace('"../account/store.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/account/store.ts", import.meta.url))))
 		.replaceAll('"../shared/host-services.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/host-services.ts", import.meta.url))))

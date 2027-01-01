@@ -22,14 +22,17 @@ const saveBoard = (b: Board) => write(file(b.name, "json"), JSON.stringify(b));
 const listBoards = () => { try { return readdirSync(boardsDir()).filter(f => f.endsWith(".json")).map(f => ({ name: f.slice(0, -5), updated: statSync(join(boardsDir(), f)).mtimeMs })); } catch { return []; } };
 
 type Publish = (event: string, data: unknown) => void;
-// The whole board (after undo, erase, clear) and its picture; the last writer wins.
-async function saveAll(name: string, b: { strokes?: unknown[]; png?: unknown; from?: unknown } | undefined, publish: Publish) {
+// The whole board (after undo, erase, clear) and its picture. A stroke on disk that the page has never seen (another page drew it
+// while this save was on its way) stays, and goes back to the page as `missed`. A page that sends no `seen` replaces the board.
+async function saveAll(name: string, b: { strokes?: unknown[]; seen?: unknown; png?: unknown; from?: unknown } | undefined, publish: Publish) {
 	if (!Array.isArray(b?.strokes) || !b.strokes.every(x => isStroke(x as Partial<Stroke>))) return { status: 400, body: { error: "bad strokes" } };
-	const board = { name, strokes: b.strokes as Stroke[], updated: Date.now() };
+	const seen = Array.isArray(b.seen) ? new Set([...b.seen, ...(b.strokes as Stroke[]).map(x => x.id)]) : undefined;
+	const missed = seen ? readBoard(name).strokes.filter(x => !seen.has(x.id)) : [];
+	const board = { name, strokes: [...b.strokes as Stroke[], ...missed], updated: Date.now() };
 	saveBoard(board);
 	if (typeof b.png === "string" && b.png.startsWith("data:image/png;base64,")) write(file(name, "png"), Buffer.from(b.png.slice(22), "base64"));
 	publish("board", { name, strokes: board.strokes, from: b.from });
-	return { status: 200, body: { ok: true, png: file(name, "png") } };
+	return { status: 200, body: { ok: true, png: file(name, "png"), ...(missed.length ? { missed } : {}) } };
 }
 // One finished stroke, appended and sent to the other pages at once.
 function append(name: string, b: { stroke?: Partial<Stroke>; from?: unknown } | undefined, publish: Publish) {

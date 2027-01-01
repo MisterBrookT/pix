@@ -35,7 +35,7 @@ function boardMount(name,el){
       +'<button type="button" data-act="send" title="Add to message" aria-label="Add to message">'+boardIcon('send')+'<span>Add to message</span></button></div><p class="board-note" role="status" hidden></p></div>';
     const root=el.firstChild,cv=root.querySelector('canvas'),ctx=cv.getContext('2d'),note=root.querySelector('.board-note');
     const say=t=>{note.textContent=t;note.hidden=!t};
-    const unsent=new Set(),ids=()=>new Set(b.strokes.map(s=>s.id)),url='/api/board/'+encodeURIComponent(name);/* unsent: strokes the hub has not confirmed */
+    const seen=new Set(),unsent=new Set(),ids=()=>new Set(b.strokes.map(s=>s.id)),url='/api/board/'+encodeURIComponent(name);/* unsent: strokes the hub has not confirmed; seen: every stroke this page ever had, so the hub knows what it took off and what it never saw */
     const b={name,ready:false,stale:true,strokes:[],view:{x:0,y:0,z:1},tool:'pen',color:0,undo:[],redo:[],live:null,saved:Promise.resolve()};
     let dpr=1;
     b.draw=()=>{const w=cv.clientWidth,h=cv.clientHeight;dpr=devicePixelRatio||1;if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
@@ -44,12 +44,12 @@ function boardMount(name,el){
     const world=e=>{const r=cv.getBoundingClientRect(),v=b.view;return[(e.clientX-r.left-v.x)/v.z,(e.clientY-r.top-v.y)/v.z]};
     /* Saving: each finished stroke is appended at once; the whole board and its PNG follow a moment later (autosave). */
     let saveTimer=0;const saveSoon=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>void saveNow(),800)};
-    const saveNow=()=>{clearTimeout(saveTimer);saveTimer=0;return b.saved=b.saved.then(async()=>{if(b.stale)await read();const sent=b.strokes;
-      b.png=(await api(url,{method:'POST',body:JSON.stringify({strokes:sent,png:boardPng(sent),from:boardPage})})).png;for(const x of sent)unsent.delete(x.id);say('')}).catch(e=>say('Not saved: '+(e?.message||e)))};
+    const saveNow=()=>{clearTimeout(saveTimer);saveTimer=0;return b.saved=b.saved.then(async()=>{if(b.stale)await read();const sent=b.strokes,r=await api(url,{method:'POST',body:JSON.stringify({strokes:sent,seen:[...seen],png:boardPng(sent),from:boardPage})});
+      b.png=r.png;for(const x of sent)unsent.delete(x.id);say('');if(r.missed){for(const x of r.missed)b.put(x);b.draw();saveSoon()}/* the picture needs them too */}).catch(e=>say('Not saved: '+(e?.message||e)))};
     /* A stroke of another page: also in the undo steps, so undo here never takes it away. */
-    b.put=x=>{for(const l of [b.strokes,...b.undo,...b.redo])if(!l.some(y=>y.id===x.id))l.push(x)};
+    b.put=x=>{seen.add(x.id);for(const l of [b.strokes,...b.undo,...b.redo])if(!l.some(y=>y.id===x.id))l.push(x)};
     /* The hub's list, plus what was drawn here after known was taken or never arrived there, minus what was erased here after it. */
-    b.take=(list,known=ids())=>{const there=new Set(list.map(x=>x.id));b.strokes=b.strokes.filter(x=>there.has(x.id)||unsent.has(x.id)||!known.has(x.id));for(const x of list)if(!known.has(x.id))b.put(x)};
+    b.take=(list,known=ids())=>{for(const x of list)seen.add(x.id);const there=new Set(list.map(x=>x.id));b.strokes=b.strokes.filter(x=>there.has(x.id)||unsent.has(x.id)||!known.has(x.id));for(const x of list)if(!known.has(x.id))b.put(x)};
     async function read(){const known=ids(),r=await api(url);b.take(r.strokes||[],known);
       b.png=r.png;b.stale=false;b.ready=true;say('');b.draw();if(unsent.size)saveSoon()}
     const remember=()=>{b.undo.push(b.strokes.slice());if(b.undo.length>200)b.undo.shift();b.redo=[]};
@@ -84,7 +84,7 @@ function boardMount(name,el){
       if(gesture){if(pts.size<2)gesture=null;return}
       if(panFrom){panFrom=null;return}
       if(erased){erased=false;void saveNow();return}
-      const s=b.live;b.live=null;if(!s)return;remember();b.strokes.push(s);unsent.add(s.id);changed();
+      const s=b.live;b.live=null;if(!s)return;remember();b.strokes.push(s);seen.add(s.id);unsent.add(s.id);changed();
       api(url+'/stroke',{method:'POST',body:JSON.stringify({stroke:s,from:boardPage})}).then(()=>unsent.delete(s.id),()=>{})};
     cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
     /* Mac: the wheel pans, pinch (ctrl+wheel) zooms at the cursor. */

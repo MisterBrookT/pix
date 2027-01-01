@@ -1,4 +1,5 @@
 // @area ui-mac @speed pr
+// @passes-on-base the session list cases are phi's own test now (phi #530); the cases left here did not change
 // @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
 // brook 11-09: "can we solve this inconsistency?" At one moment 4u's spinner said "Waiting on phi, crew-website (...)"
 // though both had ended their turns without replying, and Otty's sidebar said "2 workers running" for phi while the hub's
@@ -12,7 +13,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
-import { chromium } from "playwright";
 import { formatProgramStatus } from "@earendil-works/pi-tui";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-one-live-")); // default knobs, no machine cache line
 const jiti = createJiti(import.meta.url);
@@ -76,21 +76,3 @@ const SYMBOL = [
 test("Otty OSC 7501: busy only, job only, subagent only are working; idle and done are idle", () => {
 	for (const [id, s, working] of SYMBOL) assert.match(osc(s), working ? /state=working/ : /state=idle/, id);
 });
-
-for (const viewport of [{ width: 390, height: 844 }, { width: 1180, height: 820 }]) {
-	test(`session list: the spinner symbol, no live text (busy, job, subagent, idle, done) (${viewport.width})`, async t => {
-		const token = "y".repeat(32), hub = await startRemoteHub({ token, port: 0 }), browser = await chromium.launch();
-		t.after(async () => { await browser.close(); await hub.close(); });
-		const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-		for (const [id, s] of SYMBOL) await fetch(`${base}/agent/${id}`, { method: "PUT", headers: auth, body: JSON.stringify({ name: `s-${id}`, cwd: "/tmp", messages: [{ id: "1-1", role: "assistant", text: `hello ${id}` }], ...s }) });
-		const page = await (await browser.newContext({ viewport, hasTouch: true })).newPage();
-		await page.goto(`${base}/#token=${token}`);
-		await page.locator('#sessions .row[data-id="done"]').waitFor({ state: "attached" });
-		for (const [id, , working] of SYMBOL) {
-			const row = page.locator(`#sessions .row[data-id="${id}"]`);
-			assert.equal(await row.locator(".state.working svg").count(), working ? 1 : 0, `${id}: spinner`);
-			assert.equal(await row.locator(".row-live, .state.waiting").count(), 0, `${id}: no text`);
-			assert.doesNotMatch(await row.textContent(), /Thinking|running|\d jobs?\b/, `${id}: no live text`);
-		}
-	});
-}

@@ -1,5 +1,5 @@
 // @area 4u @speed pr
-// @passes-on-base the fold and full-list cases moved to flow-strip-fold.test.mjs; the cases left here did not change
+// @passes-on-base the fold and full-list cases moved to flow-strip-fold.test.mjs; the inspector's default is phi's own test now (phi #530); the cases left here did not change
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // 4u strip on the phone page (brook 11-27, test audit step 5: merged from four browser files; flow-flat-strip.test.mjs is the deploy-set smoke, one browser per file).
 // from flow-strip-grow:
@@ -89,22 +89,5 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
     await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
   });
-}
-}
-
-{ // brook 2026-12-08: "the inspector is open by default on wide screens (iPad and monitor). On a first visit, or with no saved choice, it shows. iPhone is unchanged."
-for (const [layout, viewport, open] of [["iPad", { width: 1180, height: 820 }, true], ["monitor", { width: 1920, height: 1080 }, true], ["iPhone", { width: 402, height: 874 }, false]]) {
-	test(`inspector default (${layout}, fresh storage): ${open ? "open" : "hidden"}`, async t => {
-		const d = mkdtempSync(join(tmpdir(), "insp-def-")), token = "i".repeat(32);
-		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [] });
-		t.after(() => hub.close());
-		await fetch(`http://127.0.0.1:${hub.port}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "s1", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Hi" }] }) });
-		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-		await page.addInitScript(() => { localStorage.phiRemoteSession = "s1"; });
-		await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-		await page.waitForTimeout(800);
-		const shown = await page.evaluate(() => { const a = document.getElementById("inspector"); if (!a || a.hidden) return false; const r = a.getBoundingClientRect(); return r.width > 0 && r.left < innerWidth - 10; });
-		assert.equal(shown, open);
-	});
 }
 }

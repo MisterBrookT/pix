@@ -53,6 +53,7 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 | `names` | functions and variables of the page script, such as `api`, `hooks`, `sheet` |
 | `ids` | elements that are in the page before pix's pieces run |
 | `hooks` | the `hooks.on` names pix listens to; the page calls each with `hooks.run` |
+| `vars` | style variables pix reads and does not set itself |
 | `after` | the page's own files that a piece is placed after. Without one of them the page cannot be built, so renaming one needs a pix release first |
 
 To take a name away: pix stops using it and is released, then the page drops it. To add one: the page has it first.

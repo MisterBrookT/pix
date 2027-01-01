@@ -17,6 +17,7 @@ for (const p of readdirSync(new URL("plugins/", root))) {
 	for (const kind of ["js", "css"]) pieces[kind].push(...(web[kind] ?? []));
 }
 const js = pieces.js.map(p => p.text).join("\n;\n");
+const css = pieces.css.map(p => p.text).join("\n");
 const found = (re, text = js) => [...new Set([...text.matchAll(re)].map(m => m[1]))].sort();
 
 /** What every browser has; the rest of the free names must come from the page. `open` is the page's own (it opens a session), so it is not here. */
@@ -32,6 +33,13 @@ function pageIds() {
 	const own = new Set([...found(/\bid="([\w-]+)"/g), ...found(/\.id='([\w-]+)'/g), ...found(/inspSection\('[^']*','[^']*','([\w-]+)'/g)]);
 	return found(/\$\(['"]([\w-]+)['"]\)/g).filter(id => !own.has(id));
 }
+/** Style variables pix's pieces read and never set. Not needed from the page: one that always has a fallback (the closing
+ *  bracket does not follow the name), a name completed in code ("--palette-hue-" + i, set by foryou's colours), and --h, which
+ *  only the styles of old 4u cards read; nothing draws those. */
+function pageVars() {
+	const all = `${css}\n${js}`, own = new Set([...found(/(--[\w-]+)\s*:/g, all), "--h"]);
+	return found(/var\(\s*(--[\w-]*\w)\s*\)/g, all).filter(v => !own.has(v));
+}
 
 test("package.json names exactly what pix's page pieces take from the page", () => {
 	const { page } = JSON.parse(readFileSync(new URL("package.json", root), "utf8")).pixInterface;
@@ -39,6 +47,7 @@ test("package.json names exactly what pix's page pieces take from the page", () 
 		names: pageNames(),
 		ids: pageIds(),
 		hooks: found(/hooks\.on\(['"]([\w-]+)['"]/g).filter(h => !found(/hooks\.run\(['"]([\w-]+)['"]/g).includes(h)),
+		vars: pageVars(),
 		after: [...new Set([...pieces.js, ...pieces.css].map(p => p.after))].sort(),
 	});
 });

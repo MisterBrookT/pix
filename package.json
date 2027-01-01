@@ -36,6 +36,7 @@
       "names": ["$", "active", "api", "composerStatus", "current", "esc", "hooks", "inspApply", "inspCfg", "inspCfgTab", "inspGo", "inspKeys", "inspOverlay", "inspSection", "inspTabOf", "keyAdd", "keyIs", "keyRun", "newChat", "open", "paletteOpen", "renderList", "scr", "sessions", "setDrawer", "sheet", "waitDoodle", "wsWatch"],
       "ids": ["composerStatus", "fileView", "input", "mentionList", "messages", "sheet", "sheetBody", "sheetTitle"],
       "hooks": ["cardLabel", "inspNoSession", "inspector", "list", "model", "offline", "openOnLoad", "openView", "quietCard", "scAvailable", "stream", "stripParts", "submit"],
+      "vars": ["--accent", "--bg", "--card", "--field", "--font-heading", "--font-ui", "--hover-fill", "--line", "--muted", "--palette-avatar-bg", "--palette-avatar-fg", "--palette-avatar-from", "--palette-avatar-img-bg", "--palette-avatar-to", "--palette-card-shadow", "--palette-due", "--palette-error", "--palette-info", "--palette-model", "--palette-new", "--palette-ok", "--palette-problem-wash", "--palette-shadow", "--palette-urgent", "--palette-wait", "--palette-wait-wash", "--palette-warn-wash", "--palette-white", "--pill", "--size", "--size-sm", "--soft", "--text"],
       "after": [
         "core/css/00-theme.ts",
         "core/css/02-sessions.ts",

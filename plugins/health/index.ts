@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { readKnobs } from "../shared/config.ts";
-import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
+import { hostBridge, needsHost } from "../shared/host-services.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { usage, type HealthParts } from "./home.ts";
@@ -36,14 +36,7 @@ export const MSG = "phi-health";
 /** Messages only brook sees: on screen, never in a model request. "phi-time" is in old sessions. */
 const ONLY_BROOK = new Set([MSG, "phi-time"]);
 const ONLY_YOU = "only you";
-// The evening is by the minute (HH:MM), so check once a minute.
 const TICK_MS = 60_000, SAVE_EVERY_MS = 10 * 60_000;
-/** The footer's evening mark: one moon (the page adds the tooltip "evening", health/web.ts). Empty outside the evening. */
-export const MOON = "☾";
-export function healthStatus(d: Date, c: HealthConfig): string {
-  if (isEvening(d, c)) return MOON;
-  return "";
-}
 
 export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void; warned?: WarnStore } = {}) {
   const bridge = hostBridge<HealthHost>("health");
@@ -55,24 +48,16 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   const fileStore = fileWarned();
   // Asked at each use: under Phi the hour is shared through phi.db, in plain Pi through one file.
   const warned: WarnStore = opts.warned ?? { last: () => (host().warned ?? fileStore).last(), mark: k => (host().warned ?? fileStore).mark(k) };
-  // Pi repaints on every setStatus, even for the same text: only a change is written.
-  const shown = new Map<string, string | undefined>();
-  const setStatus = (ui: ExtensionContext["ui"] | undefined, key: string, text: string | undefined) => { if (!ui || (shown.has(key) && shown.get(key) === text)) return; shown.set(key, text); ui.setStatus?.(key, text); };
-  let timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
   const say = (text: string) => pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
-  const tick = () => { setStatus(ui?.ui, MSG, healthStatus(now(), config()) || undefined); };
   pi.on("session_start", (_e, ctx) => {
     bridge.bind(pi);
-    ui = ctx;
     host().watchSlashCommands?.(pi, ctx); // the slash usage counts /health agents usage shows (from /pulse)
-    shown.clear();
     // brook 11-20: CPU/memory monitor, one row a minute in phi.db (health/usage-store.ts).
     const h = host();
     if (!opts.now && h.startUsage) try { h.startUsage(() => ({ session: ctx.sessionManager?.getSessionId?.(), name: ctx.sessionManager?.getSessionName?.(), cwd: ctx.cwd }), (fn, ms) => interval("proc-usage", fn, ms, pi)); } catch {}
     // brook 12-05 (B v2): the health runner (health/runner.ts), the one writer of system alerts on 4u; every Phi process
     // ticks it, kv health-run-at keeps it to one run per ~10 min. Subagent children never run it.
     if (!opts.now && h.run && !process.env.PI_SUBAGENT_CHILD) interval("health-run", () => h.run!(), TICK_MS, pi);
-    tick(); clearInterval(timer); timer = setInterval(quietly(tick, pi), TICK_MS); timer.unref?.();
   });
   // brook 12-19: /health is one home with subviews (home.ts), replacing /pulse: summary, dev, <repo>, agents, mac, rhythm.
   // Display only: the last saved result (saved-views.ts), so it opens at once. Plain Pi has no health runner: there, asking starts a new one.
@@ -91,7 +76,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   } });
   // Issue #155: a PR opened by any session or worker gets an owner record, so its red build reaches the opener and the lead.
   pi.on("tool_result", (event, ctx) => { try { host().recordPrOwner?.(event, ctx.sessionManager?.getSessionId?.(), process.env.PI_SUBAGENT_PARENT_SESSION); } catch {} return undefined; });
-  pi.on("session_shutdown", () => { stopInterval("proc-usage"); stopInterval("health-run"); clearInterval(timer); timer = undefined; });
+  pi.on("session_shutdown", () => { stopInterval("proc-usage"); stopInterval("health-run"); });
   pi.on("input", (event, _ctx) => {
     const d = now(), c = config();
     // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; it never warns.
@@ -112,5 +97,4 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   });
   // brook 11-10: on the Mac, an "only you" tag and a muted colour set it apart from text the agent sees.
   registerRenderer(pi, MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))}\n${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
-  return { tick };
 }

@@ -11,7 +11,7 @@ process.env.PHI_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.
 const jiti = createJiti(import.meta.url);
 const { host } = await jiti.import("../../plugins/health/host.ts");
 const R = await jiti.import("../../plugins/health/rules.ts");
-const { default: health, healthStatus } = await jiti.import("../../plugins/health/index.ts");
+const { default: health } = await jiti.import("../../plugins/health/index.ts");
 const c = R.loadConfig(), at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
 
 // brook 11-19: one concept, the evening (18:00-07:00 by default); it crosses midnight, on weekdays.
@@ -29,9 +29,9 @@ test("brook 11-09 'these all should be in one place': health hours come only fro
 	setKnobs({ health: { evening: { from: "19:00", until: "06:30" }, days: ["Mon", "Tue", "Wed", "Thu"] } });
 	// The plugin reads the file itself, with no Phi host (brook 2026-12-25: pi-x works without phi).
 	const f = fakePi(); let d = at(18, 30);
-	const { tick } = health(f.pi, { now: () => d, log: () => {}, warned: memWarned() });
-	f.h.session_start({}, f.ctx); assert.equal(f.status.get("phi-health"), undefined, "18:30 is before the file's evening");
-	d = at(19); tick(); assert.equal(f.status.get("phi-health"), "☾");
+	health(f.pi, { now: () => d, log: () => {}, warned: memWarned() });
+	f.h.session_start({}, f.ctx); say(f, "hello"); assert.equal(f.sent.length, 0, "18:30 is before the file's evening");
+	d = at(19); say(f, "hello"); assert.equal(f.sent.length, 1);
 	f.h.session_shutdown();
 	setKnobs(undefined);
 });
@@ -41,11 +41,15 @@ test("only brook's own text warns; slash commands and agent-to-agent text never 
 	assert.equal(R.isBrookText("[4u: brook tapped Do] fix the deploy"), false);
 	assert.equal(R.isBrookText("[chat from phi-bell] deploy done"), false);
 });
-// brook 11-19: the status row is one evening line; brook 12-16: one moon in the footer; empty outside the evening. brook 11-20: no work late.
-test("status row text: evening", () => {
-	assert.equal(healthStatus(at(12), c), "");
-	assert.equal(healthStatus(at(18, 35), c), "☾");
-	assert.equal(healthStatus(at(23), c), "☾");
+// brook 2027-01-02 ("remove the slop"): no moon in the footer any more. The hourly note stays (below).
+test("the evening puts nothing in the footer", t => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const f = fakePi(), warned = memWarned();
+	health(f.pi, { now: () => at(21), config: () => c, log: () => {}, warned });
+	f.h.session_start({}, f.ctx); t.mock.timers.tick(5 * 60_000);
+	assert.equal(say(f, "fix the bug"), "continue"); assert.equal(f.sent.length, 1, "the note is still said");
+	assert.deepEqual([...f.status], []);
+	f.h.session_shutdown();
 });
 
 let fakeN = 0;
@@ -64,12 +68,10 @@ const say = (f, text, source = "interactive") => f.h.input({ text, source }, f.c
 test("evening: nothing is blocked; one warning per clock hour across sessions", () => {
 	let d = at(17, 59); const warned = memWarned();
 	const a = fakePi(), b = fakePi();
-	const { tick } = health(a.pi, { now: () => d, config: () => c, log: () => {}, warned });
+	health(a.pi, { now: () => d, config: () => c, log: () => {}, warned });
 	health(b.pi, { now: () => d, config: () => c, log: () => {}, warned });
 	a.h.session_start({}, a.ctx); b.h.session_start({}, b.ctx);
 	assert.equal(say(a, "fix the bug"), "continue"); assert.equal(a.sent.length, 0, "no warning before 18:00");
-	d = at(18); tick(); assert.equal(a.sent.length, 0, "no tick message");
-	assert.equal(a.status.get("phi-health"), "☾", "status row stays");
 	d = at(21, 5);
 	assert.equal(say(a, "fix the bug"), "continue");
 	assert.deepEqual(a.sent, ["It's 21:05, evening. Time to wrap up."]);
@@ -122,13 +124,13 @@ test("a subagent child session's task prompt never warns", () => {
 });
 
 // brook 11-19: "Rest time until 07:00" still showed after the block went away. No user-visible health text says "rest".
-test("no status row or note says 'rest', at any evening time", () => {
+test("no note says 'rest', at any evening time", () => {
 	const seen = [];
 	for (const [h, m] of [[18, 0], [19, 35], [20, 0], [21, 5], [23, 59], [2, 0], [6, 59]]) {
-		const d = at(h, m); seen.push(healthStatus(d, c), healthStatus(d, c, d.getTime() + 3600e3), R.warnText(d));
+		const d = at(h, m); seen.push(R.warnText(d));
 		const f = fakePi(); health(f.pi, { now: () => d, config: () => c, log: () => {}, warned: memWarned() });
 		f.h.session_start({}, f.ctx); say(f, "fix"); say(f, "work late"); say(f, "override: x"); seen.push(...f.sent, ...f.status.values()); f.h.session_shutdown();
 	}
-	assert.ok(seen.filter(Boolean).length > 20);
+	assert.ok(seen.filter(Boolean).length >= 14); // per time: the text, and the note as shown
 	for (const t of seen) assert.doesNotMatch(String(t ?? ""), /\brest\b/i, t);
 });

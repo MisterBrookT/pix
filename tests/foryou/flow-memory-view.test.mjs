@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks is the same
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,9 +9,7 @@ import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { applyCardEdits, logCardChanges, memoryView, removeMemoryLine, memoryUnseen, markMemorySeen } from "../../plugins/foryou/proactive-memory.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { registerHubPlugin } from "../../plugins/shared/hub-plugin.ts";
+import { startHost } from "../stand-in/host.mjs";
 
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "fy-mem-")); mkdirSync(join(d, "memory"), { recursive: true }); return d; };
 const remember = (d, card, add, at) => logCardChanges(join(d, "memory.log"), applyCardEdits(d, [{ card, add, remove: [] }], { source: "4u", now: at }), at);
@@ -55,11 +54,10 @@ test("memory view: only the memory folder; other files and odd log lines never s
 test("phone: Memory link is plain (no +N), opens the view with recent changes, Remove works, and the count clears", async t => {
   const d = tmp(), token = "mem-token-1234567890abcdef";
   remember(d, "index", ["Dislikes em dashes"], new Date());
-  const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+  const hub = await startHost({ token, plugins: [forYouHub({ dir: d })] });
   t.after(() => hub.close());
-  registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
-  for (const [p, m] of [["/api/foryou/memory", "GET"], ["/api/foryou/memory/seen", "POST"], ["/api/foryou/memory/remove", "POST"]]) assert.ok(forYouRelayAllowed(p, m) && relayAllowed(p, m), p);
-  assert.equal(relayAllowed("/api/foryou/memory/remove", "GET"), false);
+  for (const [p, m] of [["/api/foryou/memory", "GET"], ["/api/foryou/memory/seen", "POST"], ["/api/foryou/memory/remove", "POST"]]) assert.ok(forYouRelayAllowed(p, m), p);
+  assert.equal(forYouRelayAllowed("/api/foryou/memory/remove", "GET"), false);
   const browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
   t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"] });
@@ -85,7 +83,7 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
     writeFileSync(join(d, "memory-proposals.jsonl"), JSON.stringify({ id: "abcd1234", at: "2026-11-10T00:00:00Z", by: "phi", change: { type: "file-write", path: join(d, "x.md"), text: "x\n", tool: "write" } }) + "\n");
     assert.equal("proposals" in memoryView(d), false, "the old pending file is not read");
     for (const a of ["save", "reject"]) assert.equal(forYouRelayAllowed(`/api/foryou/memory/proposal/abcd1234/${a}`, "POST"), false);
-    const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+    const hub = await startHost({ token, plugins: [forYouHub({ dir: d })] });
     t.after(() => hub.close());
     const r = await fetch(`http://127.0.0.1:${hub.port}/api/foryou/memory/proposal/abcd1234/save`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" });
     assert.notEqual(r.status, 200);

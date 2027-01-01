@@ -1,5 +1,4 @@
 // The health runner and what it keeps (kv, log): alert routing, builds, outages, CPU/memory rows, slash-command counts. On with `knobs.healthRunner`.
-import { releaseStatus } from "../shared/release-status.ts";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { watchSlashCommands } from "./usage-counts.ts";
 import { recordPrOwner } from "./builds.ts";
@@ -14,7 +13,6 @@ export const runnerParts: RunnerParts = {
 	log: entry => logAdd("health", { at: new Date().toISOString(), ...entry }),
 	parts: phiParts,
 	blockers: localBlockers,
-	release: releaseStatus,
 	startUsage,
 	run: () => { void healthRun().catch(() => {}); void import("./builds.ts").then(b => b.buildsRun()).catch(() => {}); },
 	watchSlashCommands: (pi, ctx) => watchSlashCommands(pi, ctx),

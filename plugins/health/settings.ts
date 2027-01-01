@@ -2,6 +2,7 @@
 // measures and has defaults; what counts as too much, who is told and what is switched off is in that file. Example, a made-up name:
 //   { "receiver": "main", "send": true, "remindHours": 4, "rules": { "disk": { "belowGB": 20 }, "old-versions": { "on": false } } }
 // `receiver`: the one session that gets every alert of Health; it judges and hands on. `send: false`: no alert is sent.
+// `server` (may be left out): an address that must answer, e.g. "http://127.0.0.1:8787/api/ping", phi's server.
 // A rule with `on: false` is still checked and shown on the Health page, but nobody is told.
 // No file, or one that is wrong: the defaults hold, the lead of owners.json gets the alerts, and /health says so in red.
 import { readFileSync } from "node:fs";
@@ -27,6 +28,7 @@ export const RULES: Rule[] = [
 	rule("4u-model", "4u model", { rounds: 3 }, l => `4u's model step fails ${n(l.rounds!, "round")} in a row with the same error`),
 	rule("4u-daemon", "4u stopped", { hours: 1 }, l => `4u finished no round for ${n(l.hours!, "hour")}`),
 	rule("msgsync", "Message sync", {}, () => "msgsync's own check says it is late or failing"),
+	rule("server", "Server", { minutes: 5 }, l => `The address in health.json's "server" does not answer for ${n(l.minutes!, "minute")}`),
 	rule("lost-messages", "Lost messages", { minutes: 30 }, l => `A chat message has not reached its session after ${n(l.minutes!, "minute")}`),
 	rule("unread-wake", "Session not woken", { tries: 3 }, l => `A session with unread mail could not be woken in ${l.tries} tries`),
 	rule("job-left", "Unheard job", { hours: 1 }, l => `A job ended ${n(l.hours!, "hour")} ago and its session never came back`),
@@ -36,7 +38,7 @@ export const RULES: Rule[] = [
 ];
 export const ruleOf = (key: string): Rule | undefined => RULES.find(r => r.id === key.split(":")[0]);
 
-export interface Settings { receiver?: string; send: boolean; remindHours: number; rules: Record<string, { on: boolean; limits: Limits }>; problem?: string }
+export interface Settings { receiver?: string; server?: string; send: boolean; remindHours: number; rules: Record<string, { on: boolean; limits: Limits }>; problem?: string }
 class Wrong extends Error {}
 type Obj = Record<string, unknown>;
 const object = (v: unknown, where: string): Obj => { if (!v || typeof v !== "object" || Array.isArray(v)) throw new Wrong(`${where} must be an object`); return v as Obj; };
@@ -63,6 +65,7 @@ function parse(text: string): Settings {
 	const raw = object(JSON.parse(text), "it"), out = defaults();
 	for (const [k, v] of Object.entries(raw)) {
 		if (k === "receiver") { if (typeof v !== "string" || !v.trim()) throw new Wrong("receiver must be a session name"); out.receiver = v.trim(); }
+		else if (k === "server") { if (typeof v !== "string" || !/^https?:/.test(v) || !URL.canParse(v)) throw new Wrong("server must be an http address"); out.server = v; }
 		else if (k === "send") out.send = flag(v, k);
 		else if (k === "remindHours") out.remindHours = amount(v, k);
 		else if (k === "rules") readRules(v, out.rules);

@@ -1,4 +1,4 @@
-// The nightly's red files (a repo's night on GitHub, github-nightly.ts, or phi's Mac night, kv `nightly`): one GitHub issue per file, and an owner
+// The nightly's red files (a repo's night on GitHub, github-nightly.ts): one GitHub issue per file, and an owner
 // for each file the night hands out.
 // Issue #204: a red nightly reached only the owner session; no issue was opened and a file red night after night was not
 // noticed (flow-ui-net-pixels: red on five of six nights, 12-15 to 12-20). Rule: each file red in a nightly gets one issue
@@ -16,7 +16,7 @@ import { execFile } from "node:child_process";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
-import { isPix, repoNames, type DevRepo } from "./dev-repos.ts";
+import { repoNames, type DevRepo } from "./dev-repos.ts";
 import type { GithubNight } from "./github-nightly.ts";
 import { readOwners, repoOwner, type Owners } from "./owners.ts";
 import { limitsOf } from "./settings.ts";
@@ -42,26 +42,16 @@ const isOf = (repo: string, title: string) => { const prefix = titleOf(repo, "")
 /** The repos this night ran to the end. phi's Mac night says so only by being green. */
 const wholeRepos = (n: Nightly): string[] => n.whole ?? [...(n.ok ? ["phi"] : []), ...(n.packages ?? []).filter(p => p.code === 0).map(p => p.name)];
 
-/** One night and where it is from: a repo's slug (GitHub), or "" for phi's Mac night. */
+/** One night and the slug of its repo. */
 export type NightSource = { source: string; night: Nightly };
 function fromGithub(repo: string, g: GithubNight): Nightly {
 	const title = (file: string) => titleOf(repo, file), name = `red at ${g.sha?.slice(0, 7) ?? "an unknown commit"}; the output is in ${g.url}`;
 	return { ok: g.ok, at: g.at, whole: g.problem ? [] : [repo], ...(g.seed === undefined ? {} : { seed: g.seed }), failures: g.breaks.map(file => ({ file: title(file), name })), flaky: g.flaky.map(title), known: g.known.map(k => ({ file: title(k.file) })),
 		handout: g.handout.map(file => ({ repo, file, kind: "break" })), ...(g.problem ? { problem: true, text: `${repo}: ${g.problem}, ${g.url}` } : {}) };
 }
-/** phi's Mac night without the pi-x suite it also runs; that suite's part of the text ends at the next package's. */
-function withoutPiX(n: Nightly): Nightly {
-	if (!n.packages?.some(p => p.name === "personal")) return n;
-	const text = (n.text ?? "").replace(/(?:^|; )package personal\b.*?(?=; package |$)/s, "").replace(/^; /, "");
-	return { ...n, ok: n.ok || !text, text, packages: n.packages.filter(p => p.name !== "personal"), handout: (n.handout ?? []).filter(h => h.repo !== "personal") };
-}
-/** Every repo's night, each once. phi's Mac night (`mac`) counts until phi has one on GitHub, its pi-x part until pi-x has. */
-export function nightSources(repos: DevRepo[], github: (slug: string) => GithubNight | undefined, mac: Nightly | undefined): NightSource[] {
-	const found = repos.flatMap(r => { const g = github(r.slug); return g ? [{ name: r.name, source: r.slug, night: fromGithub(r.name, g) }] : []; });
-	const has = (name: string) => found.some(f => f.name === name), out: NightSource[] = found.map(({ source, night }) => ({ source, night }));
-	if (mac && !has("phi")) out.push({ source: "", night: found.some(f => isPix(f.name)) ? withoutPiX(mac) : mac });
-	return out;
-}
+/** Every repo's last night on GitHub. */
+export const nightSources = (repos: DevRepo[], github: (slug: string) => GithubNight | undefined): NightSource[] =>
+	repos.flatMap(r => { const g = github(r.slug); return g ? [{ source: r.slug, night: fromGithub(r.name, g) }] : []; });
 
 type OpenIssue = { number: number; title: string; body: string };
 /** `file`: the issue's title. `since`: the first night of the break its open issue is about; `told`: when the lead heard of it; `passed`: the first whole night without it since it was last red. */
@@ -238,7 +228,7 @@ type TrackIo = NightlyIssueIo & { repo: () => string | undefined; nightly: () =>
 const markKey = (key: string, source: string) => source ? `${key}:${source.toLowerCase()}` : key;
 const trackIo = (source: string): TrackIo => ({
 	repo: issueRepo,
-	nightly: () => kvGet<Nightly | undefined>("nightly", undefined), done: () => kvGet<string>(markKey(NIGHTLY_ISSUES_AT, source), ""), markDone: at => { kvSet(markKey(NIGHTLY_ISSUES_AT, source), at); },
+	nightly: () => undefined, done: () => kvGet<string>(markKey(NIGHTLY_ISSUES_AT, source), ""), markDone: at => { kvSet(markKey(NIGHTLY_ISSUES_AT, source), at); },
 	begun: () => kvGet<string>(markKey(NIGHTLY_ISSUES_BEGUN, source), ""), markBegun: at => { kvSet(markKey(NIGHTLY_ISSUES_BEGUN, source), at); },
 	openIssues: () => readOpenIssues(),
 	load: () => kvGet<NightlyIssueState>(NIGHTLY_ISSUES, []), save: state => { kvSet(NIGHTLY_ISSUES, state); },

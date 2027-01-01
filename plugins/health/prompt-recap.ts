@@ -10,13 +10,10 @@ const WINDOW_MS = 24 * 60 * 60_000;
 
 type JobRow = Pick<JobInfo, "id" | "label" | "state" | "started">;
 type SessionRow = { name: string; status?: string; doing?: string };
-/** The release status the Phi host injects (scripts/release-status.ts); strings may be empty. */
-export type ReleaseRow = { live?: string; candidate?: string; reason?: string; stability?: string };
 export type PromptRecapSources = {
 	jobs: () => JobRow[];
 	sessions: () => SessionRow[];
 	dev: () => DevCache | undefined;
-	release: () => ReleaseRow;
 	blockers: () => string[];
 	completed: () => string[];
 };
@@ -48,13 +45,6 @@ function devLines(cache: DevCache | undefined): string[] {
 	}
 	return rows.length ? rows : ["No cached PR or CI rows"];
 }
-function releaseLines(release: ReleaseRow): string[] {
-	const out = [`candidate: ${line(release.candidate) || "unavailable from local state"}`, `live: ${line(release.live) || "unavailable from local state"}`];
-	if (line(release.reason)) out.push(`gate: ${line(release.reason)}`);
-	if (line(release.stability)) out.push(`stability: ${line(release.stability)}`);
-	return out;
-}
-
 /** Render a read-only recap from injected local/cache sources. It never fetches, writes or mutates state. */
 export function promptRecap(sources: PromptRecapSources, now = Date.now()): string {
 	const cache = safe(sources.dev, undefined), blockers = safe(sources.blockers, []), completed = safe(sources.completed, []);
@@ -66,8 +56,6 @@ export function promptRecap(sources: PromptRecapSources, now = Date.now()): stri
 		"Tracked sessions", ...sessionLines(safe(sources.sessions, [])),
 		"",
 		`Open PRs / CI (${cacheTitle(cache, now)})`, ...devLines(cache),
-		"",
-		"Release candidate / live", ...releaseLines(safe(sources.release, {})),
 		"",
 		"Blockers", ...(blockers.length ? blockers.map(line).filter(Boolean) : ["No blockers reported"]),
 		"",
@@ -83,12 +71,11 @@ function localCompleted(cwd: string, now: number): string[] {
 	} catch { return []; }
 }
 /** Build the real local-only sources used by `/prompt-recap`. */
-export function realPromptRecapSources(pi: Pick<ExtensionAPI, "events">, cwd: string, phi: { dev?: () => DevCache | undefined; blockers?: () => string[]; release?: () => ReleaseRow } = {}): PromptRecapSources {
+export function realPromptRecapSources(pi: Pick<ExtensionAPI, "events">, cwd: string, phi: { dev?: () => DevCache | undefined; blockers?: () => string[] } = {}): PromptRecapSources {
 	return {
 		jobs: () => (backgroundState(pi).jobs ?? []).filter(j => j.state === "running"),
 		sessions: () => board().map(s => ({ name: s.name, status: s.status, doing: s.doing })),
 		dev: phi.dev ?? (() => undefined),
-		release: phi.release ?? (() => ({})), // plain Pi has no release status: local-only, never reads ps or ~/.phi/live
 		blockers: phi.blockers ?? (() => []),
 		completed: () => localCompleted(cwd, Date.now()),
 	};

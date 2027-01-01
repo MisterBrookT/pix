@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const { checkDaemon, checkMsgsync } = await import("../../plugins/health/services.ts");
+const { checkDaemon, checkMsgsync, checkServer } = await import("../../plugins/health/services.ts");
 const MIN = 60_000, HOUR = 60 * MIN, T = Date.parse("2026-12-26T00:00:00Z"), tick = new Date(T).toISOString();
 
 test("4u daemon: no finished round for an hour of awake time fails, with one text", () => {
@@ -42,4 +42,18 @@ test("a config.json that does not load is told once, by the config check, not by
 	mkdirSync(phiHome(), { recursive: true }); writeFileSync(join(phiHome(), "config.json"), "{ broken");
 	const r = await runChecks(CHECKS.filter(c => ["config", "4u-daemon"].includes(c.id)));
 	assert.deepEqual(r.filter(x => x.fail).map(x => x.id), ["config"]);
+});
+
+// 2027-01-02: phi sends the alerts about its own releases, so phi's server being down is the one thing it cannot tell.
+test("server: down for the rule's minutes is told with one text; a restart, no address and an answer are not", async t => {
+	const { phiHome } = await import("../../plugins/shared/phi-home.ts"), { readSettings } = await import("../../plugins/health/settings.ts"), { createServer } = await import("node:http");
+	let code = 200; const s = createServer((_q, r) => { r.statusCode = code; r.end(); }); await new Promise(r => s.listen(0, "127.0.0.1", r)); t.after(() => s.close());
+	const server = `http://127.0.0.1:${s.address().port}/api/ping`, put = v => { mkdirSync(join(phiHome(), "config"), { recursive: true }); writeFileSync(join(phiHome(), "config/health.json"), JSON.stringify({ receiver: "boss", ...v })); };
+	put({ server }); assert.deepEqual(await checkServer(T), {});
+	code = 500; assert.deepEqual(await checkServer(T), { skip: true }); assert.deepEqual(await checkServer(T + 4 * MIN), { skip: true });
+	code = 200; assert.deepEqual(await checkServer(T + 5 * MIN), {}, "it was a restart");
+	s.close(); s.closeAllConnections(); assert.deepEqual(await checkServer(T + 6 * MIN), { skip: true }, "counted anew");
+	const r = await checkServer(T + 15 * MIN); assert.match(r.fail, /api\/ping does not answer/); assert.deepEqual(await checkServer(T + 9 * HOUR), r);
+	put({}); assert.deepEqual(await checkServer(T + 9 * HOUR), {});
+	for (const bad of ["127.0.0.1:8787", "http://", 8787]) { put({ server: bad }); assert.match(readSettings().problem, /server must be an http address/); }
 });

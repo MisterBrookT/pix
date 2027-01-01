@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base 2027-01-02: the night in the repo detail is given as data; its reader for phi's Mac night is gone
 // brook 2026-12-19: "/health becomes one home with subviews, replacing /pulse ... /health dev: one table, one row per repo
 // ... CI (last runs as dots, median and p90 duration, red count over 7 days, current state); PRs (opened-to-merged median,
 // merged per day over 7 days); commits per day on main (7 days); nightly ...; main (red now, and since when: first red run
@@ -11,7 +12,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { refreshDev, readDev } = await import("../../plugins/health/dev-store.ts");
-const { repoStats, devSections, repoSections, phiNightly, devSummary } = await import("../../plugins/health/dev.ts");
+const { repoStats, devSections, repoSections, devSummary } = await import("../../plugins/health/dev.ts");
 const { groupProcs, groupLine, macSections, parsePsTree } = await import("../../plugins/health/mac.ts");
 const { view, hostLine, claudeLine } = await import("../../plugins/health/home.ts");
 const { healthHub, relay } = await import("../../plugins/health/hub.ts");
@@ -66,11 +67,8 @@ test("cache: refresh writes kv, /health dev reads it and shows its age; a failed
 	assert.match(renderText(devSections(c, NOW, repos)), /kestrel/);
 });
 
-test("phi's nightly: kv nightly plus the log's start line give time, duration and the failed tests; repo detail lists them", () => {
-	const log = "[nightly 2026-12-18T20:00:43.981Z] testing origin/main abc in /tmp/x\n[nightly 2026-12-18T20:41:48.280Z] red: ...\n";
-	const n = phiNightly({ ok: false, at: "2026-12-18T20:59:57.215Z", failures: [{ file: "tests/remote/a.test.mjs", name: "loads" }] }, log);
-	assert.equal(n.ms, Date.parse("2026-12-18T20:59:57.215Z") - Date.parse("2026-12-18T20:00:43.981Z"));
-	assert.deepEqual(n.failed, ["remote/a.test.mjs > loads"]);
+test("repo detail lists the night's failed tests, commits and open PRs", () => {
+	const n = { at: NOW - 3_600_000, ok: false, failed: ["remote/a.test.mjs > loads"] };
 	const text = renderText(repoSections("phi", { at: NOW, repos: { phi: { ...data, nightly: n } } }, NOW, [{ name: "phi", slug: "o/phi" }]));
 	assert.match(text, /✗ remote\/a\.test\.mjs > loads/);
 	assert.match(text, /commits\/day, 14 days: /);

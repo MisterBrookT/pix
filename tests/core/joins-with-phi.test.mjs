@@ -1,5 +1,5 @@
 // @area core @speed commit
-// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count and core/display-only, from files that needed phi only for them; the checks are the same, no plugin code changed
+// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count and core/display-only, from files that needed phi only for them; the release records' case is gone with its reader; the other checks are the same
 // Where one part of pix meets one part of phi, with the real code of both. Everything else about these parts is tested without phi,
 // in the file each case names. A case goes when phi checks the same from its side (APART-PLAN, step 3).
 import test from "node:test";
@@ -166,17 +166,4 @@ test("a question's context reaches the phone, per tab", async () => {
 	const { askedList } = await import("../../plugins/question/index.ts"), { multiQuestions } = await import("../../plugins/remote/hub/remote-hub.ts");
 	const qs = askedList({ questions: [{ header: "A", question: "a?", context: "Why A", options: [{ label: "x" }] }, { header: "B", question: "b?", context: "Why B", options: [{ label: "y" }] }] });
 	assert.equal(multiQuestions(qs).questions[1].context, "Why B");
-});
-
-// health/prompt-recap.test.mjs
-test("health reads the release records phi writes, and says the same as phi", async () => {
-  const phi = await import("../../scripts/release-status.ts"), { releaseStatus } = await import("../../plugins/shared/release-status.ts");
-  const home = mkdtempSync(join(tmpdir(), "release-status-"));
-  const same = () => { const { held: _h, failed: _f, ...theirs } = phi.releaseStatus(home), ours = releaseStatus(home); assert.deepEqual(ours, theirs); return ours; };
-  assert.deepEqual(same(), { live: "", candidate: "", reason: "", stability: "unknown" });
-  mkdirSync(join(home, "releases/one"), { recursive: true });
-  symlinkSync(join(home, "releases/one"), join(home, "live"));
-  phi.recordCandidate(home, "one", "two", "checks running");
-  phi.watchResult(home, "one", "stable");
-  assert.deepEqual(same(), { live: "one", candidate: "two", reason: "checks running", stability: "stable" });
 });

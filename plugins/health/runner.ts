@@ -9,7 +9,7 @@ import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
 import { checkLostMessages } from "./lost-messages.ts";
 import { checkOldVersions } from "./old-versions.ts";
-import { checkDaemon, checkMsgsync } from "./services.ts";
+import { checkDaemon, checkMsgsync, checkServer } from "./services.ts";
 import { leftJobs } from "../job/left.ts";
 import { checkSessionMemory } from "./session-memory.ts";
 import { devRepos } from "./dev-store.ts";
@@ -61,7 +61,7 @@ export function checkNights(nights: NightSource[]): Omit<Result, "id"> {
 /** A schedule that started nothing for 32 h, per repo: its owner is told, at most once a day. */
 export const checkLate = (repos: { name: string; slug: string }[], late = githubLate): Result[] =>
 	repos.map(r => { const text = late(r.slug); return { id: `nightly-late:${r.name}`, repo: r.name, ...(text ? { fail: `${r.name}: ${text}` } : {}) }; });
-const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undefined>("nightly", undefined));
+const nights = () => nightSources(devRepos(), githubNight);
 /** phi tells its own red or missing night, a pi update that did not go in, and all about its releases (2026-12-30); pix still files the issues of phi's night (nights()). */
 export const toldHere = <R extends { name: string }>(repos: R[]): R[] => repos.filter(r => r.name !== "phi");
 /** The 4u interval; the default when config.json does not load (the config check names that). */
@@ -83,9 +83,10 @@ export const CHECKS: Check[] = [
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "4u-daemon", run: async () => checkDaemon({ tick: (await store()).getMeta("tick"), everyMs: roundMs(), wokeAt: readWakeMs() }) },
 	{ id: "msgsync", run: () => checkMsgsync({ wokeAt: readWakeMs() }) },
+	{ id: "server", run: () => checkServer() },
 	{ id: "lost-messages", run: () => checkLostMessages() },
 	{ id: "old-versions", run: () => checkOldVersions() },
-	{ id: "nightly", run: () => checkNights(nightSources(toldHere(devRepos()), githubNight, undefined)) },
+	{ id: "nightly", run: () => checkNights(nightSources(toldHere(devRepos()), githubNight)) },
 	...memoryChecks(),
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
 ];

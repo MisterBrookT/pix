@@ -8,8 +8,6 @@ const KEY_STARTS = ["health-", "kept:", "nightly:", "pr-owner:", "talk:"];
 /** pix's, but phi writes them too, in phi.db alone: once pix reads pix.db, the newer row of the two counts. `kept:` is here because a session
  * on a version from before step 13 writes it there alone; a message that is in the session already is never sent again (kept.ts). */
 export const phiWritesToo = (key: string): boolean => key === "brook-last-message" || key.startsWith("kept:") || key.startsWith("pr-owner:") || key.startsWith("talk:");
-/** phi writes these; pix reads them in phi.db. */
-export const PHI_KEYS = ["nightly", "release-candidate", "release-watch", "release-fetch-fails", "release-refusal", "release-rolled-back", "release-upgrade-broken", "release-checked", "relay-deploy-failed"];
 const KINDS = new Set(["agy-request", "cache-event", "health", "network-failure", "proc-usage", "route-event", "thinking-retry"]);
 /** Of these a row goes to both files, as state does: an older version, running or brought back, decides by them. route-event: which account
  * is used up. proc-usage: which session needs a memory alert. health-view/: whether to work the views out again. */

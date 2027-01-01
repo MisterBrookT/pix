@@ -81,11 +81,3 @@ export function devSummary(c: DevCache | undefined, now = Date.now(), repos = DE
 	const bad = repos.flatMap(r => { const d = c.repos[r.name]; if (!d) return []; const s = repoStats(d, now); return [...s.mainRed ? [`${r.name} main red ${ago(s.redSince, now)}`] : [], ...s.nightly && !s.nightly.ok ? [`${r.name} nightly red`] : []]; });
 	return { red: bad.length > 0, text: bad.length ? `dev: ${bad.join(", ")}` : `dev: ${repos.length} repos green (cache ${ago(c.at, now)})` };
 }
-
-/** phi's nightly: kv `nightly` (ok, at, failures) and its start line in the nightly log for the duration. */
-export function phiNightly(n: { ok?: boolean; at?: string; failures?: { file: string; name: string }[] } | undefined, log = ""): Nightly | undefined {
-	if (!n || n.ok === undefined || !n.at) return undefined;
-	const end = Date.parse(n.at);
-	const starts = [...log.matchAll(/^\[nightly (\S+)\] testing /gm)].map(m => Date.parse(m[1]!)).filter(x => x <= end);
-	return { at: end, ok: n.ok, ms: starts.length ? end - starts.at(-1)! : undefined, failed: (n.failures ?? []).map(f => `${f.file.replace(/^tests\//, "")} > ${f.name}`) };
-}

@@ -9,7 +9,7 @@ import { runnerParts } from "./runner-parts.ts";
 import { viewsRun } from "./child.ts";
 import { renderText } from "./view.ts";
 import { isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, type HealthConfig, type WarnStore } from "./rules.ts";
-import { promptRecap, realPromptRecapSources, type ReleaseRow } from "./prompt-recap.ts";
+import { promptRecap, realPromptRecapSources } from "./prompt-recap.ts";
 
 /**
  * What `knobs.healthRunner` adds (runner-parts.ts): the runner that routes alerts to their owning sessions, the CPU/memory rows, the
@@ -20,8 +20,6 @@ export interface RunnerParts {
 	log(entry: Record<string, unknown>): void;
 	parts(): HealthParts;
 	blockers(): string[];
-	/** The real release status (candidate, live, gate reason with time, live stability), from scripts/release-status.ts. */
-	release(): ReleaseRow;
 	/** Records the proc-usage row each minute: `every` runs `fn` on that timer. */
 	startUsage(who: () => { session?: string; name?: string; cwd?: string }, every: (fn: () => void, ms: number) => unknown): void;
 	/** One health-runner tick (checks, builds, outages, dev refresh). */
@@ -60,8 +58,8 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     if (!opts.now && !runner().run && Date.now() - savedAt() > SAVE_EVERY_MS) viewsRun(true).catch(() => { /* logged by runChild */ });
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   } });
-  pi.registerCommand?.("prompt-recap", { description: "Read-only recap of local jobs, sessions, cached PR/CI, release state, blockers and today's local git evidence", handler: async (_args: string, ctx: ExtensionContext) => {
-    const text = promptRecap(realPromptRecapSources(pi, ctx.cwd, { dev: runner().parts?.().dev, blockers: runner().blockers, release: runner().release }));
+  pi.registerCommand?.("prompt-recap", { description: "Read-only recap of local jobs, sessions, cached PR/CI, blockers and today's local git evidence", handler: async (_args: string, ctx: ExtensionContext) => {
+    const text = promptRecap(realPromptRecapSources(pi, ctx.cwd, { dev: runner().parts?.().dev, blockers: runner().blockers }));
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   } });
   pi.registerCommand?.("health-runner", { description: "Say whether the health runner (alerts to owning sessions) is active here", handler: async (_args: string, ctx: ExtensionContext) => {

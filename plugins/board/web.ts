@@ -6,9 +6,9 @@ import board from "./web/board.ts";
 import style from "./web/style.ts";
 
 export const web: WebPieces = {
-	css: [{ feature: "board", file: "board/web/style.ts", after: "features/workspace/css/36-workspace.ts", text: style }],
+	css: [{ feature: "board", file: "board/web/style.ts", after: "style:workspace", text: style }],
 	js: [
-		{ feature: "board", file: "board/web/freehand.ts", after: "features/workspace/js/36f-info.ts", text: freehand },
-		{ feature: "board", file: "board/web/board.ts", after: "features/workspace/js/36f-info.ts", text: board },
+		{ feature: "board", file: "board/web/freehand.ts", after: "script:info", text: freehand },
+		{ feature: "board", file: "board/web/board.ts", after: "script:info", text: board },
 	],
 };

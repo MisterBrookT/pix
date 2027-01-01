@@ -1,6 +1,7 @@
 // @area 4u @speed pr
+// @passes-on-base 2027-01-02: the × case came from flow-strip-browser.test.mjs, which needed phi's page
 // @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks of pix is the same
-// The 4u strip's fold on the page, cut from flow-strip-browser.test.mjs (2027-01-02), which keeps what needs phi's chat.
+// The 4u strip's fold on the page, cut from flow-strip-browser.test.mjs (2027-01-02), whose chat half phi tests itself (flow-composer-steady, flow-layout-smoke).
 // brook 11-04: the "N waiting" strip took most of the iPhone screen. Its header now folds the rows away.
 // brook 2026-11-12: "Phone 4u card is unstable: he taps to open the popup, taps to close, then agent activity (tool runs,
 // steps, new events) re-opens it by itself. Rule: the popup opens/closes ONLY on a user tap." Cause: every Mac snapshot
@@ -81,4 +82,15 @@ for (const layout of ["iPad", "monitor"]) test(`inspector 4u (${layout}): 12 ite
 	await push(); await rows.nth(11).waitFor(); assert.equal(await rows.count(), 12);
 	for (let i = 0; i < 12; i++) { await rows.nth(i).scrollIntoViewIfNeeded(); assert.ok(await rows.nth(i).isVisible(), `row ${i} visible`); }
 	assert.equal(await page.locator("#inspFy").getByText(/\+\d+ more/).count(), 0); assert.deepEqual(errors, []);
+});
+
+for (const layout of ["iPhone", "iPad", "monitor"]) test(`4u strip (${layout}): × on a live ask takes it off the list at once and in the store; the last one hides the strip, also after the Mac's snapshot`, async t => {
+	const { dir, page, errors, posts, push, strip, rows } = await setup(t, layout, 2);
+	await rows.nth(1).waitFor();
+	for (const left of [1, 0]) {
+		const sent = page.waitForResponse(r => r.request().method() === "POST" && r.url().includes("/api/foryou/live/"));
+		await rows.first().locator('[aria-label="Close"]').click(); assert.equal((await sent).status(), 200);
+		await page.waitForFunction(n => document.querySelectorAll("#liveStrip .lv").length === n, left); assert.equal(readLive(dir).length, left);
+	}
+	await push(); await strip.waitFor({ state: "hidden" }); assert.equal(posts.length, 2); assert.deepEqual(errors, []);
 });

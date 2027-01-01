@@ -1,7 +1,8 @@
 // @area 4u @speed pr
+// @passes-on-base 2027-01-02: a comment names the files there are now
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // 4u strip model, no browser (brook 11-27, test audit step 5: seven strip files merged into this one and
-// flow-strip-browser.test.mjs; every rule comment kept).
+// the browser files flow-strip-fold and flow-inspector-4u; every rule comment kept).
 // from flow-strip-layout:
 // brook 11-05 (Mac TUI strip): "+N older" sits on the last card row, not its own line; the rules above and below the
 // strip span the full pane width like the input box line; a rule separates the strip from the todo list.

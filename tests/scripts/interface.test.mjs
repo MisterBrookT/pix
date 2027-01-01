@@ -94,11 +94,11 @@ test("a hook goes out and is heard as pix: only; from a sender with both names i
 	assert.doesNotThrow(() => { emitHook({}, "question:open", q); onHook({}, "question:open", () => {})(); });
 });
 
-test("no plugin uses an old phi: event name, except what phi answers for pix (phi:host:)", () => {
+test("no plugin uses an old phi: event name", () => {
 	const own = readdirSync(at("plugins"), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => at("plugins", d.name)); // a linked phi folder is no directory here
 	const names = own.flatMap(d => readdirSync(d, { recursive: true, withFileTypes: true })).filter(f => f.isFile() && f.name.endsWith(".ts"))
 		.flatMap(f => [...readFileSync(join(f.parentPath, f.name), "utf8").matchAll(/events\??\.(?:on|emit)\??\.?\(\s*["'`](phi:[^"'`]*)|= "(phi:[a-z-]+:[a-z-]+|phi:[a-z]+-[a-z-]+)"/g)].map(m => `${f.name} ${m[1] ?? m[2]}`));
-	assert.deepEqual(names.filter(n => !n.includes(" phi:host:")), []);
+	assert.deepEqual(names, []);
 });
 
 test("the document names every hook in plugins/shared/hooks.ts", () => {

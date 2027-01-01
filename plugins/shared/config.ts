@@ -43,6 +43,7 @@ interface Config {
 	knobs: {
 		chat: ChatKnobs;
 		health: HealthKnobs;
+		healthRunner: boolean;
 		dev: { repos: DevRepo[]; issueRepo?: string };
 		jobs: JobKnobs;
 		session: { folderExceptions: { cwd?: string; name?: string; lead?: string }[] };
@@ -154,6 +155,11 @@ export function readConfig(h = phiHome()): Config {
 	const c = load(h), config = c.config ?? lastGood.get(c.path);
 	if (!config) throw new Error(c.error);
 	return config;
+}
+/** Does config.json list accounts? A file that is not JSON counts as yes: it is then named as broken, never read as "no accounts". */
+export function listsAccounts(h = phiHome()): boolean {
+	const c = load(h);
+	return Object.hasOwn(c.file, "accounts") || (!!c.error && !Object.keys(c.file).length);
 }
 /** The plugins' knobs, or the defaults when the file does not load: a typo in it never stops a session (configProblem names it). */
 export const readKnobs = (): Config["knobs"] => { try { return readConfig().knobs; } catch { return configDefaults().knobs; } };

@@ -9,7 +9,7 @@ import { createJiti } from "jiti";
 import { mkdtempSync as tmpHome } from "node:fs";
 process.env.PHI_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.phi override file
 const jiti = createJiti(import.meta.url);
-const { host } = await jiti.import("../../plugins/health/host.ts");
+const { runnerParts } = await jiti.import("../../plugins/health/runner-parts.ts");
 const R = await jiti.import("../../plugins/health/rules.ts");
 const { default: health } = await jiti.import("../../plugins/health/index.ts");
 const c = R.loadConfig(), at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
@@ -94,8 +94,8 @@ test("no tool calls are ever blocked (brook 11-08)", () => {
 // brook 11-20: the warned hour lives in phi.db kv, shared by every process.
 test("the last warned hour is kept in phi.db, shared by every store", async () => {
 	const { mkdtempSync } = await import("node:fs"); process.env.PHI_HOME = mkdtempSync("/tmp/health-warn-");
-	host().warned.mark("2026-11-4-21");
-	assert.equal(host().warned.last(), "2026-11-4-21");
+	runnerParts.warned.mark("2026-11-4-21");
+	assert.equal(runnerParts.warned.last(), "2026-11-4-21");
 });
 
 test('weekend evenings are free, weekday evenings count (brook 11-09 "no rule on weekends")', () => {

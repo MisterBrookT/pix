@@ -38,6 +38,7 @@ const FLIPS = {
 	"knobs.health.evening.from": ["20:00", async () => (await import("../../plugins/health/rules.ts")).loadConfig().evening[0]],
 	"knobs.health.evening.until": ["06:00", async () => (await import("../../plugins/health/rules.ts")).loadConfig().evening[1]],
 	"knobs.health.days": [["Sat"], async () => (await import("../../plugins/health/rules.ts")).loadConfig().days, [6]],
+	"knobs.healthRunner": [true, async () => C.readConfig().knobs.healthRunner],
 	"knobs.ui.aboveInput": [["waits", "jobs", "health"], async () => (await import("../../plugins/core/screen-state.ts")).PLACE().health, "aboveInput", { "knobs.ui.footer": ["talk"] }],
 	"knobs.ui.footer": [["talk", "health", "jobs"], async () => (await import("../../plugins/core/screen-state.ts")).PLACE().jobs, "footer", { "knobs.ui.aboveInput": ["waits"] }],
 	"knobs.reload.afterDeploy": ["off", async () => C.readConfig().knobs.reload.afterDeploy],

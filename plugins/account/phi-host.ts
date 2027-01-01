@@ -1,6 +1,5 @@
-// Phi-only: the account plugin's storage on Phi's own state (phi.db, ~/.phi/config.json, the state event log, the hub's tmux).
-// Never imported by the runtime in plain Pi: host.ts (answers `phi:host:account` in a Phi session) and hub.ts (the Phi hub
-// service, which has no Pi) hand it to store.ts through bindAccountHost().
+// The account store for accounts listed in pix's config.json: pix's state file, config.json and the state event log.
+// store.ts binds it in a session, hub.ts in the phone's server (which has no Pi), accounts-cli.ts in the command.
 import { kvGet, kvSet, logAdd, logRead, writable } from "../shared/phidb.ts";
 import { configProblem, readConfig, writeAccounts } from "../shared/config.ts";
 import { ownHome, phiHome } from "../shared/phi-home.ts";
@@ -16,7 +15,7 @@ function kvUpdate<T>(key: string, fallback: T, fn: (current: T) => T): T {
 	catch (e) { if (db.isTransaction) db.exec("ROLLBACK"); throw e; }
 }
 
-export const phiStore = (): Omit<AccountHost, "registerHub"> => ({
+export const phiStore = (): AccountHost => ({
 	home: phiHome, own: ownHome,
 	kvGet, kvSet, kvUpdate,
 	logAdd, logRead: logRead as AccountHost["logRead"],

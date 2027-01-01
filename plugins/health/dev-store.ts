@@ -1,4 +1,4 @@
-// Phi-only: /health dev's cache lives in phi.db kv and its refresh runs in the health runner (host.ts). Plain Pi has neither.
+// Phi-only: /health dev's cache lives in phi.db kv and its refresh runs in the health runner (runner-parts.ts).
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";

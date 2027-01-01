@@ -1,4 +1,4 @@
-// Phi-only: what the Phi app adds to /health (its cache, config, usage rows and counts). Used by host.ts and hub.ts.
+// What the health runner adds to /health (its cache, config, usage rows and counts). Used by runner-parts.ts and hub.ts.
 import { kvGet, logRead } from "../shared/phidb.ts";
 import { listItems } from "../foryou/items.ts";
 import { renderUsage, usageRows } from "./usage-counts.ts";

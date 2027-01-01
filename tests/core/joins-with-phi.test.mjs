@@ -1,5 +1,5 @@
 // @area core @speed commit
-// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count, from files that needed phi only for them; the checks are the same, no plugin code changed
+// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count and core/display-only, from files that needed phi only for them; the checks are the same, no plugin code changed
 // Where one part of pix meets one part of phi, with the real code of both. Everything else about these parts is tested without phi,
 // in the file each case names. A case goes when phi checks the same from its side (APART-PLAN, step 3).
 import test from "node:test";
@@ -132,6 +132,17 @@ test("session list: it says as many workers as the rows that run", async () => {
 	assert.equal(said("running", "complete", "queued"), "2 workers running");
 	assert.equal(said("running", "failed"), "1 worker running");
 	assert.equal(said("complete", "stopped"), "");
+});
+
+// core/display-only: health's filter and tag
+test("only brook sees it: every type on phi's list is dropped by health from the model request, and the phone marks it", async () => {
+	const { DISPLAY_ONLY } = await j.import("../../plugins/core/display-only.ts"), { remoteMessages } = await j.import("../../plugins/remote/session/remote-state.ts"), { default: health } = await j.import("../../plugins/health/index.ts"), { createEventBus } = await import("@earendil-works/pi-coding-agent");
+	const on = {}, custom = t => ({ role: "custom", customType: t, content: "secret", display: true, timestamp: 1 });
+	health({ events: createEventBus(), on: (e, f) => { on[e] = f; }, sendMessage() {}, getSessionName: () => "s", registerMessageRenderer() {} }, { now: () => new Date(2026, 10, 9, 12), config: () => ({ evening: ["18:00", "07:00"] }), log() {} });
+	assert.ok(DISPLAY_ONLY.includes("phi-health"));
+	assert.deepEqual(on.context({ messages: [...DISPLAY_ONLY, "phi-chat"].map(custom) }).messages.map(m => m.customType), ["phi-chat"]);
+	const [only, agent] = remoteMessages([custom("phi-health"), custom("phi-watchdog")]);
+	assert.equal(only.onlyYou, true); assert.match(only.html, /only you/); assert.ok(!agent.onlyYou);
 });
 
 // foryou/inspector-parts.test.mjs; brook 2026-12-18 (inspector split)

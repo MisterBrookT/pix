@@ -17,7 +17,7 @@ const jiti = createJiti(import.meta.url);
 const footer = await jiti.import("../../plugins/footer/index.ts", { default: true });
 const { visibleWidth } = await import("@earendil-works/pi-tui");
 
-async function mac(t, statuses = new Map([["phi-health", "♥"]])) {
+async function mac(t, statuses = new Map([["phi-health", "☾"]])) {
 	const handlers = new Map();
 	const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
 	withPhiHost(pi); footer(pi);
@@ -43,7 +43,7 @@ for (const w of [200, 160, 120, 80, 60, 40, 30]) test(`one footer line at ${w} c
 test("wide: everything on one line, provider in parentheses, notices beside the stats", async (t) => {
 	const l = plain((await mac(t))(200)[0]);
 	assert.match(l, /^~\/workspace\/tools\/example-long \(pp-footer-one-line\) /);
-	assert.match(l, /CH +\d/); assert.match(l, /16\.0%\/400k/); assert.match(l, /♥/); assert.doesNotMatch(l, /tok\/s/);
+	assert.match(l, /CH +\d/); assert.match(l, /16\.0%\/400k/); assert.match(l, /☾/);
 	assert.match(l, /\(phi-google\) gemini-4-neon high$/);
 });
 

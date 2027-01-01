@@ -49,7 +49,7 @@ test("a build alert is one line; a failed delivery throws so the scan does not m
 	await assert.rejects(makeNotify(async () => { throw new Error("no"); }, nameOf)({ repo: "r", kind: "red", text: "x" }));
 });
 
-test("the scan gets repos and previous state; its state is stored; a release phi refused starts no scan and is told by phi alone", async () => {
+test("the scan gets repos and previous state; its state is stored", async () => {
 	const calls = [], sent = [];
 	const scan = async o => { calls.push(o); await o.notify({ repo: "MisterBrookT/phi", number: 7, owner: "s1", kind: "red", text: "test failed: x", run: "r1" }); return { n: calls.length }; };
 	const deliver = async r => { sent.push(r); };
@@ -58,10 +58,9 @@ test("the scan gets repos and previous state; its state is stored; a release phi
 	assert.deepEqual(kvGet(STATE, null), { n: 1 });
 	assert.deepEqual(sent.map(s => [s.likely, s.key, s.run]), [["dev-loop", "build:MisterBrookT/phi#7:red", "r1"]]);
 	assert.equal(await buildsRun({ now: 1_000_010, scan, deliver, nameOf, repos: [] }), false, "throttled");
-	kvSet("release-refusal", { sha: "abc", why: "tests red", at: 5 });
 	assert.equal(await buildsRun({ now: 1_000_020, scan, deliver, nameOf, repos: [] }), false);
 	assert.equal(await buildsRun({ now: 1_200_000, scan, deliver, nameOf, repos: [] }), true);
-	assert.deepEqual(calls[1].previous, { n: 1 }); assert.equal("refusal" in calls[1], false);
+	assert.deepEqual(calls[1].previous, { n: 1 });
 });
 
 // brook 2026-12-21 (issue #155): "Draft and closed PRs raise nothing; one alert per red state, to the owner, then the

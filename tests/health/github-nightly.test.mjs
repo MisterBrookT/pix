@@ -80,7 +80,7 @@ test("a late schedule names the repo's own owner, once a day; its end sends 'fix
 	const repos = [{ name: "phi", slug: "o/phi" }, { name: "pi-x", slug: "o/pi-x" }], sent = [], owners = () => ({ lead: "main", repos: { phi: "phi-dev", "pi-x": "x-dev" }, checks: { nightly: "phi-dev" }, asks: {}, skip: [], atOnce: 1 });
 	await applyResults(checkLate(repos, slug => slug === "o/pi-x" ? "no run" : undefined), async r => { sent.push(r); }, owners);
 	assert.deepEqual(sent.map(r => [r.likely, r.key, r.text, r.fixed, r.daily]), [[undefined, "nightly-late:phi", undefined, true, true], ["x-dev", "nightly-late:pi-x", "pi-x: no run", undefined, true]]);
-	const d = nightlyOf(REPOS[1], () => github(), REPOS, () => "no run"); assert.deepEqual([d.ok, d.problem], [false, "no run"]);
+	const d = nightlyOf(REPOS[1], () => github(), () => "no run"); assert.deepEqual([d.ok, d.problem], [false, "no run"]);
 });
 
 // kairos has a nightly.yml of its own, about something else, with another artifact (seen 2026-12-26).
@@ -101,8 +101,7 @@ test("a gh or network error keeps the last night and is no red", async () => {
 
 const REPOS = [{ name: "phi", slug: "o/phi" }, { name: "pi-x", slug: "o/pi-x" }];
 const github = o => ({ ...result(o), url: "https://gh/runs/7", handout: o?.breaks ?? [] });
-const macNight = { ok: false, at: "2026-12-26T21:00:00.000Z", text: `package personal (abc) broke on base def: ${A}; rerun: cd <its checkout> && node scripts/test.mjs`, packages: [{ name: "personal", code: 1, failed: [A], breaks: [A] }], handout: [{ repo: "personal", file: A, kind: "break" }], handed: [] };
-const sources = (gh, mac = macNight) => nightSources(REPOS, slug => gh[slug], mac);
+const sources = gh => nightSources(REPOS, slug => gh[slug]);
 
 // 2026-12-26, phi #306: both repos write exactly this nightly.json. The run itself fails on a red night and still has the artifact.
 const PHI_BREAKS = '{"sha":"0123456789abcdef0123456789abcdef01234567","at":"2026-12-26T20:10:00.000Z","ok":false,"files":812,"breaks":["tests/a.test.mjs"],"flaky":["tests/b.test.mjs"],"known":[{"file":"tests/c.test.mjs","at":"2026-12-20"}],"problem":""}';
@@ -111,30 +110,26 @@ test("phi's nightly.json: red by breaks gives issues and no alert; red by a prob
 	for (const [json, files, fail] of [[PHI_BREAKS, [A], undefined], [PHI_PROBLEM, [], "nightly: phi: coverage 79.1% is under the floor of 80%, https://gh/runs/1"]]) {
 		const h = hub({ night: json }); h.run(1, { conclusion: "failure" }); const g = await h.read();
 		for (const [k, v] of Object.entries(JSON.parse(json))) assert.deepEqual(g[k], v, k);
-		const s = nightSources([{ name: "phi", slug: h.slug }], githubNight, macNight); assert.deepEqual(s.map(x => x.source), [h.slug]);
+		const s = nightSources([{ name: "phi", slug: h.slug }], githubNight); assert.deepEqual(s.map(x => x.source), [h.slug]);
 		assert.deepEqual([nightlyIssueUpdates(s[0].night).files.map(f => f.file), s[0].night.handout.map(x => x.file), checkNights(s).fail], [files, files, fail]);
 	}
 });
 
-test("no double report: with a GitHub night for pi-x its part of the Mac row is ignored; phi's own part stays", () => {
-	assert.deepEqual(sources({}), [{ source: "", night: macNight }], "nothing on GitHub: the row as it is");
-	const s = sources({ "o/pi-x": github({ breaks: [A] }) }), mac = s.find(x => !x.source).night;
-	assert.deepEqual([mac.ok, mac.text, mac.packages, mac.handout], [true, "", [], []]);
-	assert.deepEqual(s.map(x => x.source), ["o/pi-x", ""]);
-	const both = sources({ "o/pi-x": github() }, { ...macNight, text: `main broke: x; ${macNight.text}`, failures: [{ file: B, name: "case" }] }).find(x => !x.source).night;
-	assert.deepEqual([both.ok, both.text, both.failures.length], [false, "main broke: x", 1]);
-	assert.deepEqual(sources({ "o/phi": github(), "o/pi-x": github() }).map(x => x.source), ["o/phi", "o/pi-x"], "phi has moved: its row is not read");
+test("only nights on GitHub count; a row phi keeps about itself is not read", async () => {
+	kvSet("nightly", { ok: false, at: "2026-12-26T21:00:00.000Z", text: "red" });
+	assert.deepEqual(sources({}), []); assert.deepEqual(sources({ "o/phi": github(), "o/pi-x": github() }).map(x => x.source), ["o/phi", "o/pi-x"]);
+	assert.equal(nightlyOf(REPOS[0], () => undefined, () => undefined), undefined); assert.equal(await trackNightly({ repo: () => "o/issues" }), false);
 });
 
 test("both nights are tracked, each once: pi-x's break gets one issue and one task, culprit unknown", async () => {
 	const created = [], tasks = [], open = [], io = { repo: () => "o/issues", openIssues: async () => structuredClone(open), log: m => assert.fail(m), stillOpen: async () => {},
 		upsert: async u => { created.push([u.file, u.body]); open.push({ number: created.length, title: u.file, body: u.body }); return created.length; }, assign: async h => { tasks.push(h); } };
-	const s = sources({ "o/pi-x": github({ breaks: [A] }) }, { ...macNight, text: `main broke: x; ${macNight.text}`, failures: [{ file: B, name: "case" }] });
+	const s = sources({ "o/phi": github({ breaks: [B] }), "o/pi-x": github({ breaks: [A] }) });
 	const tick = async () => { const did = []; for (const x of s) did.push(await trackNightly({ ...io, nightly: () => x.night }, x.source)); return did; };
 	assert.deepEqual(await tick(), [true, true]); assert.deepEqual(await tick(), [false, false], "neither night's done mark overwrites the other's");
-	assert.deepEqual(created.map(c => c[0]), [`pix: ${A}`, B]); assert.match(created[0][1], /red at abc1234; the output is in https:\/\/gh\/runs\/7/);
-	assert.deepEqual(tasks.map(t => [t.repo, t.title]), [["pi-x", `pix: ${A}`]]);
-	assert.match(taskText(tasks[0], "o/issues", ""), /culprit: unknown\..*Rerun: node scripts\/test\.mjs --browser tests\/a/);
+	assert.deepEqual(created.map(c => c[0]), [B, `pix: ${A}`]); assert.match(created[1][1], /red at abc1234; the output is in https:\/\/gh\/runs\/7/);
+	assert.deepEqual(tasks.map(t => [t.repo, t.title]), [["phi", B], ["pi-x", `pix: ${A}`]]);
+	assert.match(taskText(tasks[1], "o/issues", ""), /culprit: unknown\..*Rerun: node scripts\/test\.mjs --browser tests\/a/);
 });
 
 // tools 2026-12-27: "The nightly's new seed must be in nightly.json and in the issue, so a red night can be replayed."
@@ -157,9 +152,8 @@ test("the alert: a problem of any night, with its run's URL, also beside breaks;
 	assert.deepEqual(check({ breaks: [A] }), { skip: true }); assert.deepEqual(check(), {}); assert.deepEqual(checkNights([]), { skip: true });
 });
 
-test("/health dev shows the GitHub night, for phi else the Mac row", () => {
-	const at = Date.parse("2026-12-26T20:00:00Z"); kvSet("nightly", { ok: true, at: "2026-12-26T21:00:00.000Z" });
-	assert.equal(nightlyOf(REPOS[0], () => undefined).ok, true); assert.equal(nightlyOf(REPOS[1], () => undefined), undefined);
+test("/health dev shows the GitHub night", () => {
+	const at = Date.parse("2026-12-26T20:00:00Z");
 	const d = nightlyOf(REPOS[1], () => ({ ...github({ breaks: [A], problem: "mac ran 0 files" }), ms: 60_000 }));
 	assert.deepEqual(d, { at, ok: false, ms: 60_000, failed: ["a.test.mjs"], problem: "mac ran 0 files" });
 	const text = renderText(repoSections("pi-x", { at, repos: { "pi-x": { runs: [], prs: [], commits: [], nightly: d } } }, at + H, REPOS));

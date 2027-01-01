@@ -167,16 +167,3 @@ test("a question's context reaches the phone, per tab", async () => {
 	const qs = askedList({ questions: [{ header: "A", question: "a?", context: "Why A", options: [{ label: "x" }] }, { header: "B", question: "b?", context: "Why B", options: [{ label: "y" }] }] });
 	assert.equal(multiQuestions(qs).questions[1].context, "Why B");
 });
-
-// health/prompt-recap.test.mjs
-test("health reads the release records phi writes, and says the same as phi", async () => {
-  const phi = await import("../../scripts/release-status.ts"), { releaseStatus } = await import("../../plugins/shared/release-status.ts");
-  const home = mkdtempSync(join(tmpdir(), "release-status-"));
-  const same = () => { const { held: _h, failed: _f, ...theirs } = phi.releaseStatus(home), ours = releaseStatus(home); assert.deepEqual(ours, theirs); return ours; };
-  assert.deepEqual(same(), { live: "", candidate: "", reason: "", stability: "unknown" });
-  mkdirSync(join(home, "releases/one"), { recursive: true });
-  symlinkSync(join(home, "releases/one"), join(home, "live"));
-  phi.recordCandidate(home, "one", "two", "checks running");
-  phi.watchResult(home, "one", "stable");
-  assert.deepEqual(same(), { live: "one", candidate: "two", reason: "checks running", stability: "stable" });
-});

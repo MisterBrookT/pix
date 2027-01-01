@@ -16,7 +16,6 @@ const { buildsRun } = await import("../../plugins/health/builds.ts");
 const NAMES = ["pi-x", "pix"], FILE = "tests/a.test.mjs";
 const owners = name => { writeFileSync(join(home, "config/owners.json"), JSON.stringify({ lead: "main", repos: { [name]: "x-dev" } })); return readOwners(); };
 const night = (day, breaks) => ({ ok: !breaks.length, at: `2026-12-${day}T20:00:00.000Z`, sha: "abc1234def", files: 9, breaks, flaky: [], known: [], problem: "", url: "https://gh/1", handout: breaks });
-const mac = { ok: false, at: "2026-12-26T21:00:00.000Z", text: "package personal (abc) broke", packages: [{ name: "personal", code: 1, breaks: [FILE] }], handout: [{ repo: "personal", file: FILE, kind: "break" }] };
 
 test("the owner is found whichever name the list and the asker use", () => {
 	for (const listed of NAMES) for (const asked of NAMES) {
@@ -34,10 +33,10 @@ test("the build scan takes the repo from the config under either name", async ()
 	}
 });
 
-test("a night is read under either name, and phi's Mac night leaves this repo's part out", async () => {
+test("a night is read under either name", async () => {
 	for (const name of NAMES) {
-		const s = nightSources([{ name, slug: `o/${name}` }], () => night(26, [FILE]), mac), own = s.find(x => x.source);
-		assert.deepEqual([own.night.failures[0].file, s.find(x => !x.source).night.packages], [`pix: ${FILE}`, []]);
+		const s = nightSources([{ name, slug: `o/${name}` }], () => night(26, [FILE])), own = s[0];
+		assert.equal(own.night.failures[0].file, `pix: ${FILE}`);
 		const sent = [], [h] = own.night.handout;
 		await assignTask({ ...h, title: `pix: ${FILE}`, issue: 1, day: "d" }, { issues: "o/issues", owners: owners("pi-x"), prSession: async () => undefined, deliver: async r => { sent.push(r); } });
 		assert.equal(sent[0].likely, "x-dev"); assert.match(sent[0].text, /node scripts\/test\.mjs --browser tests\/a/);

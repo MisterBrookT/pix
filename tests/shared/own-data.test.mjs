@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { promisify } from "node:util";
-import { ownsKey, ownsKind, PHI_KEYS } from "../../plugins/shared/own-keys.ts";
+import { ownsKey, ownsKind } from "../../plugins/shared/own-keys.ts";
 
 const run = promisify(execFile), url = p => new URL(p, import.meta.url).href, SCRIPT = new URL("../../scripts/own-data.mjs", import.meta.url).pathname;
 const IMPORTS = `const db = await import(${JSON.stringify(url("../../plugins/shared/phidb.ts"))}), conf = await import(${JSON.stringify(url("../../plugins/shared/config.ts"))}), homes = await import(${JSON.stringify(url("../../plugins/shared/phi-home.ts"))}), out = x => console.log(JSON.stringify(x));`;
@@ -418,7 +418,7 @@ test("every kv key and log kind the code names has an owner", async () => {
 	const root = new URL("../../", import.meta.url).pathname, unknown = [];
 	const { stdout } = await run("git", ["ls-files", "plugins", "scripts"], { cwd: root });
 	for (const f of stdout.split("\n").filter(p => /\.(ts|mjs)$/.test(p) && existsSync(join(root, p)))) for (const m of readFileSync(join(root, f), "utf8").matchAll(/\b(kv(?:Get|Set|Del|Update)|log(?:Add|Read))(?:<[^(]*>)?\((["`])([^"`$]+)/g)) {
-		const known = m[1].startsWith("kv") ? ownsKey(m[3]) || PHI_KEYS.includes(m[3]) || m[3].startsWith("kept:") : ownsKind(m[3]);
+		const known = m[1].startsWith("kv") ? ownsKey(m[3]) || m[3].startsWith("kept:") : ownsKind(m[3]);
 		if (!known) unknown.push(`${f}: ${m[1]} ${m[3]}`);
 	}
 	assert.deepEqual(unknown, []);

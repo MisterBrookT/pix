@@ -1,4 +1,5 @@
 // @area ui-mac @speed commit
+// @passes-on-base 2027-01-02: the phone case moved to joins-with-phi.test.mjs; the rest is as it was
 // brook 12-03: "on the Mac terminal the working spinner line still shows wait info ('Waiting on phi (Math bug on the
 // phone/iPad page (brook)…)'). The Mac must match the phone: the spinner shows only Pi's own text ('Thinking…'), and the
 // waits, helpers, check time and 4u count go into one strip line under the messages, separated by spaces only, the same
@@ -13,10 +14,8 @@ import { createJiti } from "jiti";
 import { withPhiHost } from "../footer/phi-host.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-strip-"));
 const jiti = createJiti(import.meta.url);
-const { stripText, stripParts, setStripPart } = await jiti.import("../../plugins/shared/strip-line.ts");
-const phone = await jiti.import("../../plugins/core/strip-line.ts"); // the copy Phi's page embeds
+const { stripText, setStripPart } = await jiti.import("../../plugins/shared/strip-line.ts");
 const { statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
-const { default: strip36d } = await jiti.import("../../plugins/remote/web/features/workspace/js/36d-strip.ts");
 
 test("a wait status is just 'waiting on <session>': the message is never quoted", () => {
 	assert.equal(stripText({ status: "Waiting on learn (PR #97 is rebased (x)), check 14:36" }), "waiting on learn  check 14:36");
@@ -27,14 +26,6 @@ test("one strip line: helpers, question, check, jobs, 4u; spaces only; empty whe
 	assert.equal(stripText({ helpers: 2, questions: 1, status, jobs: 1, extra: [["foryou", "13 4u"]] }), "2 helpers  1 question  check 14:36  1 job  13 4u");
 	assert.equal(stripText({}), "", "no question, nothing: no row");
 	assert.doesNotMatch(stripText({ helpers: 1, status, extra: [["foryou", "2 4u"]] }), /[·,(]/);
-});
-
-test("the phone page's strip says the same as the Mac strip", () => {
-	const status = "Waiting on phi (PR 1), 1 background job running, next check 14:36";
-	for (const n of [{}, { status }, { helpers: 1, questions: 1, jobs: 1, status }, { helpers: 2, questions: 3, jobs: 4, status, extra: [["foryou", "2 4u"]], todo: { done: 1, total: 3 } }])
-		assert.deepEqual(stripParts(n), phone.stripParts(n));
-	assert.ok(strip36d.includes("function stripParts(n)"), "36d-strip embeds core stripParts");
-	assert.ok(strip36d.includes("wsWorkLine(c){return stripParts(wsCounts(c))}"));
 });
 
 test("Mac: the working message is never set to a wait, helper count or check; the strip row says them", async () => {

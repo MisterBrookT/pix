@@ -1,4 +1,5 @@
 // @area chat @speed commit
+// @passes-on-base 2027-01-02: one check of phi's own page left for phi (#532); the rest is as it was
 import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
 // brook 11-11: questions wait only while brook is online; these tests answer as him.

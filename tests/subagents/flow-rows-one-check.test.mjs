@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base the expectation was wrong, not the page: #233 already made the iPhone footer fit its width
 // brook 11-17, on an iPad screenshot ("4 agents running, check 16:17" over rows each ending "check 16:17"/"check 16:20"):
 // "Also find another unconsistency. You see? Each worker have their checking time. While in mac side.. All check
 // happened in once? Also for style, the spinner not the same dude. Fix these shit all".

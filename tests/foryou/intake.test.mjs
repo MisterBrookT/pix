@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base moved from phi's hub to the stand-in (tests/stand-in); what it checks of pix is the same
 // brook 2026-12-09: "Build phi's ONE 4u intake for outside senders ... CLI add/resolve --source --key; dedupe key is
 // source+key; stdout one JSON line {id,status}; exit 0 ok, 2 bad args, 1 phi failure; text cut to 300 chars with '…';
 // source 'health' refused. HTTP: POST /api/foryou/intake, Bearer hub token, the same reply JSON; 400 bad args."
@@ -9,7 +10,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forYouHub } from "../../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
+import { startHost } from "../stand-in/host.mjs";
 import { insertItem, openItems, allItems } from "../../plugins/foryou/db.ts";
 
 const cli = new URL("../../scripts/4u.mjs", import.meta.url).pathname;
@@ -36,7 +37,7 @@ test("CLI refuses outside adds but can resolve an existing notice", () => {
 
 test("HTTP: POST /api/foryou/intake needs the hub token and has the same semantics", async t => {
 	const dir = mkdtempSync(join(tmpdir(), "4u-intake-")), token = "intake-token-1234567890";
-	const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
+	const hub = await startHost({ token, plugins: [forYouHub({ dir })] });
 	t.after(() => hub.close());
 	const post = (body, auth = true) => fetch(`http://127.0.0.1:${hub.port}/api/foryou/intake`, { method: "POST", headers: { "content-type": "application/json", ...(auth ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
 	const add = { op: "add", source: "mlinfra", key: "j1", text: "j1 down", refs: ["r"] };

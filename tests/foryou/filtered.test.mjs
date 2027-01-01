@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base moved from phi's hub to the stand-in (tests/stand-in); what it checks of pix is the same
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,9 +8,7 @@ import { join } from "node:path";
 import { filteredView, readRules } from "../../plugins/foryou/filtered.ts";
 import * as db from "../../plugins/foryou/db.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { registerHubPlugin } from "../../plugins/shared/hub-plugin.ts";
+import { startHost } from "../stand-in/host.mjs";
 
 // brook 11-20 (2026-11-20): "redesign the 4u data model to be minimal": batches come from foryou.db messages, not judgments.jsonl.
 const tmp = () => {
@@ -29,23 +28,22 @@ test("filtered view lists judged batches newest first (verdict, reason, messages
 
 test("hub: GET filtered, bring a dropped batch back to the open session, set a chat rule; all allowed through the relay", async (t) => {
 	const d = tmp(), token = "t".repeat(32);
-	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, parents: () => ({}) })] });
+	const hub = await startHost({ token, plugins: [forYouHub({ dir: d, parents: () => ({}) })] });
 	t.after(() => hub.close());
-	registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
 	const call = (path, body) => fetch(`http://127.0.0.1:${hub.port}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
 	const list = await (await call("/api/foryou/filtered")).json();
 	const dropped = list.batches.find(b => !b.pass);
 	assert.equal((await call(`/api/foryou/filtered/${dropped.id}/back`, {})).status, 503, "no session open: nothing to bring it back to");
-	await fetch(`http://127.0.0.1:${hub.port}/agent/s-open`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "phi", cwd: "/w", busy: false, messages: [] }) });
+	hub.sessions.push({ id: "s-open", name: "phi", cwd: "/w", busy: false });
 	assert.equal((await call(`/api/foryou/filtered/${dropped.id}/back`, { session: "s-open" })).status, 200);
-	const told = [JSON.stringify(await (await fetch(`http://127.0.0.1:${hub.port}/agent/s-open/next?wait=0`, { headers: { authorization: `Bearer ${token}` } })).json())];
-	assert.match(told.join("\n").replace(/\\n/g, "\n"), /brought back a batch[\s\S]*盟军四人帮[\s\S]*\[36396\] 15:10 A: hello/);
+	const told = [...hub.queued, ...hub.notes]; assert.deepEqual(told.map(x => x.session), ["s-open"], "told once, to that session");
+	assert.match(told[0].text, /brought back a batch[\s\S]*盟军四人帮[\s\S]*\[36396\] 15:10 A: hello/);
 	assert.equal((await (await call("/api/foryou/filtered")).json()).batches.find(b => b.id === dropped.id).broughtBack, true);
 	assert.equal((await call("/api/foryou/filtered/nope/back", { session: "s-open" })).status, 404);
 	assert.equal((await call("/api/foryou/filtered/rule", { sourceKey: "wechat:10000000004@chatroom", rule: "show" })).status, 200);
 	assert.deepEqual(readRules(d), { "wechat:10000000004@chatroom": "show" });
 	assert.equal((await call("/api/foryou/filtered/rule", { sourceKey: "wechat:x", rule: "maybe" })).status, 400);
-	for (const [p, m] of [["/api/foryou/filtered", "GET"], [`/api/foryou/filtered/${dropped.id}/back`, "POST"], ["/api/foryou/filtered/rule", "POST"]]) assert.ok(relayAllowed(p, m), p);
+	for (const [p, m] of [["/api/foryou/filtered", "GET"], [`/api/foryou/filtered/${dropped.id}/back`, "POST"], ["/api/foryou/filtered/rule", "POST"]]) assert.ok(forYouRelayAllowed(p, m), p);
 });
 
 

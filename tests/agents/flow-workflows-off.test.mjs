@@ -1,4 +1,5 @@
 // @area agents @speed pr
+// @passes-on-base moved from phi's hub to the stand-in (tests/stand-in); what it checks of pix is the same
 // brook 12-14: "the workflow path must be careful and opt-in. With no recipe nothing changes: the `subagent` tool keeps
 // using pi-subagents exactly as today. Workflows run only when someone explicitly starts one, behind a setting
 // `agents.workflows` that defaults to OFF; with it off, /run and the run tool say 'workflows are off' and do nothing, and
@@ -8,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
+import { startHost } from "../stand-in/host.mjs";
 import { agentsHub } from "../../plugins/agents/hub.ts";
 import { workflowsOn } from "../../plugins/agents/settings.ts";
 import { OFF } from "../../plugins/agents/run.ts";
@@ -27,7 +28,7 @@ test("agents.workflows defaults to off", () => {
 test("off: the hub creates no runner, no run store, no timer, starts no session; every run route says workflows are off", async (t) => {
 	const started = [], runners = [];
 	const sessions = { start: async l => { started.push(l); }, list: async () => new Set(), stop: async () => {} };
-	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [agentsHub({ sessions, onRunner: r => runners.push(r) })] });
+	const hub = await startHost({ token, plugins: [agentsHub({ sessions, onRunner: r => runners.push(r) })] });
 	t.after(() => hub.close());
 	const api = (method, path, body) => fetch(`http://127.0.0.1:${hub.port}${path}`, { method, headers: { authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
 	assert.deepEqual((await api("GET", "/api/agents/workflows")).body, { on: false, workflows: [] });

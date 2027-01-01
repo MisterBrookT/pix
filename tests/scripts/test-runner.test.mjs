@@ -102,3 +102,17 @@ test("PHI_SKIPS_FILE: every test is listed with why it skipped itself", async t 
 	assert.equal(r.ok, true);
 	assert.deepEqual(readFileSync(list, "utf8").trim().split("\n").map(l => { const { name, skip } = JSON.parse(l); return [name, skip]; }), [["ran", undefined], ["no java", "needs java"]]);
 });
+
+test("a change to any plugin's page piece runs every test that opens the real page", () => {
+	// #233 took the moon piece out of plugins/health/web; that changed the iPhone footer, and no page test ran.
+	const dir = mkdtempSync(join(tmpdir(), "page-tests-")), put = (f, text) => { mkdirSync(join(dir, f, ".."), { recursive: true }); writeFileSync(join(dir, f), text); };
+	const hub = 'import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";\n';
+	put("tests/x/page.test.mjs", `${hub}import { useBrowser } from "../helpers/browser.mjs";\n`);
+	put("tests/x/page-lazy.test.mjs", 'const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");\nconst b = await chromium.launch();\n');
+	put("tests/x/routes.test.mjs", hub);
+	put("tests/x/other-page.test.mjs", 'import { useBrowser } from "../helpers/browser.mjs";\n');
+	const tests = ["tests/x/other-page.test.mjs", "tests/x/page-lazy.test.mjs", "tests/x/page.test.mjs", "tests/x/routes.test.mjs"], page = ["tests/x/page-lazy.test.mjs", "tests/x/page.test.mjs"];
+	const picked = f => affected([f], tests, { root: dir, smoke: [], rev: new Map() }).files;
+	for (const f of ["plugins/health/web/moon.ts", "plugins/health/web.ts", "plugins/board/web/style.ts", "plugins/foryou/web/js/06-live-strip.ts"]) assert.deepEqual(picked(f), page, f);
+	assert.deepEqual(picked("plugins/health/index.ts"), [], "not a page piece");
+});

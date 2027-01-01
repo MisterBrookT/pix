@@ -57,7 +57,7 @@ function boardMount(name,el){
     const setAll=next=>{b.strokes=next;b.draw();void saveNow()};
     const act={undo(){if(!b.undo.length)return;b.redo.push(b.strokes);setAll(b.undo.pop())},redo(){if(!b.redo.length)return;b.undo.push(b.strokes);setAll(b.redo.pop())},
       clear(){if(!b.strokes.length)return;remember();setAll([])},
-      chat(){ws.toggleInspector(false)},
+      chat(){inspGo({type:'close'})},
       /* The picture's path goes into the message, so the session's Pi can read it. */
       async send(){if(!b.strokes.length)return;await saveNow();if(!b.png)return;const box=$('input');box.value+=(box.value&&!/\s$/.test(box.value)?' ':'')+b.png+' ';box.dispatchEvent(new Event('input'));if(inspOverlay())act.chat();box.focus()}};
     b.act=act;

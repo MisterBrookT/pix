@@ -5,5 +5,5 @@ import runWorkflow from "./web/run-workflow.ts";
 
 export const web: WebPieces = {
 	css: [],
-	js: [{ feature: "core", file: "agents/web/run-workflow.ts", after: "core/js/14-keymap.ts", text: runWorkflow }],
+	js: [{ feature: "core", file: "agents/web/run-workflow.ts", after: "script:keys", text: runWorkflow }],
 };

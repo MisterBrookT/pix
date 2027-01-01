@@ -48,7 +48,7 @@ test("a subagent (PHI_RUN) gets `finish`, which posts its token and result; PHI_
 });
 
 test("palette: Run workflow… joins the keymap after the table with no key clash", () => {
-	assert.deepEqual(web.js.map(p => p.after), ["core/js/14-keymap.ts"]);
+	assert.deepEqual(web.js.map(p => p.after), ["script:keys"]);
 	const api = new Function("localStorage", "addEventListener", "document", keymap + "\nreturn {KEYMAP,keyConflicts,keyRun,keyAdd};")({}, undefined, undefined);
 	new Function("keyAdd", "keyRun", "document", "api", "current", "paletteOpen", "composerStatus", piece)(api.keyAdd, api.keyRun, { documentElement: { dataset: {} } }, null, null, null, null);
 	assert.ok(api.KEYMAP.some(x => x.id === "runWorkflow" && x.label === "Run workflow…" && x.scope === "global"));

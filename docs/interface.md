@@ -54,7 +54,7 @@ Files a page server may load: `plugins/<name>/hub.ts` and `plugins/<name>/web.ts
 | `ids` | elements that are in the page before pix's pieces run |
 | `hooks` | the `hooks.on` names pix listens to; the page calls each with `hooks.run` |
 | `vars` | style variables pix reads and does not set itself |
-| `after` | the page's own files that a piece is placed after. Without one of them the page cannot be built, so renaming one needs a pix release first |
+| `after` | the places in the page where pix puts its pieces, by name, such as `style:chat`. The page gives each name a place; without one of them it cannot be built |
 
 To take a name away: pix stops using it and is released, then the page drops it. To add one: the page has it first.
 

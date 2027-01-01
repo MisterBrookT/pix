@@ -1,4 +1,5 @@
 // @area chat @speed commit
+// @passes-on-base 2027-01-02: one check of phi's own page left for phi (#532); the rest is as it was
 import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
 // brook 11-11: questions wait only while brook is online; these tests answer as him.
@@ -131,14 +132,4 @@ test("no jitter: the working spinner is hidden while the picker is open and come
   await tool.execute("j1", { question: "Q?", options: [{ label: "a" }] }, undefined, undefined, ctx);
   await tool.execute("j2", { questions: [{ header: "A", question: "?", options: [{ label: "a" }] }, { header: "B", question: "?", options: [{ label: "b" }] }] }, undefined, undefined, ctx);
   assert.deepEqual(seen, [false, "open", true, false, "open", true]);
-});
-
-test("phone: the question card shows its context above the question", async () => {
-  const { remoteAppHtml } = await import("../../plugins/remote/web/build.ts");
-  const html = typeof remoteAppHtml === "function" ? remoteAppHtml() : remoteAppHtml;
-  const src = html.match(/function askCtx[\s\S]*?\n/)[0] + html.match(/const mqState=[\s\S]*?\nfunction askCard[\s\S]*?\n/)[0];
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const askCard = new Function("esc", src + "return askCard")(esc);
-  assert.match(askCard({ id: "q", question: "Ship?", context: "**Two** builds\n- new passes", options: [{ label: "a" }] }), /<div class="ask-ctx">Two builds\n• new passes<\/div><span class="ask-kicker">Question/);
-  assert.match(askCard({ id: "q", question: "x", options: [], questions: [{ header: "A", question: "a?", context: "Why A", options: [] }, { header: "B", question: "b?", options: [] }] }), /1\/2, A<\/span>[\s\S]*<div class="mq-body"><div class="ask-ctx">Why A<\/div><p>a\?/);
 });

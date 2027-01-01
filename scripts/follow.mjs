@@ -4,11 +4,14 @@
 // - A commit is taken once. After `update.mjs --back` the version stays back until main has a newer commit.
 // - When all that moved since the live version is tests, docs or lists CI reads, nothing is installed and no session reloads.
 //   When git cannot say what moved, the next looks ask again; after ASKS of them the commit is installed. The log says why.
+// - When there is a script ~/.pix/before-live, it looks at the built version first (before-live.mjs). Report only: its answer is
+//   logged and the version goes live. Going back and an update by hand never run it, and it does not hold the update lock.
 // - A commit that fails twice is left alone and its owner is told once; the version before stays live.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { beforeLive } from "./before-live.mjs";
 import { notReadLive } from "./not-read-live.mjs";
 import { lookPin, realPin } from "./pi-pin.mjs";
 import { pixHome } from "../plugins/shared/phi-home.ts";
@@ -32,6 +35,17 @@ function whatMoved(d, live, sha, s) {
 	}
 }
 
+/** Build `sha`, let the user's script look at it, log its answer. -> what ends this look: a failed build {code, out}, or a word. */
+async function lookFirst(d, live, sha) {
+	if (!d.hasBefore()) return;
+	const built = d.build(sha); if (built.code !== 0) return built;
+	let said; try { said = await d.before(sha); } catch (e) { said = `broken: ${String(e?.message ?? e).split("\n")[0]}`; }
+	d.log(`${sha.slice(0, 12)} check before live: ${said}`);
+	if (!d.enabled()) return "off";
+	// Someone went back or switched by hand meanwhile: that stays, until main moves again.
+	if (d.live() !== live) { d.save({ seen: sha }); d.log(`${sha.slice(0, 12)} not installed: the live version was changed by hand during the check`); return "changed by hand"; }
+}
+
 /** One look. `d` = the outside world (real() below). State: {seen: the last commit dealt with, sha + tries: the one failing now}. */
 export async function look(d) {
 	if (!d.enabled()) return "off";
@@ -41,7 +55,8 @@ export async function look(d) {
 	if (s.seen === sha) return "dealt with";
 	const moved = whatMoved(d, live, sha, s); if (!moved) return "cannot tell";
 	if (notReadLive(moved)) { d.save({ seen: sha }); d.log(`${sha.slice(0, 12)} changes only tests, docs or lists that CI reads; ${live} stays`); return "no release"; }
-	const r = d.update(sha), text = r.out.trim();
+	const first = await lookFirst(d, live, sha); if (typeof first === "string") return first;
+	const r = first ?? d.update(sha), text = r.out.trim();
 	if (r.code === 0) {
 		d.save({ seen: sha }); d.log(`${sha.slice(0, 12)} is live\n${text}`);
 		const half = text.split("\n").filter(l => /\bNOT\b/.test(l)); // live, but the hub or the 4u service did not follow
@@ -60,14 +75,17 @@ export async function look(d) {
 async function real() {
 	const home = pixHome(), file = join(home, "follow.json"), here = dirname(fileURLToPath(import.meta.url));
 	const { readConfig } = await import("../plugins/shared/config.ts");
+	const run = (...a) => { const r = spawnSync(process.execPath, [join(here, "update.mjs"), ...a], { encoding: "utf8", timeout: UPDATE_MS, env: { ...process.env, PIX_FOLLOW: "1" } }); return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}` }; };
+	const before = join(home, "before-live"); // a link to a script that is gone counts: its line then says so
 	return {
+		hasBefore: () => !!lstatSync(before, { throwIfNoEntry: false }), build: sha => run("--build", sha), before: sha => beforeLive(before, join(home, "releases", sha.slice(0, 12))),
 		enabled: () => readConfig().knobs.update.follow,
 		live: () => { try { return basename(realpathSync(join(home, "live"))); } catch { return undefined; } },
 		newest: () => execFileSync("git", ["ls-remote", process.env.PIX_REPO || REPO, "refs/heads/main"], { encoding: "utf8", timeout: 20_000 }).split("\t")[0],
 		moved: (live, sha) => movedFiles(home, live, sha),
 		load: () => existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {},
 		save: s => { mkdirSync(home, { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(s)); renameSync(`${file}.new`, file); },
-		update: sha => { const r = spawnSync(process.execPath, [join(here, "update.mjs"), sha], { encoding: "utf8", timeout: UPDATE_MS, env: { ...process.env, PIX_FOLLOW: "1" } }); return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}` }; },
+		update: sha => run(sha),
 		tell: (sha, text) => alertOwner("pix-follow", `pix-update:${sha.slice(0, 12)}`, text),
 		log: m => console.log(`[follow ${new Date().toISOString()}] ${m}`),
 	};

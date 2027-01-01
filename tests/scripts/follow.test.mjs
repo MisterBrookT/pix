@@ -11,8 +11,9 @@ import { look, movedFiles } from "../../scripts/follow.mjs";
 import { notReadLive } from "../../scripts/not-read-live.mjs";
 
 function world(o = {}) {
-	const w = { on: true, live: "aaa", main: "aaa111", state: {}, tried: [], told: [], logged: [], moved: ["plugins/a.ts"], result: { code: 0, out: "[update] live" }, ...o };
+	const w = { on: true, live: "aaa", main: "aaa111", state: {}, tried: [], told: [], logged: [], moved: ["plugins/a.ts"], result: { code: 0, out: "[update] live" }, built: [], buildResult: { code: 0, out: "" }, ...o };
 	w.look = () => look({ enabled: () => w.on, live: () => w.live, newest: () => w.main, moved: () => { if (w.moved instanceof Error) throw w.moved; return w.moved; }, load: () => w.state, save: s => { w.state = s; }, log: m => { w.logged.push(m); }, tell: async (_s, t) => { w.told.push(t); },
+		hasBefore: () => !!w.before, build: sha => { w.built.push(sha); return w.buildResult; }, before: sha => w.before(sha),
 		update: sha => { w.tried.push(sha); if (w.result.code === 0) w.live = sha.slice(0, 3); return w.result; } });
 	return w;
 }
@@ -36,6 +37,25 @@ test("a failing commit is tried twice and told once; the next commit is tried ag
 	for (let i = 0; i < 5; i++) await w.look();
 	assert.equal(w.tried.length, 2); assert.equal(w.told.length, 1); assert.match(w.told[0], /aaa stays: .*no answer/); assert.equal(w.live, "aaa");
 	w.main = "ccc111"; w.result = { code: 0, out: "" }; assert.equal(await w.look(), "updated");
+});
+
+// tools 2027-01-02: what looks at a version before it goes live only reports; nothing it does keeps a version from going live.
+test("a script before live: its answer is logged and the version goes live, whatever it says; without one nothing is built first", async () => {
+	for (const said of ["good, 20 s", "bad, 20 s: x", "broken, no answer after 180 s", new Error("no such thing")]) {
+		const order = [], w = world({ main: "bbb111", before: async sha => { order.push(["before", sha, w.live, [...w.tried]]); if (said instanceof Error) throw said; return said; } });
+		assert.equal(await w.look(), "updated"); assert.deepEqual([w.live, w.built, w.tried, w.told], ["bbb", ["bbb111"], ["bbb111"], []]);
+		assert.deepEqual(order, [["before", "bbb111", "aaa", []]], "once, before the switch"); assert.match(w.logged[0], new RegExp(`^bbb111 check before live: ${said.message ? "broken: no such thing" : said}`));
+	}
+	const w = world({ main: "bbb111" }); await w.look(); assert.deepEqual([w.built, w.tried], [[], ["bbb111"]]);
+	const t = world({ main: "bbb111", moved: ["tests/a.test.mjs"], before: () => assert.fail("no release, no check") }); assert.equal(await t.look(), "no release");
+});
+
+test("a script before live: a build that fails counts as before, and the script is not asked; going back or off during the check stays", async () => {
+	const w = world({ main: "bbb111", buildResult: { code: 1, out: "[update] nothing was switched: no answer" }, before: () => assert.fail("nothing to look at") });
+	assert.equal(await w.look(), "failed"); assert.equal(await w.look(), "given up"); assert.deepEqual([w.tried, w.told.length, w.live], [[], 1, "aaa"]);
+	const back = world({ main: "bbb111", before: async () => { back.live = "old"; return "good"; } });
+	assert.equal(await back.look(), "changed by hand"); assert.equal(await back.look(), "dealt with"); assert.deepEqual([back.tried, back.live], [[], "old"]);
+	const off = world({ main: "bbb111", before: async () => { off.on = false; return "good"; } }); assert.equal(await off.look(), "off"); assert.deepEqual([off.tried, off.live], [[], "aaa"]);
 });
 
 test("an update by hand that is running is no failed try", async () => {

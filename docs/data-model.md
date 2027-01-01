@@ -75,6 +75,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `~/.pix/jobs/<session id>/<job>/` (`PIX_HOME`) | files | a job's command, pid, output and exit code; readable by you only; deleted 7 days after its result was told | `job/disk.ts`, `job/left.ts` |
 | `~/.pix/releases/<commit>/`, `~/.pix/deps/<hash>/` | folders | one folder per kept version, with the provider names it registers in `.providers` (`--back` refuses a version without one the config names); the dependencies that versions with the same `package-lock.json` share, deleted with the last of them | `scripts/update.mjs` |
 | `~/.pix/run/<pid>.json`, `~/.pix/follow.json`, `~/.pix/logs/merge-to-sessions.jsonl` | json | the pix and Pi version each session runs and whether something holds its reload, the follower's state, how long each version took | `update/index.ts`, `scripts/follow.mjs`, `update/times.ts` |
+| `~/.pix/before-live` | script, optional, yours | looks at a version before it goes live and only reports (`plugins/update/README.md`) | you |
 | `~/.pi/agent/extensions/subagent/config.json` | json | our settings for pi-subagents | `subagents/subagent-settings.ts` |
 | session entries `phi-session-started`, `phi-session-done` | Pi session file | tracked sessions | `session/index.ts` |
 | session entries `phi-agent`, `phi-run` | Pi session file | the session's role; a subagent's run token | `agents/index.ts`, `agents/run.ts` |

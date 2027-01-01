@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // pix's own update, without phi (separate.md, 2026-12-25): one folder per version and a link that Pi's settings name.
 //   node scripts/update.mjs [commit]        build that commit (default: main's newest), check it, switch ~/.pix/live to it
+//   node scripts/update.mjs --build [commit] build and check it, switch nothing
 //   node scripts/update.mjs --back [commit] switch back to the version before (or to a kept one); needs neither Pi nor npm;
 //                                           stops when a job runs that the older version cannot follow, unless --force
 //   node scripts/update.mjs --status        what is live, what --back goes to, which sessions still run another version, and the
@@ -312,7 +313,7 @@ export async function update(home, want, o = {}) {
 		try { const providers = await (o.check ?? check)(dir); if (providers) writeFileSync(join(dir, ".providers"), providers.join("\n")); } catch (e) { rmSync(dir, { recursive: true, force: true }); dropDeps(home); throw e; } // new dependencies may be the fault
 		writeFileSync(join(dir, ".checked"), `${new Date().toISOString()}\n`);
 	}
-	finish(home, dir, { hand: o.hand }, o);
+	if (!o.buildOnly) finish(home, dir, { hand: o.hand }, o);
 	return dir;
 }
 function finish(home, dir, how, o = {}) {
@@ -327,11 +328,11 @@ function finish(home, dir, how, o = {}) {
 
 async function main(args) {
 	const home = pixHome(), words = args.filter(a => !a.startsWith("--")), flags = args.filter(a => a.startsWith("--"));
-	const unknown = flags.find(f => !["--back", "--force", "--status"].includes(f));
-	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] [--force] | --status`);
+	const unknown = flags.find(f => !["--back", "--build", "--force", "--status"].includes(f));
+	if (unknown || words.length > 1 || (flags.includes("--build") && flags.length > 1)) throw new Error(`usage: update.mjs [--build] [commit] | --back [commit] [--force] | --status`);
 	if (!flags.includes("--status")) {
 		const before = target(places(home).live);
-		await withLock(home, () => flags.includes("--back") ? finish(home, flags.includes("--force") ? backTarget(home, words[0]) : noStranded(home, backTarget(home, words[0])), { back: true, force: flags.includes("--force") }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
+		await withLock(home, () => flags.includes("--back") ? finish(home, flags.includes("--force") ? backTarget(home, words[0]) : noStranded(home, backTarget(home, words[0])), { back: true, force: flags.includes("--force") }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW, buildOnly: flags.includes("--build") }));
 		// After the lock: it can take minutes, and --back must stay possible meanwhile.
 		if (target(places(home).live) !== before) { const h = renewHub(home); if (h) say(h); }
 	}

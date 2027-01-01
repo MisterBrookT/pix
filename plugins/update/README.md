@@ -12,6 +12,14 @@ An open terminal session moves to a new pix version by itself.
 | `follow` | `false` (default), `true` | install every new commit of main by itself, unless only tests, docs or lists CI reads changed since the live version (`scripts/follow.mjs`, started by `scripts/dev.brook.pix-follow.plist`) |
 | `pin` | `false` (default), `true` | keep the Pi that pix's tests run on at the Pi installed here: at most one auto-merge PR at a time (`scripts/pi-pin.mjs`, run by the same job). If its tests fail, the PR stays open and the owner is told once |
 
+## A check before a version goes live
+
+With `follow` on, a script at `~/.pix/before-live` (executable) looks at each new version before the switch. Its argument is the version's folder.
+
+- Exit 0 = good, 3 = bad. Anything else, or no end after 3 minutes, = broken.
+- Report only: the answer is one line in `~/.phi/logs/pix-follow.log`, and the version goes live whatever it says.
+- `--back` and an update by hand never run it. Going back while it runs stays. No file = no check.
+
 ## What can hold an update
 
 - An open question holds it in every mode, also `/pix reload`. A waiting message holds it unless you ask by hand.

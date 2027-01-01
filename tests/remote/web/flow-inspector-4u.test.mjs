@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base the counts-line case checks what works today: it replaces 4u's part of flow-workspace-4u, which phi's own test covers otherwise
 // @passes-on-base moved from phi's hub and page to the stand-in (tests/stand-in); what it checks of pix is the same
 // brook 2026-12-08: "4u items don't show in the inspector." The strip drew only in the 4u session and only from that session's
 // screen, which the live hub often leaves empty. "Fix the cause so the open 4u items are visible in the inspector in every

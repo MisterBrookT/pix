@@ -17,7 +17,8 @@ const color = name => /bg|card|field|soft|fill|wash|white|from|to$/.test(name) ?
 const style = () => `:root{${contract.vars.map(v => `${v}:${SIZES[v] ?? color(v)}`).join(";")}}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:var(--size) var(--font-ui)}
 #sheet{position:fixed;inset:10% 0 0;overflow:auto;background:#fff;z-index:50}
-#inspector{position:fixed;inset:0;overflow:auto;background:#fff;z-index:20}@media(min-width:1000px){#inspector{left:auto;width:380px}}`;
+/* as narrow as phi's: a section is 382 px wide on the iPhone and 164 on the iPad; wider would hide text that does not fit */
+#inspector{position:fixed;inset:0;padding:0 10px;overflow:auto;background:#fff;z-index:20}@media(min-width:1000px){#inspector{left:auto;width:184px}}`;
 
 const body = `<aside id="sessions"></aside><main><div id="messages"></div><p id="composerStatus" hidden></p><textarea id="input"></textarea><div id="mentionList" hidden></div></main>
 <div id="fileView" hidden></div><div id="sheet" role="dialog" hidden><p id="sheetTitle"></p><div id="sheetBody"></div></div>`;

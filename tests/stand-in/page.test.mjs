@@ -49,3 +49,9 @@ test("inspGo: tab and open show, toggle closes only the shown tab, an unknown ta
 	assert.deepEqual(await after({ type: "open", tab: "gone" }), [true, "files"]);
 	assert.deepEqual(await after({ type: "close" }), [false, "files"]);
 });
+
+test("the inspector is as narrow as phi's (measured 2027-01-02)", async t => {
+	const { page } = await open(t, { pieces: none, sessions: [{ id: "s1", name: "one", cwd: "/r", busy: false }] });
+	await page.locator('[data-id="s1"]').waitFor(); await page.evaluate(async () => { await open("s1"); inspSection("info", "Info", "x", document.createElement("div")); inspGo({ type: "open", tab: "info" }); });
+	for (const [width, section] of [[1180, 164], [402, 382]]) { await page.setViewportSize({ width, height: 820 }); assert.equal(await page.evaluate(() => document.getElementById("x").getBoundingClientRect().width), section); }
+});

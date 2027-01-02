@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base 2027-01-02: it failed only in the first half hour after midnight; no code changed
 // brook 2026-12-25: /health "should read from a log within 5 s". The slow views took 47 to 89 s when opened. Rule: a background worker
 // saves every view with its time and keeps the last 3; showing a view only reads the last one; agents and rhythm are worked out at
 // most once an hour, also after a failure, which keeps the old numbers.
@@ -54,7 +55,9 @@ test("the background worker saves every view; within the hour it leaves agents a
 test("this repo's work counts under both its names, and either name opens its views", () => {
 	S.save("agents week pix", [{ title: "Agents", lines: ["hours"] }]); S.save("repo pix", [{ title: "pix", lines: ["runs"] }]);
 	assert.deepEqual(lines("agents week pi-x"), ["hours"]); assert.deepEqual(lines("agents week pix"), ["hours"]); assert.deepEqual(lines("pi-x"), ["runs"]);
-	writeFileSync(join(sessions, "old.jsonl"), call("old", at, "/w/pi-x")); const now = Date.now(), body = repo => agentsTexts([{ span: "day", repo }], now)[0].slice(1);
+	// At noon: "today" has no work from half an hour ago just after midnight (CI, 2027-01-02 00:00 UTC).
+	const now = new Date().setHours(12, 0, 0, 0), noon = s => new Date(now - 1800_000 + s * 1000).toISOString();
+	writeFileSync(join(sessions, "old.jsonl"), call("old", noon, "/w/pi-x")); const body = repo => agentsTexts([{ span: "day", repo }], now)[0].slice(1);
 	assert.deepEqual(body("pix"), body("pi-x"), "work in a folder with the old name counts for pix"); assert.notDeepEqual(body("pix"), body("no-such-folder"));
 });
 

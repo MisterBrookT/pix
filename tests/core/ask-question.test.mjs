@@ -1,4 +1,5 @@
 // @area chat @speed pr @both
+// @passes-on-base 2027-01-02: the new case guards the pair; pix was right, phi 92756fed was not (it fails there, and passes with 0d432fa7)
 // @passes-on-base only the /rc call and option names changed for phi-rc transports (tests/remote/transports/index.test.mjs carries the rule)
 // brook 11-17: "it rendered. But just after some action like quit and reopen or reconnects. It's gone. It's called
 // inconsistent problem." A pending question is session state: every snapshot carries it while the picker is open (also
@@ -12,10 +13,11 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
-const { markBrookMessage } = await import("../../plugins/shared/presence.ts");
+const { brookOnline, markBrookMessage } = await import("../../plugins/shared/presence.ts");
 markBrookMessage(Date.now());
 import registerRemote from "../../plugins/remote/index.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts"; import { readRemoteToken } from "../../plugins/core/hub-paths.ts";
+import questionTool from "../../plugins/question/index.ts";
 import { askQuestion } from "../../plugins/shared/ask-question.ts";
 import { openQuestions } from "../../plugins/shared/open-questions.ts";
 import { piSession, say } from "../helpers/pi-session.mjs";
@@ -32,7 +34,7 @@ async function asking(t) {
 	const port = hub.port;
 	t.after(() => hub.close());
 	let bus, pickerCtx;
-	const h = await piSession(t, () => say("ok"), { tools: [], extensions: [pi => { bus = pi.events; pi.on("session_start", (_e, c) => { pickerCtx = c; }); }, pi => registerRemote(pi, { port, tokenPath, transports: [] })] });
+	const h = await piSession(t, () => say("ok"), { tools: [], extensions: [pi => { bus = pi.events; pi.on("session_start", (_e, c) => { pickerCtx = c; }); }, pi => registerRemote(pi, { port, tokenPath, transports: [] }), questionTool] });
 	await h.session.prompt("/rc");
 	const id = h.session.sessionManager.getSessionId();
 	const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
@@ -44,7 +46,7 @@ async function asking(t) {
 	const get = async () => (await fetch(`${base}/api/sessions/${id}?after=0&all=1`, { headers })).json().then(flat);
 	const list = async () => (await (await fetch(`${base}/api/sessions`, { headers })).json()).find(s => s.id === id);
 	const until = async (ok, what) => { for (let i = 0; i < 200; i++) { if (await ok()) return; await new Promise(r => setTimeout(r, 25)); } assert.fail(what); };
-	return { h, id, base, headers, token, asked, get, list, until, picker: () => picker, port, restartHub: async () => { await hub.close(); hub = await startRemoteHub({ token, port }); } };
+	return { h, id, bus: () => bus, base, headers, token, asked, get, list, until, picker: () => picker, port, restartHub: async () => { await hub.close(); hub = await startRemoteHub({ token, port }); } };
 }
 
 test("the pending question is in every snapshot, counts as waiting, and survives a hub restart and an extension reload", async t => {
@@ -75,6 +77,23 @@ test("phone Stop cancels a pending question like Esc", async t => {
 	assert.equal(openQuestions(s.id).length, 0);
 	await s.until(async () => !(await s.get()).question, "card gone after Stop");
 });
+
+// 2027-01-02: pix 59b505c5 with phi b52b408f: neither side counted a phone message, so a question could answer itself while brook wrote
+// on the phone. The release check said "bad" only because another test imported a file that phi had removed.
+for (const [how, what, body] of [["tapped", "action", { action: "answer", value: "Ship" }], ["typed", "prompt", { text: "Ship", cid: "cid-typed-1" }]])
+	test(`an answer ${how} on the phone counts as brook being there, and so does a message; the question ends once`, async t => {
+		const s = await asking(t), away = () => { markBrookMessage(Date.now() - 31 * 60_000); assert.equal(brookOnline(), false); };
+		t.after(() => markBrookMessage(Date.now())); // the tests below ask questions that must wait
+		const post = async (path, b) => assert.equal((await fetch(`${s.base}/api/sessions/${s.id}/${path}`, { method: "POST", headers: s.headers, body: JSON.stringify(b) })).status, 202);
+		let closed = 0; s.bus().on("pix:question:close", d => { if (d.id === "q-pending") closed++; });
+		await s.until(async () => (await s.get()).question?.id === "q-pending", "question reaches the hub");
+		away(); await post(what, body);
+		assert.equal((await s.asked).result?.answer, "Ship"); await s.until(() => brookOnline(), "the answer counts");
+		await s.until(async () => !(await s.get()).question, "card gone"); assert.equal(closed, 1); assert.equal(openQuestions(s.id).length, 0);
+		away(); await post("prompt", { text: "from the phone", cid: `cid-message-${how}` }); await s.until(() => brookOnline(), "the message counts");
+		await s.until(async () => !(await s.list()).busy, "the turn ends");
+		assert.equal(s.h.requests.length, 1, "only the message reached the model, not the answer");
+	});
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }]]) for (const sid of ["s1", "phi-foryou"]) {
 	test(`phone card (${layout}, ${sid}): shows, survives a page reload and a hub reconnect, disappears once answered`, async t => {

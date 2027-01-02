@@ -1,4 +1,5 @@
 // @area chat @speed pr @both
+// @passes-on-base 2027-01-02: the new case guards the pair; pix was right, phi 92756fed was not (it fails there, and passes with 0d432fa7)
 // @passes-on-base only the /rc call and option names changed for phi-rc transports (tests/remote/transports/index.test.mjs carries the rule)
 // brook 11-17: "it rendered. But just after some action like quit and reopen or reconnects. It's gone. It's called
 // inconsistent problem." A pending question is session state: every snapshot carries it while the picker is open (also

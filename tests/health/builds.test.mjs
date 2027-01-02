@@ -113,3 +113,12 @@ test("#155: a PR opened with a plain `gh pr create` records its opener; a worker
 	for (const command of ["gh pr view 9", "ls bin/pr-old", "cat agent-config/bin/pr", "echo pr"]) recordPrOwner({ toolName: "bash", input: { command }, content: [{ type: "text", text: "https://github.com/o/forms/pull/99" }], isError: false }, "s");
 	assert.equal(kvGet("pr-owner:o/forms#99", undefined), undefined);
 });
+
+test("pr-owner.mjs records the opener for a `pr` that fails or runs as a job; the first stays; no session, no record", async () => {
+	const { spawnSync } = await import("node:child_process"), script = new URL("../../scripts/pr-owner.mjs", import.meta.url).pathname;
+	const go = (url, id) => { const env = { ...process.env }; delete env.PI_SESSION_ID; if (id) env.PI_SESSION_ID = id; return spawnSync(process.execPath, [script, url], { env, encoding: "utf8" }); };
+	for (const id of ["s1", "s2"]) { const r = go("https://github.com/O/Job/pull/3", id); assert.equal(r.status, 0, r.stderr); }
+	assert.equal(kvGet("pr-owner:o/job#3", null), "s1");
+	assert.equal(go("https://github.com/o/job/pull/4").status, 0); assert.equal(kvGet("pr-owner:o/job#4", null), null);
+	assert.equal(go("not a url", "s1").status, 2);
+});

@@ -1,5 +1,5 @@
 // @area core @speed commit
-// @passes-on-base 2027-01-02: cases moved here, the last from subagents/doctor-count and core/display-only, from files that needed phi only for them; the release records' case is gone with its reader; the other checks are the same
+// @passes-on-base 2027-01-02: the talk case holds with a phi that asks (pix:talk:hold) and with one that queues itself; before that: cases moved here, the last from subagents/doctor-count and core/display-only, from files that needed phi only for them; the release records' case is gone with its reader; the other checks are the same
 // Where one part of pix meets one part of phi, with the real code of both. Everything else about these parts is tested without phi,
 // in the file each case names. A case goes when phi checks the same from its side (APART-PLAN, step 3).
 import test from "node:test";
@@ -69,14 +69,15 @@ test("phi's message code names no 4u", () => {
 
 // core/flow-talk-queue.test.mjs: phi's sender asks the message kind what waits
 test("a 4u tap or review (not a new-message batch) goes straight in during talk mode; a batch waits", async () => {
-	const T = await j.import("../../plugins/shared/talk.ts"), { injector } = await j.import("../../plugins/core/inject.ts"), { FORYOU_INPUT } = await j.import("../../plugins/foryou/message-kind.ts");
-	const sent = [], pi = { registerMessageRenderer() {}, sendMessage: (m, o) => sent.push(m) };
+	const T = await j.import("../../plugins/shared/talk.ts"), { answerTalkHold } = await j.import("../../plugins/shared/talk-send.ts"), { injector } = await j.import("../../plugins/core/inject.ts"), { FORYOU_INPUT } = await j.import("../../plugins/foryou/message-kind.ts"), { createEventBus } = await import("@earendil-works/pi-coding-agent");
+	const sent = [], pi = { events: createEventBus(), registerMessageRenderer() {}, sendMessage: m => sent.push(m) };
+	answerTalkHold(pi); // phi asks with pix:talk:hold; one from before 2027-01-02 puts it on the queue itself
 	T.setTalk(true);
 	injector(pi, FORYOU_INPUT)({ kind: "4u", summary: "tap", text: "[4u: brook tapped Parker]" });
 	assert.equal(sent.length, 1); assert.equal(T.talkQueued(), 0);
 	injector(pi, FORYOU_INPUT)({ kind: "4u", summary: "new messages: Parker", text: "[4u: new messages, 2025-11-11 10:00] Parker: demo Thursday?" }, { triggerTurn: true });
 	assert.equal(sent.length, 1, "a batch waits"); assert.equal(T.talkQueued(), 1);
-	T.setTalk(false);
+	T.setTalk(false); assert.equal(sent.length, 2, "and comes when talk ends");
 });
 
 // core/flow-injections-visible.test.mjs; brook 12-04: on the phone an injection is the same block as every custom message: Pi's "[kind]" box text, full on tap.

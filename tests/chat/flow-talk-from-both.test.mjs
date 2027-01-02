@@ -1,5 +1,5 @@
 // @area chat @speed commit @both
-// @passes-on-base it pins what /talk does today, before the queue gets one owner (2027-01-02); no code changed
+// @passes-on-base it pins what /talk does before and after the queue gets one owner (2027-01-02); the fake session now records what it gets, as Pi does
 // The risk of that change: a message lost, doubled or out of order during /talk. So messages come from both here, phi's through its
 // own sender and pix's through pix's, and only what the session gets is looked at, never the queue's shape: the test must hold on both sides of the change.
 import test from "node:test";

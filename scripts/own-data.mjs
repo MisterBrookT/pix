@@ -239,7 +239,8 @@ export async function goApart() {
 	if (!stateOnlyOwn() || !onlyOwn()) throw new Error("pix still writes in ~/.phi: `own-data.mjs stop-old` comes first; nothing was changed");
 	if (phiMarks()) throw new Error("the phi that is live still writes in phi.db when brook last wrote: update it first; nothing was changed");
 	const dir = join(ownHome(), "backups", `apart-${stamp()}`); mkdirSync(dir, { recursive: true, mode: 0o700 }); chmodSync(dir, 0o700);
-	for (const from of [phiDbPath(), join(ownHome(), "pix.db")]) { const to = join(dir, from.endsWith("phi.db") ? "phi.db" : "pix.db"); await copyDb(from, to); chmodSync(to, 0o600); }
+	try { for (const from of [phiDbPath(), join(ownHome(), "pix.db")]) { const to = join(dir, from.endsWith("phi.db") ? "phi.db" : "pix.db"); await copyDb(from, to); chmodSync(to, 0o600); } }
+	catch (e) { rmSync(dir, { recursive: true, force: true }); throw new Error(`no backup, so nothing was changed: ${e.message}`); }
 	const copied = setStateApart(), gone = clearOld();
 	return `pix opens only ~/.pix from now on: ${copied} rows copied, ${gone} claims and waiting messages taken out of phi.db\nbackup: ${dir}`;
 }

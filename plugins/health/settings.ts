@@ -5,6 +5,7 @@
 // `server` (may be left out): an address that must answer, e.g. "http://127.0.0.1:8787/api/ping", phi's server.
 // A rule with `on: false` is still checked and shown on the Health page, but nobody is told.
 // No file, or one that is wrong: the defaults hold, the lead of owners.json gets the alerts, and /health says so in red.
+// A name this version does not know is said there too, and the rest counts (2027-01-02: one new line took all of them away on an older version).
 import { readFileSync } from "node:fs";
 import { ownCopy } from "../shared/phi-home.ts";
 
@@ -38,7 +39,7 @@ export const RULES: Rule[] = [
 ];
 export const ruleOf = (key: string): Rule | undefined => RULES.find(r => r.id === key.split(":")[0]);
 
-export interface Settings { receiver?: string; server?: string; send: boolean; remindHours: number; rules: Record<string, { on: boolean; limits: Limits }>; problem?: string }
+export interface Settings { receiver?: string; server?: string; send: boolean; remindHours: number; rules: Record<string, { on: boolean; limits: Limits }>; problem?: string; unknown?: string[] }
 class Wrong extends Error {}
 type Obj = Record<string, unknown>;
 const object = (v: unknown, where: string): Obj => { if (!v || typeof v !== "object" || Array.isArray(v)) throw new Wrong(`${where} must be an object`); return v as Obj; };
@@ -47,14 +48,14 @@ const amount = (v: unknown, where: string): number => { if (typeof v !== "number
 
 const defaults = (): Settings => ({ send: true, remindHours: 4, rules: Object.fromEntries(RULES.map(r => [r.id, { on: r.on, limits: { ...r.limits } }])) });
 
-function readRules(v: unknown, into: Settings["rules"]): void {
+function readRules(v: unknown, into: Settings["rules"], unknown: string[]): void {
 	for (const [id, raw] of Object.entries(object(v, "rules"))) {
 		const mine = Object.hasOwn(into, id) ? into[id]! : undefined;
-		if (!mine) throw new Wrong(`rules.${id} is no rule`);
+		if (!mine) { unknown.push(`rules.${id} is no rule`); continue; }
 		for (const [k, x] of Object.entries(object(raw, `rules.${id}`))) {
 			if (k === "on") mine.on = flag(x, `rules.${id}.on`);
 			else if (Object.hasOwn(mine.limits, k)) mine.limits[k] = amount(x, `rules.${id}.${k}`);
-			else throw new Wrong(`rules.${id}.${k} is no limit of it`);
+			else unknown.push(`rules.${id}.${k} is no limit of it`);
 		}
 	}
 	for (const [id, low, high] of [["disk", "belowGB", "clearGB"], ["session-memory", "clearGB", "aboveGB"]] as const)
@@ -62,22 +63,26 @@ function readRules(v: unknown, into: Settings["rules"]): void {
 }
 
 function parse(text: string): Settings {
-	const raw = object(JSON.parse(text), "it"), out = defaults();
+	const raw = object(JSON.parse(text), "it"), out = defaults(), unknown: string[] = [];
 	for (const [k, v] of Object.entries(raw)) {
 		if (k === "receiver") { if (typeof v !== "string" || !v.trim()) throw new Wrong("receiver must be a session name"); out.receiver = v.trim(); }
 		else if (k === "server") { if (typeof v !== "string" || !/^https?:/.test(v) || !URL.canParse(v)) throw new Wrong("server must be an http address"); out.server = v; }
 		else if (k === "send") out.send = flag(v, k);
 		else if (k === "remindHours") out.remindHours = amount(v, k);
-		else if (k === "rules") readRules(v, out.rules);
-		else throw new Wrong(`${k} is no setting`);
+		else if (k === "rules") readRules(v, out.rules, unknown);
+		else unknown.push(`${k} is no setting`);
 	}
 	if (!out.receiver) throw new Wrong("receiver is missing");
-	return out;
+	return unknown.length ? { ...out, unknown } : out;
 }
 
 /** Never throws: with a `problem` it is the defaults, without a receiver. */
 export function readSettings(file = ownCopy("config/health.json")): Settings {
 	try { return parse(readFileSync(file, "utf8")); }
 	catch (e) { return { ...defaults(), problem: (e as NodeJS.ErrnoException).code === "ENOENT" ? "health.json is missing" : `health.json: ${(e as Error).message.split("\n")[0]}` }; }
+}
+/** What an update to an older version set aside (scripts/update.mjs) and that version's own update did not put back. */
+export function setAside(file = ownCopy("config/health.aside.json")): string[] {
+	try { return (JSON.parse(readFileSync(file, "utf8")) as { path: string[] }[]).map(x => x.path.join(".")); } catch { return []; }
 }
 export const limitsOf = (id: string): Limits => readSettings().rules[id]!.limits;

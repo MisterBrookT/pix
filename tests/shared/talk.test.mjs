@@ -1,6 +1,8 @@
 // @area chat @speed commit @both
-// 2026-12-25 (milestone 5): pi-x has its own talk mode, open-question list and presence rule. While phi still sends through
-// its own copies, both run in one Pi process on the same state: what one queues or registers, the other must see.
+// @passes-on-base 2027-01-02: only the part on phi's own copy of the queue is gone, with that copy; the rest is the same
+// 2026-12-25 (milestone 5): pi-x has its own talk mode, open-question list and presence rule. phi has copies of the last two, and both run
+// in one Pi process on the same state: what one registers, the other must see. /talk has one owner since 2027-01-02, pix: what phi sends
+// during it is in chat/flow-talk-from-both (phi's real sender) and chat/flow-talk-hold (also a phi from before that).
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +15,7 @@ const { talkVia } = await import("../../plugins/shared/talk-send.ts");
 const { openQuestions, trackQuestion } = await import("../../plugins/shared/open-questions.ts");
 const { brookOnline, markBrookMessage } = await import("../../plugins/shared/presence.ts");
 const { default: chat } = await import("../../plugins/chat/index.ts");
-const phi = { talk: await import("../../plugins/core/talk.ts"), questions: await import("../../plugins/core/question-events.ts"), presence: await import("../../plugins/core/ask-timeout.ts") };
+const phi = { questions: await import("../../plugins/core/question-events.ts"), presence: await import("../../plugins/core/ask-timeout.ts") };
 
 test("plain Pi: /talk holds a message, talk_queue lists it, /talk again delivers it", async () => {
 	const sent = [], commands = {}, tools = {}, notes = [];
@@ -30,17 +32,16 @@ test("plain Pi: /talk holds a message, talk_queue lists it, /talk again delivers
 	assert.match(notes.join(" "), /Talk on.*Talk off: 1 waiting message delivered/);
 });
 
-test("phi's copies and ours share one state in the process", () => {
+test("the queue says how many wait, and comes as one batch", () => {
 	const got = [];
 	talk.loadTalk("s", m => got.push(m)); talk.setTalk(true);
-	phi.talk.talkSend(m => got.push(m), { customType: "phi-foryou-input", content: "from phi" });
-	talk.talkSend(m => got.push(m), { customType: "phi-chat", content: "from pi-x" });
-	assert.equal(got.length, 0);
-	assert.equal(talkQueued(), 2);
-	assert.equal(talk.talkQueueText(), "queue 2");
-	assert.equal(phi.talk.talkQueueText(), "queue 2");
-	assert.equal(talk.setTalk(false).delivered, 2);
-	assert.equal(phi.talk.talkOn(), false);
+	talk.talkSend(m => got.push(m), { customType: "phi-foryou-input", content: "one" });
+	talk.talkSend(m => got.push(m), { customType: "phi-chat", content: "two" });
+	assert.equal(got.length, 0); assert.equal(talkQueued(), 2); assert.equal(talk.talkQueueText(), "queue 2");
+	assert.equal(talk.setTalk(false).delivered, 2); assert.equal(got.length, 1, "one batch"); assert.equal(talk.talkOn(), false);
+});
+
+test("phi's copies and ours share one state in the process: open questions, and when brook last wrote", () => {
 	let stopped = 0;
 	const drop = trackQuestion({ id: "q", session: "s", question: "Ship?", options: [], answer() {}, cancel: () => { stopped++; } });
 	assert.equal(phi.questions.openQuestions("s").length, 1);

@@ -113,6 +113,7 @@ pix answers; the asker sends an object and pix fills it before `emit` returns:
 | `pix:auto-model:query` | `model?`, `thinking?` |
 | `pix:role-tools:query` | `role`, `tools?` (`null` = all) |
 | `pix:capability-actions:query` | adds to `actions` for the asked `capabilityId` |
+| `pix:talk:hold` | `held: true` when `/talk` is on: pix has the asked `message` (with `options`, both as for `pi.sendMessage`) and delivers it when `/talk` ends. Otherwise the asker sends it itself |
 
 pix asks; the other side may fill in:
 

@@ -1,5 +1,5 @@
 // @area chat @speed commit @both
-// @passes-on-base it pins what /talk does today, before the queue gets one owner (2027-01-02); no code changed
+// @passes-on-base it pins what /talk does before and after the queue gets one owner (2027-01-02); the fake session now records what it gets, as Pi does
 // The risk of that change: a message lost, doubled or out of order during /talk. So messages come from both here, phi's through its
 // own sender and pix's through pix's, and only what the session gets is looked at, never the queue's shape: the test must hold on both sides of the change.
 import test from "node:test";
@@ -11,13 +11,15 @@ import { createJiti } from "jiti";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "talk-both-"));
 process.env.PHI_CHAT_OFF = "1";
 
+/** What is in each session's file: a message it got is an entry there, also after a restart. Without that pix sends a kept one again (shared/kept.ts). */
+const files = new Map();
 /** One loaded copy of both, as after a start or a /reload: new modules, one bus, one session. */
 async function load(id) {
-	const j = createJiti(import.meta.url, { moduleCache: false }), on = {}, bus = {}, commands = {}, sent = [], notes = [];
+	const j = createJiti(import.meta.url, { moduleCache: false }), on = {}, bus = {}, commands = {}, sent = [], notes = [], file = files.get(id) ?? files.set(id, []).get(id);
 	const pi = { events: { on: (n, f) => { (bus[n] ??= []).push(f); return () => {}; }, emit: (n, x) => { for (const f of bus[n] ?? []) f(x); } }, on: (n, f) => { (on[n] ??= []).push(f); }, registerTool() {},
-		registerCommand: (n, c) => { commands[n] = c; }, registerMessageRenderer() {}, getSessionName: () => id, sendMessage: (m, o) => { sent.push({ text: m.content, o }); } };
+		registerCommand: (n, c) => { commands[n] = c; }, registerMessageRenderer() {}, getSessionName: () => id, sendMessage: (m, o) => { sent.push({ text: m.content, o }); file.push({ type: "custom_message", customType: m.customType, content: m.content, details: m.details }); } };
 	const ctx = { cwd: `/w/${id}`, hasUI: true, mode: "tui", isIdle: () => true, ui: { notify: t => notes.push(t), setStatus() {} },
-		sessionManager: { getSessionId: () => id, getSessionFile: () => undefined, getEntries: () => [], getBranch: () => [] } };
+		sessionManager: { getSessionId: () => id, getSessionFile: () => undefined, getEntries: () => file, getBranch: () => file } };
 	await j.import("../../plugins/foryou/message-kind.ts");
 	(await j.import("../../plugins/chat/index.ts")).default(pi);
 	const fromPhi = (await j.import("../../plugins/core/inject.ts")).kindInjector(pi), { talkVia } = await j.import("../../plugins/shared/talk-send.ts");

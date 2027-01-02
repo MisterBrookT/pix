@@ -104,4 +104,12 @@ test("#155: a PR opened with a plain `gh pr create` records its opener; a worker
 	assert.equal(kvGet("pr-owner:o/r#7", undefined), undefined, "arbitrary /pr text does not record it");
 	recordPrOwner({ toolName: "bash", input: { command: "gh pr create" }, content: [{ type: "text", text: "https://github.com/MisterBrookT/phi/pull/184" }], isError: false }, "other");
 	assert.equal(kvGet("pr-owner:misterbrookt/phi#184", null), "lead-1", "the first opener stays");
+	// 2027-01-02: the forms sessions really use; `pr` no longer records by itself.
+	const forms = ["pr", "pr --draft 'a title'", "~/.local/bin/pr", "git push -q\ngh pr create --fill", "url=$(gh pr create --fill); echo $url", "cd x && pr"];
+	for (const [i, command] of forms.entries()) {
+		recordPrOwner({ toolName: "bash", input: { command }, content: [{ type: "text", text: `https://github.com/o/forms/pull/${i + 1}` }], isError: false }, "s");
+		assert.equal(kvGet(`pr-owner:o/forms#${i + 1}`, null), "s", command);
+	}
+	for (const command of ["gh pr view 9", "ls bin/pr-old", "cat agent-config/bin/pr", "echo pr"]) recordPrOwner({ toolName: "bash", input: { command }, content: [{ type: "text", text: "https://github.com/o/forms/pull/99" }], isError: false }, "s");
+	assert.equal(kvGet("pr-owner:o/forms#99", undefined), undefined);
 });

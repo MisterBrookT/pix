@@ -2,7 +2,8 @@
  * Who answers a question (brook 11-11, "simplest version, no knobs"): brook is online when he sent a message in any
  * session (Mac or phone) in the last 30 min; then a question waits for his click. Offline, the first option is
  * picked at once and the session says which. The last-message time is phi.db kv "brook-last-message" (brook 11-20), shared by every session.
- * Only brook's own input marks it: Mac typing (input source "interactive") and phone messages (phi writes the same key).
+ * Only brook's own input marks it: Mac typing (input source "interactive") and phone messages and answers (the hooks brook-input and
+ * question:answer); question/index.ts marks both. A phi from before 2027-01-03 writes the same key itself.
  */
 import { kvGet, kvSet } from "./phidb.ts";
 

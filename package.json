@@ -65,6 +65,7 @@
       "foryou": ["hub", "web"],
       "health": ["hub", "web"]
     },
+    "inspectorTabs": [{ "name": "Info", "icon": "info", "sections": ["foryou"] }, { "name": "Feed", "icon": "list", "sections": ["feed"] }],
     "commands": ["accounts", "model-roles"],
     "api": {
       "account": ["accountList", "sessionTurns", "updateAccountList"],

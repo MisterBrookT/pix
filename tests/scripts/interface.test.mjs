@@ -149,3 +149,9 @@ test("a session's turns: the old folder and pix's own, each once, oldest first; 
 	for (const old of [".phi/state/events", ".cache/mlkit/events"]) symlinkSync(join(home, "old"), join(home, old));
 	assert.deepEqual(JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", code], { env, encoding: "utf8" })), [["a", "b", "c"], []]);
 });
+
+test("the inspector tabs in package.json are the ones in foryou/config.ts, which a phi from before 2027-01-03 reads", async () => {
+	const { inspectorTabs } = JSON.parse(readFileSync(at("package.json"), "utf8")).pixInterface;
+	const { config: foryou } = await import("../../plugins/foryou/config.ts");
+	assert.deepEqual(inspectorTabs, foryou.defaults.inspector.tabs);
+});

@@ -67,3 +67,13 @@ test("only brook's own input counts: Mac typing marks, extension/agent input doe
 	handlers.input({ text: "hi", source: "interactive" });
 	assert.ok(lastBrookMessage() >= before);
 });
+
+test("brook on the phone counts: a typed message and a tapped answer mark him online, without phi writing it", () => {
+	const b = bus(); register({ registerTool() {}, on() {}, events: b });
+	for (const [hook, data] of [["brook-input", { text: "hi" }], ["question:answer", { id: "q9", answer: "Ship" }]]) {
+		markBrookMessage(1);
+		const before = Date.now();
+		b.emit(`pix:${hook}`, data);
+		assert.ok(lastBrookMessage() >= before, hook);
+	}
+});

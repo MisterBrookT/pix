@@ -88,7 +88,7 @@ test("log rows are pruned after 90 days, proc-usage after 7", () => {
 	const home = fresh(), now = Date.now(), day = 86_400_000;
 	for (const kind of ["k", "proc-usage"]) for (const age of [1, 8, 91]) ours.logAdd(kind, age, now - age * day, home);
 	ours.prune(now, home);
-	assert.deepEqual(ours.logRead("k", 0, home).map(r => r.data), [1, 8]);
+	assert.deepEqual(ours.logRead("k", 0, home).map(r => r.data), [8, 1], "by time, not in the order they were written");
 	assert.deepEqual(ours.logRead("proc-usage", 0, home).map(r => r.data), [1]);
 	ours.closePhiDb();
 });

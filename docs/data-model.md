@@ -6,6 +6,7 @@ Where each store is, what it holds and who writes it. Paths in the last column a
 - pix reads `~/.phi` until `node scripts/own-data.mjs switch`, then `~/.pix`: from then on edit `~/.pix/config.json`. The marks are `"moved": true` in that file and the key `moved` in `pix.db`.
 - Before a version that knows only `~/.phi` runs again: `node scripts/own-data.mjs unswitch`. If that was forgotten: the next new version sees the newer rows in `~/.phi`, reads `~/.phi` again (it has everything), and `/health` says so.
 - `models.yaml` and its stamps are one file, in `~/.phi`, for every version.
+- `node scripts/own-data.mjs apart`: pix does not open `~/.phi/phi.db` any more. It backs up both files to `~/.pix/backups/apart-<time>/` first; stopped halfway, run it again. `together` opens the file again; an older version does not need that.
 - `node scripts/own-data.mjs check` names what differs. Without `~/.phi`, only `~/.pix` is used.
 
 ## 4u

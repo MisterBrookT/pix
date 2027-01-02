@@ -9,17 +9,19 @@
 //   node scripts/own-data.mjs unswitch          reads ~/.phi again. Do this BEFORE a release from before release C runs again
 //   node scripts/own-data.mjs stop-old          pix writes nothing of its own in ~/.phi from now on (PLAN step 14)
 //   node scripts/own-data.mjs write-old         ~/.phi gets all that was written since, and is written again. scripts/update.mjs does it by itself before a version that needs it goes live
+//   node scripts/own-data.mjs apart             pix does not open ~/.phi/phi.db any more; backs both files up first. Again after a stop: it does the rest
+//   node scripts/own-data.mjs together          opens it again. Going back to an older version does not need this
 // A folder is not copied: about 20 processes have foryou.db open, and a copy would give two lists. Folder and link change places in one
 // step (renamex_np RENAME_SWAP), so at no moment is a path missing where a writer would make a second database. Open files stay open.
 // Stop the 4u daemon before `move proactive`, and start it after: it refuses while one runs.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { configDiffers, readConfig, setSettingsMoved, setSettingsOnly, syncConfig } from "../plugins/shared/config.ts";
 import { hasPhi, onlyOwn, ownHome, phiHome, pixHome, settingsHome } from "../plugins/shared/phi-home.ts";
-import { fellBack, setStateMoved, setStateOnly, stateDiffers, stateMoved, stateOnlyOwn, syncState } from "../plugins/shared/phidb.ts";
+import { clearOld, closePhiDb, fellBack, phiDbPath, setStateApart, setStateMoved, setStateOnly, setStateTogether, stateApart, stateDiffers, stateMoved, stateOnlyOwn, syncState } from "../plugins/shared/phidb.ts";
 import { runFiles } from "../plugins/shared/run-files.ts";
 
 export const FOLDERS = ["proactive", "boards", "avatars", "runs", "artifacts/images", "slots"];
@@ -116,7 +118,7 @@ export function check() {
 	readConfig(); syncConfig(); syncState();
 	const writes = onlyOwn() && stateOnlyOwn() ? "~/.pix" : onlyOwn() === stateOnlyOwn() ? "both" : "unclear: run stop-old or write-old again";
 	const at = name => { const { old, own } = places(name); return isFolder(old) ? "~/.phi" : isLink(old) && isFolder(own) ? "~/.pix" : existsSync(old) || existsSync(own) ? "unclear" : "nowhere"; };
-	return { writes, settings: configDiffers(), state: stateDiffers(), folders: Object.fromEntries(FOLDERS.map(n => [n, at(n)])), history: existsSync(join(ownHome(), "history.db")) ? "~/.pix" : "~/.phi" };
+	return { writes, opens: stateApart() || !hasPhi() ? "~/.pix" : "both", settings: configDiffers(), state: stateDiffers(), folders: Object.fromEntries(FOLDERS.map(n => [n, at(n)])), history: existsSync(join(ownHome(), "history.db")) ? "~/.pix" : "~/.phi" };
 }
 
 /** Every file this user's processes have open: {pid, inode, path}. */
@@ -223,12 +225,33 @@ export function stopOld() {
 export function writeOld() {
 	if (!hasPhi()) throw new Error("there is no ~/.phi to write to");
 	if (!stateOnlyOwn() && !onlyOwn()) return "~/.phi is written already, nothing to do";
+	if (stateApart()) setStateTogether();
 	setStateOnly(false, () => setSettingsOnly(false));
 	syncConfig();
 	const keys = configDiffers();
 	return `~/.phi has all of pix's data again and is written${keys.length ? `. BUT ${keys.join(", ")} was changed by hand in ~/.phi/config.json and is not the same` : ""}`;
 }
+/** A phi from before 2027-01-03 writes in phi.db when brook last wrote; pix would no longer see it. */
+const phiMarks = () => { try { return readFileSync(join(phiHome(), "live/plugins/remote/index.ts"), "utf8").includes("markBrookMessage"); } catch { return false; } };
+export async function goApart() {
+	if (!hasPhi()) return "there is no ~/.phi: pix opens only ~/.pix already, nothing to do";
+	if (stateApart()) { const n = clearOld(); return n ? `pix opens only ~/.pix already; ${n} old rows taken out of phi.db` : "pix opens only ~/.pix already, nothing to do"; }
+	if (!stateOnlyOwn() || !onlyOwn()) throw new Error("pix still writes in ~/.phi: `own-data.mjs stop-old` comes first; nothing was changed");
+	if (phiMarks()) throw new Error("the phi that is live still writes in phi.db when brook last wrote: update it first; nothing was changed");
+	const dir = join(ownHome(), "backups", `apart-${stamp()}`); mkdirSync(dir, { recursive: true, mode: 0o700 }); chmodSync(dir, 0o700);
+	try { for (const from of [phiDbPath(), join(ownHome(), "pix.db")]) { const to = join(dir, from.endsWith("phi.db") ? "phi.db" : "pix.db"); await copyDb(from, to); chmodSync(to, 0o600); } }
+	catch (e) { rmSync(dir, { recursive: true, force: true }); throw new Error(`no backup, so nothing was changed: ${e.message}`); }
+	const copied = setStateApart(), gone = clearOld();
+	return `pix opens only ~/.pix from now on: ${copied} rows copied, ${gone} claims and waiting messages taken out of phi.db\nbackup: ${dir}`;
+}
+export function goTogether() {
+	if (!stateApart()) return "pix opens ~/.phi/phi.db already, nothing to do";
+	setStateTogether(); closePhiDb();
+	return "pix opens ~/.phi/phi.db again; its own rows stay in ~/.pix";
+}
 const COMMANDS = {
+	apart: goApart,
+	together: goTogether,
 	"stop-old": stopOld,
 	"write-old": writeOld,
 	switch: () => readNew(),

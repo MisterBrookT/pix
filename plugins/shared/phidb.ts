@@ -17,8 +17,10 @@
 //   It can also run after `moved` is set (a rollback without `own-data.mjs unswitch`). Then phi.db has a newer row than pix.db. A read takes
 //     the newer row, and syncState() drops both marks: phi.db has all that either version wrote, so nothing is lost. /health says so.
 //   No ~/.phi: pix.db is the only file, with `moved` set from the start.
+//   With the mark `apart` in pix.db (own-data.mjs apart, 2027-01-02) too: phi.db is not opened. A process that has it open lets go of it at its
+//     next call; until then it writes pix.db alone all the same, because `only` is set.
 //   Every write transaction locks phi.db first, then pix.db (BEGIN IMMEDIATE takes them in that order), so two never wait for each other.
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { inBoth, ownsKey, ownsKind, phiWritesToo } from "./own-keys.ts";
@@ -49,13 +51,38 @@ const TABLES = (own = "") => `CREATE TABLE IF NOT EXISTS ${own}kv(key TEXT PRIMA
 const USAGE = (own = "") => `CREATE TABLE IF NOT EXISTS ${own}usage(name TEXT, day TEXT, count INTEGER, PRIMARY KEY(name, day));`;
 const both = new WeakSet<DatabaseSync>(); // connections with pix.db attached
 
+/** Is pix.db the only file, also with a ~/.phi there? Asked at each open(): own-data.mjs sets and clears it while sessions run. */
+function apart(own: string, had?: DatabaseSync): boolean {
+	const ask = (db: DatabaseSync, at: string) => db.prepare(`SELECT value FROM ${at}.kv WHERE key='apart'`).get()?.value === "true";
+	if (had) return ask(had, both.has(had) ? "own" : "main");
+	if (!existsSync(own)) return false;
+	const db = new DatabaseSync(own);
+	try { db.exec(`PRAGMA busy_timeout=${BUSY_MS}`); return !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='kv'").get() && ask(db, "main"); } finally { db.close(); }
+}
+/** Closed once the code that runs now, which may still use it, is done. */
+function letGo(id: string, db: DatabaseSync): void { dbs.delete(id); setImmediate(() => { try { db.close(); } catch { /* closed already */ } }); }
+
 /** The one connection per process, for reads (writes: writable()). h = the Phi home. Another one than this process's (tests) is only that file. */
 export function open(h = phiHome()): DatabaseSync {
-	const mine = h === phiHome(), alone = mine && !hasPhi(), own = join(ownHome(), "pix.db");
-	const p = alone ? own : phiDbPath(h), id = mine && !alone ? `${p} ${own}` : p, had = dbs.get(id);
+	return h === phiHome() ? openMine() : dbs.get(phiDbPath(h)) ?? keepOpen(phiDbPath(h), phiDbPath(h), false);
+}
+function openMine(): DatabaseSync {
+	const own = join(ownHome(), "pix.db"), two = `${phiDbPath()} ${own}`, now = dbs.get(own) ?? dbs.get(two);
+	if (now?.isTransaction) return now;
+	const alone = !hasPhi() || apart(own, now), id = alone ? own : two, had = dbs.get(id);
 	if (had) return had;
+	if (now) letGo(alone ? two : own, now);
+	return keepOpen(id, alone ? own : phiDbPath(), alone, alone ? undefined : own);
+}
+function keepOpen(id: string, p: string, alone: boolean, own?: string): DatabaseSync {
 	// Both: a PHI_HOME asked for by name may not be there yet. ~/.phi itself is never made here (hasPhi).
-	for (const dir of [join(p, ".."), ...(mine ? [ownHome()] : [])]) mkdirSync(dir, { recursive: true });
+	for (const dir of [join(p, ".."), ...(own ? [join(own, "..")] : [])]) mkdirSync(dir, { recursive: true });
+	const db = connect(p, alone, own);
+	dbs.set(id, db);
+	return db;
+}
+/** `own`: pix.db, to attach to phi.db at `p`. */
+function connect(p: string, alone: boolean, own?: string): DatabaseSync {
 	const db = new DatabaseSync(p);
 	try {
 		// busy_timeout first: several processes opening a new db at once must wait, not fail on the WAL switch.
@@ -67,10 +94,9 @@ export function open(h = phiHome()): DatabaseSync {
 			db.exec("PRAGMA synchronous=NORMAL");
 			db.exec(TABLES());
 			if (alone) { db.exec(USAGE()); db.prepare("INSERT OR IGNORE INTO kv(key,value,updated) VALUES('moved','true',?)").run(Date.now()); }
-			else if (mine) attach(db, own);
+			else if (own) attach(db, own);
 		}
 	} catch (e) { db.close(); throw e; }
-	dbs.set(id, db);
 	return db;
 }
 function attach(db: DatabaseSync, own: string): void {
@@ -190,6 +216,32 @@ export function setStateOnly(on: boolean, also: () => void): void {
 		} else db.exec("DELETE FROM own.kv WHERE key='only'");
 	});
 }
+const SHARED = "(key LIKE 'alert-claim:%' OR phi_too(key))", WAITING = "(key LIKE 'alert-claim:%' OR key LIKE 'kept:%' OR key LIKE 'talk:%')";
+export const stateApart = (): boolean => { const d = open(); return hasPhi() && !both.has(d); };
+/** STEP7-PHI-DB.md, by scripts/own-data.mjs: phi.db is not opened from now on. First pix.db gets what is only there and the mark, in one transaction that
+ * phi.db has no part in. Then the claims and the waiting messages go from phi.db: an older version looks in both files, so one that is deleted
+ * later would come back from there. Stopped in between, both files have them; `clearOld` does the rest. -> rows copied */
+export function setStateApart(): number {
+	const db = writable();
+	if (!both.has(db) || !only(db)) throw new Error("pix still writes its rows in ~/.phi: `own-data.mjs stop-old` comes first");
+	return whole(db, () => {
+		syncState(db);
+		const n = Number(db.prepare(`INSERT INTO own.kv(key,value,updated) SELECT key, value, updated FROM main.kv WHERE ${SHARED}
+			ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated WHERE excluded.updated>own.kv.updated AND excluded.key NOT LIKE 'alert-claim:%'`).run().changes);
+		const left = db.prepare(`SELECT m.key FROM main.kv m LEFT JOIN own.kv o ON o.key=m.key WHERE ${SHARED.replaceAll("key", "m.key")} AND (o.key IS NULL OR (o.updated<m.updated AND m.key NOT LIKE 'alert-claim:%'))`).all();
+		if (left.length) throw new Error(`not copied: ${left.map(r => String(r.key)).join(", ")}`);
+		db.prepare(PUT("own")).run("apart", "true", Date.now());
+		return n;
+	});
+}
+/** Only with the mark set: pix.db has all of these. */
+export function clearOld(): number {
+	if (!stateApart()) throw new Error("pix still opens ~/.phi/phi.db");
+	const db = new DatabaseSync(phiDbPath());
+	try { db.exec(`PRAGMA busy_timeout=${BUSY_MS}`); return Number(db.prepare(`DELETE FROM kv WHERE ${WAITING}`).run().changes); } finally { db.close(); }
+}
+/** phi.db is opened again. Nothing is copied: pix.db stays the one that counts. */
+export function setStateTogether(): void { writable().exec("DELETE FROM kv WHERE key='apart'"); }
 export function closePhiDb() { for (const d of dbs.values()) try { d.close(); } catch { /* already closed */ } dbs.clear(); }
 
 /** The connection, unless a newer program raised the file's version. Asked at each write: that can happen while it is open. */
@@ -245,7 +297,7 @@ export function logRead<T = unknown>(kind: string, since = 0, h?: string): { at:
 	const rows = (from: string, more = "") => `SELECT at, data, id, '${from}' AS place FROM ${from}.log WHERE kind=$kind AND at>=$since${more}`;
 	try {
 		const d = open(h), joined = logAt(d, kind) === "own";
-		const sql = joined ? `${rows("own")} UNION ALL ${rows("main", ` AND id>${LOG_END}`)} ORDER BY at, place DESC, id` : `${rows("main")} ORDER BY id`;
+		const sql = joined ? `${rows("own")} UNION ALL ${rows("main", ` AND id>${LOG_END}`)} ORDER BY at, place DESC, id` : `${rows("main")} ORDER BY at, id`;
 		return d.prepare(sql).all({ $kind: kind, $since: since }).map(r => ({ at: r.at as number, data: JSON.parse(r.data as string) }));
 	} catch { return []; }
 }
@@ -253,7 +305,7 @@ const places = (d: DatabaseSync) => both.has(d) ? ["main", "own"] : ["main"];
 /** Keep the last `n` rows of a kind. */
 export function logKeep(kind: string, n: number): void {
 	const d = writable();
-	for (const at of inBoth(kind) && !only(d) ? places(d) : [logAt(d, kind)]) d.prepare(`DELETE FROM ${at}.log WHERE kind=? AND id NOT IN (SELECT id FROM ${at}.log WHERE kind=? ORDER BY id DESC LIMIT ?)`).run(kind, kind, n);
+	for (const at of inBoth(kind) && !only(d) ? places(d) : [logAt(d, kind)]) d.prepare(`DELETE FROM ${at}.log WHERE kind=? AND id NOT IN (SELECT id FROM ${at}.log WHERE kind=? ORDER BY at DESC, id DESC LIMIT ?)`).run(kind, kind, n);
 }
 /** SQLite gives the id of a deleted last row again, so `copied` never stays above phi.db's last id. */
 const lowerEnd = (d: DatabaseSync) => { if (both.has(d)) d.exec("UPDATE own.copied SET upto=min(upto, (SELECT coalesce(max(id),0) FROM main.log)) WHERE path='log'"); };

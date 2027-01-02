@@ -414,6 +414,57 @@ test("killed inside stop-old or write-old: check names it, and running it again 
 	assert.match(JSON.parse((await h.script("check")).text).writes, /unclear/); await flip(h, "stopOld"); assert.equal(JSON.parse((await h.script("check")).text).writes, "~/.pix");
 });
 
+// tools 2027-01-02, STEP7-PHI-DB.md: pix stops opening phi.db, and the way back.
+const phiSet = (h, k, v, at = Date.now()) => sql(join(h.old, "phi.db"), "INSERT OR REPLACE INTO kv VALUES(?,?,?)", k, JSON.stringify(v), at);
+const ROWS = { "alert-claim:old": 1, "kept:s": [1], "talk:s": { on: true }, "pr-owner:o/r#1": "s", "brook-last-message": 9 };
+const ready = async h => { await only(h); for (const [k, v] of Object.entries(ROWS)) phiSet(h, k, v); };
+const SHARED = `[db.kvGet('kept:s', null), db.kvGet('talk:s', null), db.kvGet('pr-owner:o/r#1'), db.kvGet('brook-last-message')]`, ALL = Object.values(ROWS).slice(1);
+/** The version before this one: same files, but it does not know the mark. */
+const before = async (h, code) => { sql(join(h.own, "pix.db"), "DELETE FROM kv WHERE key='apart'"); try { return await h.pix(code); } finally { sql(join(h.own, "pix.db"), "INSERT INTO kv VALUES('apart','true',1)"); } };
+test("apart: phi.db is not opened, all rows are read, logs in time order; backups only the user can read", async () => {
+	const h = fresh(); await ready(h); await h.pix("db.logAdd('health', { n: 2 }, 2000); db.logAdd('health', { n: 1 }, 1000)");
+	const said = await h.script("apart"); assert.ok(said.ok, said.text); assert.match(said.text, /5 rows copied, 3 claims and waiting messages taken out/);
+	const dir = /backup: (.*)/.exec(said.text)[1]; assert.deepEqual([dir, join(dir, "phi.db"), join(dir, "pix.db")].map(p => lstatSync(p).mode & 0o777), [0o700, 0o600, 0o600]);
+	assert.equal(sql(join(dir, "phi.db"), "SELECT count(*) n FROM kv WHERE key LIKE 'alert-claim:%'")[0].n, 1, "the backup is from before");
+	const rows = phiRows(h);
+	assert.deepEqual(await h.pix(`${WORK} out([db.claimOnce('alert-claim:old'), ${SHARED}, db.logRead('health').map(r => r.data.n), db.kvGet('fast'), db.stateDiffers(), db.open().prepare('PRAGMA database_list').all().map(r => r.name)])`),
+		[false, [...ALL.slice(0, 3), 1], [1, 2, 2], 2, [], ["main"]]);
+	assert.equal(phiRows(h), rows); assert.match((await h.script("apart")).text, /nothing to do/); assert.equal(JSON.parse((await h.script("check")).text).opens, "~/.pix");
+});
+test("apart, then the version before: what was delivered or deleted since does not come back, and a claim still holds", async () => {
+	const h = fresh(); await ready(h); assert.ok((await h.script("apart")).ok);
+	await h.pix("db.kvDel('kept:s'); db.kvDel('talk:s'); db.kvSet('brook-last-message', 10); db.open().exec(\"DELETE FROM kv WHERE key='alert-claim:old'\"); db.claimOnce('alert-claim:new')");
+	assert.deepEqual(await before(h, `out([${SHARED}, db.claimOnce('alert-claim:old'), db.claimOnce('alert-claim:new')])`), [[null, null, "s", 10], true, false]);
+});
+test("apart: a session that is open sees it at its next call, also one in the middle of a write; old and new write at once", async () => {
+	const h = fresh(); await ready(h); const names = "db.open().prepare('PRAGMA database_list').all().map(r => r.name)";
+	const code = `const { execFileSync, spawn } = await import("node:child_process"); const go = w => execFileSync(process.execPath, [${JSON.stringify(SCRIPT)}, w]);
+		const a = ${names}, d = db.writable(); d.exec("BEGIN IMMEDIATE"); db.kvSet("fast", 5);
+		const p = spawn(process.execPath, [${JSON.stringify(SCRIPT)}, "apart"]); const end = new Promise(r => p.once("exit", r)); await new Promise(r => setTimeout(r, 1500));
+		const waits = p.exitCode === null; db.kvSet("desk", "mid"); d.exec("COMMIT"); const exit = await end;
+		const b = ${names}; db.kvSet("strip", 6); const mid = [db.kvGet("fast"), db.kvGet("desk"), db.kvGet("strip")]; go("together"); const c = ${names};
+		out([a, waits, exit, b, mid, c, db.kvGet("strip")]);`;
+	assert.deepEqual(await h.pix(code), [["main", "own"], true, 0, ["main"], [5, "mid", 6], ["main", "own"], 6]);
+	assert.ok((await h.script("apart")).ok);
+	// The old version has both files open from before the switch and never asks for the mark.
+	const both = `const { DatabaseSync } = await import("node:sqlite"); const d = new DatabaseSync(${JSON.stringify(join(h.old, "phi.db"))}); d.exec("PRAGMA busy_timeout=30000"); d.prepare("ATTACH ? AS own").run(${JSON.stringify(join(h.own, "pix.db"))});
+		for (let i = 0; i < 200; i++) { d.exec("BEGIN IMMEDIATE"); d.prepare("INSERT INTO own.kv VALUES(?,?,?)").run("health-old" + process.pid + i, "1", 1); d.exec("COMMIT"); } out(1);`;
+	await Promise.all([h.pix(both), h.pix(both), ...[1, 2].map(n => h.pix(`for (let i = 0; i < 200; i++) db.kvSet("health-new${n}" + i, 1); out(1)`))]);
+	assert.equal(await h.pix(`out(db.open().prepare("SELECT count(*) n FROM kv WHERE key LIKE 'health-old%' OR key LIKE 'health-new%'").get().n)`), 800);
+});
+test("apart stopped between its two steps: both files have the rows, and the second run does the rest", async () => {
+	const h = fresh(); await ready(h); assert.equal(await h.pix("out(db.setStateApart())"), 5);
+	assert.deepEqual(await h.pix(`out(${SHARED})`), ALL); assert.match((await h.script("apart")).text, /3 old rows taken out/); assert.deepEqual(await h.pix(`out(${SHARED})`), ALL);
+});
+test("apart refuses before stop-old, and while the live phi still writes there; write-old gives ~/.phi everything again", async () => {
+	const h = fresh(), was = oldPix(h); was.set("route", 1); await flip(h); assert.match((await h.script("apart")).text, /stop-old/);
+	assert.match(await flip(h, "stopOld"), /writes only/); phiSet(h, "kept:s", [1]);
+	const live = join(h.old, "live/plugins/remote"); mkdirSync(live, { recursive: true }); writeFileSync(join(live, "index.ts"), "markBrookMessage();"); assert.match((await h.script("apart")).text, /update it first/);
+	assert.ok(!existsSync(join(h.own, "backups")), "nothing was changed"); writeFileSync(join(live, "index.ts"), ""); assert.ok((await h.script("apart")).ok);
+	await h.pix("db.kvSet('route', 2); db.claimOnce('alert-claim:n')"); assert.match((await h.script("write-old")).text, /all of pix's data/);
+	const kv = Object.fromEntries(was.kv().map(r => [r.key, r.value])); assert.deepEqual([kv.route, kv["kept:s"], kv["alert-claim:n"]], ["2", "[1]", "1"]); assert.equal(JSON.parse((await h.script("check")).text).opens, "both");
+});
+
 test("every kv key and log kind the code names has an owner", async () => {
 	const root = new URL("../../", import.meta.url).pathname, unknown = [];
 	const { stdout } = await run("git", ["ls-files", "plugins", "scripts"], { cwd: root });

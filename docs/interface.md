@@ -15,6 +15,10 @@ pix runs with official Pi alone. Another program, such as phi, may use pix throu
 - Version 1 only gains: new parts, commands and fields. A reader ignores fields it does not know. Removing or changing something makes version 2.
 - pix versions from before 31 Dec 2026 have no `pixInterface`. They work like version 1.
 
+## Inspector tabs
+
+`pixInterface.inspectorTabs`: what pix adds to the default tabs of the page's inspector, as `{ name, icon, sections }`. A tab the page already has gets the sections; a new name is a tab at the end. It only changes the defaults: a list the user saved stays as it is. The sections are drawn by pix's `web.ts` parts.
+
 ## Commands
 
 `node <pix>/scripts/<name>.mjs <operation>`. One JSON object on stdout. Exit 0: done. Exit 2: refused, nothing changed, only `{"error": "<text for people>"}`. Exit 1: crashed. No token or key is ever printed.

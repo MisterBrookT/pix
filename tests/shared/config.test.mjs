@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base 2027-01-02: the comparisons with phi's reader are gone; the rules checked are the same
 // brook 2026-12-25 ("do all, autonomous and ambitious": pi-x works without phi): "Give the pi-x repo its own reader for
 // ~/.phi/config.json, so its plugins stop importing phi's core/config.ts, core/config-nodes.ts and core/installed-config.ts."
 // One file, two programs: each checks only its own keys, keeps the other's on a write, and starts whatever else is in it.
@@ -14,21 +15,18 @@ import { promisify } from "node:util";
 import { configDefaults, configParts, configProblem, parseConfig, readConfig, readKnobs, writeAccounts } from "../../plugins/shared/config.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url)), plugins = join(root, "plugins");
-process.env.PHI_PACKAGES = root; // phi's reader finds this repo's config parts
-const phi = await import("../../plugins/core/config.ts");
-const { leaves } = await import("../../plugins/core/config-schema.ts");
 const run = promisify(execFile);
 const home = raw => { const h = mkdtempSync(join(tmpdir(), "config-")); if (raw !== undefined) put(h, raw); return h; };
 const file = h => join(h, "config.json");
 const put = (h, raw) => writeFileSync(file(h), typeof raw === "string" ? raw : JSON.stringify(raw));
 const get = (o, path) => path.split(".").reduce((v, k) => v?.[k], o);
 const nest = (path, v) => path.split(".").reduceRight((inner, k) => ({ [k]: inner }), v);
-/** The keys pi-x owns, from its plugins' config parts: phi can add a key of its own without a change here. */
+/** Every single setting, by its path. A model is one value. */
+const leaves = (n, path) => n.t !== "obj" || n.complete ? [{ path }] : Object.entries(n.fields).flatMap(([k, f]) => leaves(f, `${path}.${k}`));
+/** The keys pi-x owns, from its plugins' config parts. */
 const ownNames = kind => Object.keys(Object.assign({}, ...configParts.map(p => p[kind])));
 const KEYS = ["knobs", "models", ...ownNames("fields")], KNOBS = ownNames("knobs");
-const only = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
-const owned = c => ({ ...only(c, KEYS), knobs: only(c.knobs, KNOBS) });
-const ownedLeaves = leaves().filter(l => { const [top, knob] = l.path.split("."); return top === "knobs" ? KNOBS.includes(knob) : KEYS.includes(top); });
+const ownedLeaves = [...configParts.flatMap(p => [...Object.entries(p.fields ?? {}).flatMap(([k, n]) => leaves(n, k)), ...Object.entries(p.knobs ?? {}).flatMap(([k, n]) => leaves(n, `knobs.${k}`))]), ...ownNames("roles").map(r => ({ path: `models.${r}` }))];
 const refusal = (parse, raw) => { try { parse(raw); } catch (e) { return e.message; } return undefined; };
 
 // Every key pi-x owns, each with a value that is not its default.
@@ -62,14 +60,13 @@ test("the static list holds every plugin's config part", async () => {
 	assert.equal(configParts.length, parts.length);
 });
 
-test("no file gives the defaults, the same as phi's", () => {
+test("no file gives the defaults", () => {
 	const h = home();
 	assert.deepEqual(readConfig(h), configDefaults());
-	assert.deepEqual(readConfig(h), owned(phi.readConfig(h)));
 	assert.equal(configProblem(h), undefined);
 });
 
-test("phi's reader and ours give equal values for every key pi-x owns", () => {
+test("every key pi-x owns is read as written, and the rest stay the defaults", () => {
 	// Written out by hand in FULL, so a key that a plugin loses by mistake is not taken for one of phi's.
 	assert.deepEqual([KEYS.toSorted(), KNOBS.toSorted()], [Object.keys(FULL).sort(), Object.keys(FULL.knobs).sort()]);
 	for (const { path } of ownedLeaves) {
@@ -77,16 +74,19 @@ test("phi's reader and ours give equal values for every key pi-x owns", () => {
 		assert.notDeepEqual(get(FULL, path), get(configDefaults(), path), `${path} is not its default`);
 	}
 	const h = home({ ...FULL, knobs: { ...FULL.knobs, reload: { afterDeploy: "now" } }, ...FOREIGN });
-	assert.deepEqual(readConfig(h), owned(phi.readConfig(h)));
+	const { accounts, ...read } = readConfig(h), { accounts: _, ...full } = FULL;
+	assert.deepEqual(read, full); assert.deepEqual(accounts.map(a => a.id), ["a", "b"]);
 	assert.equal(readConfig(h).accounts[0].label, "a", "no label = the id");
 	// Each key alone: the rest stay the defaults.
 	for (const { path } of ownedLeaves.filter(l => !l.path.startsWith("routing."))) {
 		const raw = nest(path, get(FULL, path));
-		assert.deepEqual(parseConfig(raw), owned(phi.parseConfig(raw)), path);
+		const got = parseConfig(raw), want = configDefaults(), keys = path.split("."), last = keys.pop();
+		if (path === "accounts") { assert.equal(got.accounts.length, 2); got.accounts = want.accounts; } else keys.reduce((o, k) => o[k], want)[last] = get(FULL, path);
+		assert.deepEqual(got, want, path);
 	}
 });
 
-test("a wrong value or an unknown key inside a key pi-x owns is refused with its path, in phi's words", async () => {
+test("a wrong value or an unknown key inside a key pi-x owns is refused with its path", async () => {
 	const bad = [
 		...ownedLeaves.map(l => nest(l.path, { bad: 1 })),
 		{ knobs: 5 }, { knobs: { health: { evenin: {} } } }, { knobs: { health: { days: ["Mon", "Mon"] } } }, { knobs: { health: { evening: { from: "6pm" } } } },
@@ -96,15 +96,9 @@ test("a wrong value or an unknown key inside a key pi-x owns is refused with its
 	for (const raw of bad) {
 		const ours = refusal(parseConfig, raw);
 		assert.match(ours ?? "accepted", /^config\.json \S+: /, JSON.stringify(raw));
-		assert.equal(ours, refusal(phi.parseConfig, raw), JSON.stringify(raw));
 	}
 	assert.equal(refusal(parseConfig, { knobs: { jobs: { killGb: 1 } } }), "config.json knobs.jobs.killGb: unknown key");
 	assert.throws(() => readConfig(home({ accounts: "x" })), /config\.json accounts: must be a list/);
-	// phi alone (no pi-x parts) has its own copy of the accounts rules; the evening is ours only (phi 0.0.1).
-	const own = bad.filter(r => r.accounts);
-	const js = `const { parseConfig } = await import(${JSON.stringify(join(plugins, "core/config.ts"))}); console.log(JSON.stringify(${JSON.stringify(own)}.map(r => { try { parseConfig(r); } catch (e) { return e.message; } return null; })));`;
-	const { stdout } = await run(process.execPath, ["--input-type=module", "-e", js], { env: { ...process.env, PHI_PACKAGES: "" } });
-	assert.deepEqual(own.map(r => refusal(parseConfig, r)), JSON.parse(stdout));
 });
 
 test("phi's keys and keys nobody knows never stop it, whatever they hold", () => {

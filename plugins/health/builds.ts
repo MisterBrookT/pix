@@ -25,18 +25,20 @@ const BUILD_EVERY_MS = 2 * 60_000;
 const scanDefault: ScanBuilds = async o => (await import("./build-scan.ts")).scanBuilds(o);
 const nameOfDefault: NameOf = async session => (await import("../chat/chat.ts")).nameOfSession(session);
 
-/** Who opened the PR, from the bash call that opened it: `gh pr create` prints the URL. agent-config/bin/pr records only when used;
- * workers and leads also run plain `gh pr create` (phi#183, #184 on 12-21: "no owner recorded"), so health records it
+/** `gh pr create` or the `pr` command, with or without a path, where a command can start. */
+const OPENS_PR = /(?:^|[;&|\n(]\s*)(?:[^\s;&|()]+\/)?(?:gh\s+pr\s+create\b|pr(?=[\s;&|)]|$))/;
+
+/** Who opened the PR, from the bash call that opened it: `gh pr create` and `pr` print the URL, so health records it
  * here, on every session's tool_result. A subagent child records its parent (the lead): the worker ends with its turn,
  * and its board name would be gone when the build turns red. The first record stays (build-scan.ts reads it). */
 export function recordPrOwner(e: { toolName?: string; input?: Record<string, unknown>; content?: { type: string; text?: string }[]; isError?: boolean }, session?: string, parent?: string): void {
 	const who = parent || session;
-	if (!who || e.toolName !== "bash" || e.isError || !/(?:^|[;&|]\s*)(?:\S+\/)?gh\s+pr\s+create\b|(?:^|[;&|]\s*)(?:\S+\/)?agent-config\/bin\/pr(?:\s|$)/.test(String(e.input?.command ?? ""))) return;
+	if (!who || e.toolName !== "bash" || e.isError || !OPENS_PR.test(String(e.input?.command ?? ""))) return;
 	const text = (e.content ?? []).map(c => c.text ?? "").join("\n");
 	for (const m of text.matchAll(/https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\b/g)) {
 		const key = `pr-owner:${m[1].toLowerCase()}#${m[2]}`;
 		const had = kvGet<string | undefined>(key, undefined);
-		if (!had || (parent && had === session)) kvSet(key, who); // agent-config/bin/pr wrote the worker's own id: the lead takes it
+		if (!had || (parent && had === session)) kvSet(key, who); // an older `pr` wrote the worker's own id: the lead takes it
 	}
 }
 

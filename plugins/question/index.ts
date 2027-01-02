@@ -92,6 +92,8 @@ export default function question(pi: ExtensionAPI) {
 	onBusy(pi, "questions", () => ({ busy: openQuestions(me).length ? "a question is open" : undefined }));
 	// brook 11-11: his own typing on the Mac marks him online for every session; agent/injected input ("extension") does not.
 	pi.on?.("input", (event) => { if (event?.source === "interactive" && !event.text?.startsWith(RELOAD_RESUME)) markBrookMessage(); return { action: "continue" as const }; });
+	// On the phone: what he typed, and an answer he tapped. An agent sends neither.
+	for (const hook of ["brook-input", "question:answer"] as const) onHook(pi, hook, () => { markBrookMessage(); });
 	pi.registerTool({
 		name: "question",
 		label: "Question",

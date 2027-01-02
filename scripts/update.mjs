@@ -18,7 +18,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { timesLog, writeRow } from "../plugins/update/times.ts";
-import { hasPhi, onlyOwn, pixHome } from "../plugins/shared/phi-home.ts";
+import { hasPhi, onlyOwn, pixHome, phiHome } from "../plugins/shared/phi-home.ts";
 import { dropStaleRunFiles, runFiles } from "../plugins/shared/run-files.ts";
 import { writeProbe } from "./newest-models.mjs";
 import { configFiles, namesIn } from "./rename-config.mjs";
@@ -326,6 +326,16 @@ function putBack(home, dir) {
 	} catch (e) { say(`health.json: what was set aside is still in ${aside}: ${e.message}`); } finally { rmSync(try_, { force: true }); }
 }
 
+/** What the phi that is live leaves to pix, and the version in `dir` does not do: then phi goes back too. Only told: going back is done in a
+ *  hurry, and both keep working meanwhile (tools 2027-01-02). */
+function phiGoesToo(dir) {
+	const live = join(phiHome(), "live"), code = (root, f) => { try { return readFileSync(join(root, f), "utf8"); } catch { return ""; } };
+	const inject = code(live, "plugins/core/inject.ts"), remote = code(live, "plugins/remote/index.ts"), lost = [];
+	if (inject.includes("talk:hold") && !code(dir, "plugins/shared/talk-send.ts").includes("talk:hold")) lost.push("its messages do not wait during /talk");
+	if (remote && !remote.includes("markBrookMessage") && !code(dir, "plugins/question/index.ts").includes("brook-input")) lost.push("phone messages do not count as brook being there, so a question may be answered by itself");
+	if (lost.length) say(`TAKE PHI BACK TOO, to a version from before it left this to pix. Until then: ${lost.join("; ")}`);
+}
+
 /** Where --back goes: the kept version named, else the one before. */
 export function backTarget(home, want) {
 	const p = places(home);
@@ -365,6 +375,7 @@ function finish(home, dir, how, o = {}) {
 	const was = switchTo(home, dir, how);
 	putBack(home, dir);
 	say(`live: ${was ? `${basename(was)} -> ` : ""}${basename(dir)}`);
+	phiGoesToo(dir);
 	const d = (o.restartDaemon ?? restartDaemon)(home); if (d) say(d);
 	const gone = prune(home); if (gone.length) say(`deleted ${gone.map(g => basename(g)).join(", ")}`);
 }

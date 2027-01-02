@@ -149,6 +149,18 @@ export function readSettings(file: string) { const j = JSON.parse(readFileSync(f
 	writeFileSync(file, "{ broken"); assert.equal(back(t.home, v2).status, 0); assert.equal(readFileSync(file, "utf8"), "{ broken");
 });
 
+test("going to a version that does not do what the live phi leaves to pix says so, and goes all the same", async () => {
+	const t = setup(), put = (root, files) => { for (const [f, text] of Object.entries(files)) { mkdirSync(join(root, f, ".."), { recursive: true }); writeFileSync(join(root, f), text); } };
+	const v1 = t.commit(1); await update(t.home, undefined, t.o);
+	put(join(t.base, "repo"), { "plugins/shared/talk-send.ts": "pix:talk:hold", "plugins/question/index.ts": "brook-input" }); const v2 = t.commit(2); await update(t.home, undefined, t.o);
+	const live = join(t.home, ".phi/live"), phi = (hold, marks) => put(live, { "plugins/core/inject.ts": hold ? "pix:talk:hold" : "", "plugins/remote/index.ts": marks ? "markBrookMessage();" : "// pix does" });
+	const to = v => { const r = back(t.home, v); assert.equal(r.status, 0, r.stderr); assert.equal(t.live(), v); return r.stdout; };
+	assert.doesNotMatch(to(v1), /TAKE PHI/, "no phi here");
+	phi(true, false); assert.doesNotMatch(to(v2), /TAKE PHI/); assert.match(to(v1), /TAKE PHI BACK TOO.*\/talk; phone messages/);
+	to(v2); phi(true, true); const talk = to(v1); assert.match(talk, /TAKE PHI/); assert.doesNotMatch(talk, /phone messages/);
+	to(v2); phi(false, true); assert.doesNotMatch(to(v1), /TAKE PHI/, "a phi that still does it itself");
+});
+
 // PLAN step 14: a version that does not know the mark `only` reads ~/.phi again, so that file gets pix's data before the switch.
 test("--back to a version from before stop-old writes ~/.phi first; when that fails it does not go, unless --force", async () => {
 	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); t.commit(2); await update(t.home, undefined, t.o); const v2 = t.live();
